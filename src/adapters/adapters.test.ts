@@ -28,6 +28,16 @@ describe.each(ATS)('%s adapter', (ats) => {
     expect(first.title).not.toBe('');
     expect(first.url).toMatch(/^https:\/\//);
     expect(first.descriptionText).not.toContain('<');
+    expect(first.descriptionText).not.toContain('&lt;'); // Greenhouse escapes its HTML twice
+  });
+
+  it('gives string ids, trimmed titles and valid dates for every posting', () => {
+    for (const p of PARSERS[ats](fixture(ats))) {
+      expect(typeof p.atsJobId).toBe('string');
+      expect(p.title).toBe(p.title.trim());
+      if (p.publishedAt)
+        expect(Number.isNaN(p.publishedAt.getTime())).toBe(false);
+    }
   });
 
   it('throws HttpError on a 500', async () => {

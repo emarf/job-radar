@@ -7,3 +7,13 @@ export class HttpError extends Error {
     this.status = status;
   }
 }
+
+// One GET per board per run; a hung ATS must not block the whole fetch.
+export async function getJson(
+  url: string,
+  fetchFn: typeof fetch,
+): Promise<unknown> {
+  const response = await fetchFn(url, { signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new HttpError(url, response.status);
+  return response.json();
+}
