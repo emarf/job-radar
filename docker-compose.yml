@@ -6,9 +6,14 @@ services:
       POSTGRES_PASSWORD: radar
       POSTGRES_DB: job_radar
     ports:
-      - "5433:5432" # 5432 is taken by the backend/exercises Postgres
+      - '5433:5432' # 5432 is taken by the backend/exercises Postgres
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U radar -d job_radar']
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
 volumes:
   pgdata:

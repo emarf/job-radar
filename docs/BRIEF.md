@@ -13,17 +13,16 @@ agreed. That workspace stays for interview prep; this project is worked on separ
 - Growing into full stack. Backend so far: Node.js in production (test-reporting agents, Atlassian Forge functions),
   NestJS + PostgreSQL in pet projects. Learning backend in `~/work/backend/exercises` (TypeScript + Postgres + Prisma:
   SQL, schema, API, auth, indexes, keyset pagination, transactions and concurrency).
-- **New to Python.** Knows the backend concepts; needs the Python way of doing them (packaging with uv, typing,
-  dataclasses, pytest, psycopg, FastAPI).
+- Writes the project in **TypeScript on Node 24**, the stack he already uses in `backend/exercises`
+  (native `.ts` execution, `pg`, plain SQL, Prettier). See the stack decision below.
 - Talk to him in Russian. Code, commit messages, README and docs in English.
 - He's under interview pressure (Box, Dropbox in progress). Be direct and factual; point out weak spots plainly;
   no cheerleading.
 
 ### Why this project exists (two goals, both required)
 
-1. **Learning.** Python, FastAPI, embeddings and vector search (pgvector), hybrid search, RAG-style context building,
-   and MCP, on a real problem rather than tutorials. Python matters for his job search: Dropbox's backend is Python
-   and Go, and "no Python in production" is a gap he has to admit in interviews.
+1. **Learning.** Embeddings and vector search (pgvector), hybrid search, RAG-style context building, MCP, and backend
+   design (sync, change detection, evaluation), on a real problem rather than tutorials.
 2. **A finished, public portfolio project** he uses himself and can talk about in interviews:
    "Job postings reach LinkedIn days late, so I built a radar that reads the companies' hiring systems directly,
    ranks new postings against my profile, and lets Claude Code explain the fit through MCP."
@@ -36,8 +35,8 @@ agreed. That workspace stays for interview prep; this project is worked on separ
   (what to look at, which concept or library call), not finished code. Show code only if he asks for it after
   trying. (If he tells you he wants a different mode, follow him.)
 - One task at a time from Part 2. Before a task: say in two or three lines what it teaches and why it matters.
-  After a task: review his diff (correctness, Python idioms, tests), then he commits.
-- Explain Python by comparing with what he knows (TypeScript, Node, Prisma, NestJS) when that helps.
+  After a task: review his diff (correctness, idioms, tests), then he commits.
+- Routine plumbing (fixtures, boilerplate, config) the agent may write when he asks; the design-carrying code is his.
 - Keep the interview angle: after each milestone, help him write 2–3 sentences he could say about it in an
   interview (what he built, one trade-off, one number).
 - Time budget: about 8 hours a week next to interview prep. If a week is lost to interviews, the plan just shifts.
@@ -59,6 +58,12 @@ agreed. That workspace stays for interview prep; this project is worked on separ
   `career/jobs/*/posting.md` (about 30 past applications).
 - His backend practice repo (for comparisons and reused ideas): `~/work/backend/exercises`.
 
+### Stack decision (2026-11-21, final)
+The project started in Python (Tasks 1–2 were done in it) and was moved to TypeScript after two days. Reason: the main
+goal is a finished project he can explain line by line; fighting a new language's syntax slowed every task and taught
+little that matters in interviews. No interviewer asked for Python. Revisit only if a concrete job offer requires
+Python, and then as a separate v2 module, not a rewrite.
+
 Part 1 is the agreed design (the "what" and "why"). Part 2 is the step-by-step plan (the "how").
 
 ---
@@ -75,8 +80,7 @@ explains each match with facts from that profile. Claude Code (in the `cv_improv
 
 Why: two goals at once.
 
-1. **Learn** Python, FastAPI, embeddings and vector search, RAG and MCP on a real problem, not a tutorial.
-   Python also closes a gap that came up at Dropbox (backend in Python/Go, none in his production history).
+1. **Learn** embeddings and vector search, RAG and MCP on a real problem, not a tutorial.
 2. **Use it** in his own job search now, and later **show it** as a portfolio project with a clear story:
    "postings reach LinkedIn late, so I built a radar that reads the hiring systems directly".
 
@@ -115,7 +119,8 @@ must be useful on its own.
 
 ### Constraints
 
-- Python 3.12+, managed with `uv`. FastAPI for the small HTTP API. Postgres 16 + pgvector in Docker Compose.
+- TypeScript on Node 24 (native type stripping, no build step), pnpm. Fastify for the small HTTP API. Postgres 16 +
+  pgvector in Docker Compose.
 - Public repo. Personal data is read from local paths given in a gitignored config; the repo ships an example
   profile and an example company list.
 - Inputs from `cv_improver` (read only): `career/profile.md`, `career/evidence-base.md`,
@@ -130,9 +135,9 @@ must be useful on its own.
 
 | | Approach | Trade-off | Decision |
 | --- | --- | --- | --- |
-| A | Full stack at once: Python + FastAPI + pgvector + MCP + React UI | most impressive; about twice the work; first usable version in 6–8 weeks at 8 h/week; high risk of abandoning | not now |
-| **B** | **Python core + MCP first, UI later** | useful after week 1; teaches the new things (Python, vectors, RAG, MCP); UI is his strength and can be added fast in v2 | **picked by the candidate** |
-| C | All TypeScript (Node + pgvector + MCP TS SDK) | fastest for him; does not close the Python gap that came up at Dropbox | rejected |
+| A | Full stack at once: core + pgvector + MCP + React UI | most impressive; about twice the work; first usable version in 6–8 weeks at 8 h/week; high risk of abandoning | not now |
+| B | Python core + MCP first, UI later | teaches Python too; tried for two days, syntax slowed every task | dropped 2026-11-21 |
+| **C** | **All TypeScript (Node + pgvector + MCP TS SDK), MCP first, UI later** | fastest for him, he can explain every line; no Python | **picked 2026-11-21** |
 
 ### Design
 
@@ -145,7 +150,7 @@ profile.md + evidence-base.md ──► profile facts (chunks) ──► embed  
                                                                      ▼
                        search / match (hybrid: full-text + vector) ──► match context (posting + top facts)
                                                                      │
-                                         CLI · FastAPI · MCP server ◄┘
+                                         CLI · Fastify · MCP server ◄┘
 ```
 
 #### Sources (ATS adapters)
@@ -205,16 +210,16 @@ Change detection: `content_hash` of the normalized text; a posting missing from 
 #### Interfaces
 
 - CLI: `radar fetch`, `radar search "react typescript remote"`, `radar new --since 2d`, `radar match`, `radar eval`.
-- FastAPI: `GET /postings?q=&since=&remote=&cursor=`, `GET /postings/{id}`, `GET /matches?since=`.
+- HTTP (Fastify): `GET /postings?q=&since=&remote=&cursor=`, `GET /postings/{id}`, `GET /matches?since=`.
   Keyset (cursor) pagination, as in `backend/exercises` module 5.
-- MCP server (Python MCP SDK): tools `search_postings`, `new_matches`, `get_posting`, `match_context`, `label_posting`. Claude Code in `cv_improver`
+- MCP server (`@modelcontextprotocol/sdk`): tools `search_postings`, `new_matches`, `get_posting`, `match_context`, `label_posting`. Claude Code in `cv_improver`
   adds it in `.mcp.json` (local only) and can then create `career/jobs/<company>-<role>/posting.md` from a result.
 
 #### Milestones (about 8 h each)
 
 1. **Fetch:** repo, Docker Postgres, migrations, 5 adapters, `companies.yaml` (~40–60 companies), `radar fetch`,
    `radar new`. Tests for each adapter with saved JSON samples. Useful alone: "what's new since yesterday".
-2. **Search:** local embeddings, pgvector, tsvector, hybrid search with filters, `radar search`, FastAPI search endpoint.
+2. **Search:** local embeddings, pgvector, tsvector, hybrid search with filters, `radar search`, HTTP search endpoint.
 3. **Match + eval:** profile facts, scoring, `radar label`, evaluation set and `radar eval` (no LLM in this step).
 4. **MCP:** MCP server with five tools, wired into `cv_improver`; Claude Code writes the fit explanations;
    README with a short demo (GIF or transcript).
@@ -225,11 +230,11 @@ explanations; Notion read for applications.
 ### Calls made by Claude (correct any of these)
 
 - New repo `~/work/job-radar`, not inside `backend/exercises` or `cv_improver`.
-- Local embeddings (e.g. `fastembed` with a small English model) instead of a paid API, to keep it free and offline;
+- Local embeddings (transformers.js with a small English model) instead of a paid API, to keep it free and offline;
   the model name is stored per row so it can be swapped.
 - (Decided by him: explanations through Claude Code over MCP, no API key.)
-- psycopg 3 with plain SQL and Alembic migrations instead of an ORM, so the SQL he practises in `backend/exercises`
-  carries over. (SQLAlchemy is fine too if he prefers.)
+- `pg` with plain SQL and `node-pg-migrate` SQL migrations instead of an ORM, so the SQL he practises in
+  `backend/exercises` carries over.
 - Runs are manual (CLI) in v1; no cron.
 - Profile input: a structured `profile.yaml` (gitignored) holds the hard-filter values (locations, contract types,
   languages, time-zone overlap) and points to the fact sources. Facts come from `evidence-base.md` entries and the
@@ -245,23 +250,41 @@ explanations; Notion read for applications.
 
 ### Left to the builder
 
-Package layout, CLI library, exact RRF weights and score formula, chunking of the profile, test framework (pytest),
+Package layout, CLI library, exact RRF weights and score formula, chunking of the profile, test framework (Vitest),
 how the HTTP and MCP layers share code.
 
 ---
 
 # Part 2. Implementation plan
 
-**Goal:** A local Python service that fetches job postings from five ATS public APIs, finds new ones, searches and
+**Goal:** A local TypeScript service that fetches job postings from five ATS public APIs, finds new ones, searches and
 ranks them against the candidate's profile, and exposes this to Claude Code through MCP.
 
 **Architecture:** Adapters turn each ATS response into one `Posting` shape; a sync step upserts into Postgres and
 detects new/changed/closed postings. Search is hybrid (Postgres full-text + pgvector) merged with RRF. Matching
 scores postings against profile facts; Claude Code writes the explanations through an MCP tool.
 
-**Tech Stack:** Python 3.12, uv, httpx, psycopg 3, Alembic (plain SQL migrations), Postgres 16 + pgvector
-(Docker Compose), fastembed (`BAAI/bge-small-en-v1.5`, 384 dims), FastAPI, Typer (CLI), PyYAML, pytest, MCP Python SDK
-(`mcp`, FastMCP).
+**Tech Stack:** Node 24 + TypeScript (native type stripping, `tsc --noEmit` for type checks), pnpm, built-in `fetch`,
+`pg`, `node-pg-migrate` (plain SQL migrations with up/down), Postgres 16 + pgvector (Docker Compose), transformers.js
+(`Xenova/bge-small-en-v1.5`, 384 dims), Fastify, commander (CLI), `yaml`, Vitest, Prettier,
+`@modelcontextprotocol/sdk` + zod.
+
+**Reading the tasks below in TypeScript.** Tasks 4–13 still show Python-style names and signatures; they are the
+spec, translate them like this:
+
+| In the task text | In the code |
+| --- | --- |
+| `src/job_radar/sync.py`, `tests/test_sync.py` | `src/sync.ts`, `src/sync.test.ts` (tests next to the code) |
+| `@dataclass class X: a: int` | `type X = { a: number }` (readonly fields for frozen ones) |
+| `snake_case` functions and fields | `camelCase` in TS; database columns stay `snake_case` |
+| `list[X]`, `dict[str, X]`, `X \| None` | `X[]`, `Record<string, X>`, `X \| null` |
+| `conn` (psycopg connection) | `pg.PoolClient` / `pg.Client` |
+| `httpx.Client` passed in | a `fetch` function passed in (`typeof fetch`), mocked in tests |
+| `httpx.HTTPStatusError` / `httpx.HTTPError` | `HttpError` thrown by adapters on `!res.ok`; network errors from `fetch` |
+| `uv run pytest ...` | `pnpm test ...` |
+| `uv run alembic upgrade head` / `downgrade base` | `pnpm db:migrate up` / `pnpm db:migrate down` |
+| Typer / FastAPI / FastMCP / fastembed | commander / Fastify / MCP TS SDK / transformers.js |
+| `test_name_like_this` | `it('name like this')` |
 
 **Spec:** Part 1 of this document.
 
@@ -273,7 +296,7 @@ scores postings against profile facts; Claude Code writes the explanations throu
 - No LLM calls inside the radar; no Claude API key.
 - Pay, residence-permit and other private notes are never chunked, stored as facts, or returned by a tool.
 - Location verdicts: `drop` for on-site/hybrid outside Poland, "US only"/US time zones, required Polish or German; `unclear` when the posting says nothing; `ok` otherwise.
-- Plain SQL with psycopg 3; no ORM.
+- Plain SQL with `pg`; no ORM.
 
 ### Review Focus
 
@@ -287,80 +310,66 @@ scores postings against profile facts; Claude Code writes the explanations throu
 
 ### Milestone 1: Fetch (week 1)
 
-#### Task 1: Repo, database and first migration
+#### Task 1: Repo, database and first migration (done; ported from Python on 2026-11-21)
 
 **Files:**
-
-- Create: `pyproject.toml` (via `uv init --package job-radar`), `docker-compose.yml`, `.env.example`, `.gitignore`, `README.md`
-- Create: `alembic.ini`, `migrations/env.py`, `migrations/versions/0001_core.py`
-- Create: `src/job_radar/db.py`
-- Test: `tests/conftest.py`, `tests/test_db.py`
+- `package.json`, `tsconfig.json`, `.prettierrc`, `docker-compose.yml`, `.env.example`, `.gitignore`, `README.md`
+- `db/migrations/0001_core.sql` (`-- Up Migration` / `-- Down Migration` sections, run by `node-pg-migrate`)
+- `src/db.ts`, `src/db.test.ts`
 
 **Interfaces:**
+- Produces: `connect(): Promise<pg.Client>` (reads `DATABASE_URL`).
+- Test helper pattern: open a client, `BEGIN` in `beforeEach`, `ROLLBACK` in `afterEach`, so each test leaves no data.
+- Tables (0001): `companies`, `postings`, `fetch_runs` with foreign keys, `NOT NULL` on required columns, `''` defaults
+  for empty texts, `0` defaults for counters. Indexes: `postings(first_seen_at)`, partial
+  `postings(company_id) WHERE closed_at IS NULL`.
+- Postgres runs on host port **5433** (5432 is used by `backend/exercises`).
 
-- Produces: `connect() -> psycopg.Connection` (reads `DATABASE_URL`); pytest fixture `conn` that runs each test in a transaction and rolls it back.
-- Tables (0001): `companies(id serial pk, name text, ats text, board text, active bool default true, unique(ats, board))`;
-  `postings(id serial pk, company_id int fk, ats_job_id text, title text, location text, remote bool null, department text null, url text, description_text text, salary_text text null, content_hash text, location_verdict text, location_reason text, first_seen_at timestamptz, last_seen_at timestamptz, closed_at timestamptz null, published_at timestamptz null, unique(company_id, ats_job_id))`;
-  `fetch_runs(id serial pk, company_id int fk, started_at, finished_at null, status text, new_count int, changed_count int, closed_count int, error text null)`.
-  Indexes: `postings(first_seen_at)`, partial `postings(company_id) WHERE closed_at IS NULL`.
+Check: `pnpm db:up && pnpm db:migrate up && pnpm test` → green; `pnpm db:migrate down && pnpm db:migrate up` works.
 
-- [ ] **Step 1:** `docker-compose.yml` with image `pgvector/pgvector:pg16`, port 5432, a named volume. `.gitignore` includes `.env`, `companies.yaml`, `profile.yaml`, `.venv/`. Copy this whole document into `docs/BRIEF.md` of the new repo.
-- [ ] **Step 2: Write the failing test** `test_tables_exist`: query `information_schema.tables`; assert `{"companies", "postings", "fetch_runs"}` is a subset.
-- [ ] **Step 3:** Run `uv run pytest tests/test_db.py -v` → FAIL (tables missing).
-- [ ] **Step 4:** Write migration `0001_core.py` with `op.execute(<SQL>)`; `uv run alembic upgrade head`.
-- [ ] **Step 5:** Run the test → PASS. Also `uv run alembic downgrade base && uv run alembic upgrade head` works.
-- [ ] **Step 6: Commit** `git add` the files above; `git commit -m "chore: repo, Postgres in Docker, core tables"`.
+#### Task 2: Posting shape and text normalization (done; ported)
 
-#### Task 2: Posting shape and text normalization
-
-**Files:**
-
-- Create: `src/job_radar/posting.py`
-- Test: `tests/test_posting.py`
+**Files:** `src/posting.ts`, `src/posting.test.ts`
 
 **Interfaces:**
+- `type Posting = { readonly atsJobId: string; title: string; location: string; remote: boolean | null; department: string | null; url: string; descriptionText: string; salaryText: string | null; publishedAt: Date | null }`
+- `htmlToText(html: string | null | undefined): string` (strip tags, decode entities, collapse whitespace; empty → `""`)
+- `contentHash(p: Posting): string` (sha256 hex of title + location + descriptionText joined with `\n`, `node:crypto`)
 
-- Produces: `@dataclass(frozen=True) class Posting: ats_job_id: str; title: str; location: str; remote: bool | None; department: str | None; url: str; description_text: str; salary_text: str | None; published_at: datetime | None`
-- Produces: `html_to_text(html: str | None) -> str` (strip tags, unescape entities, collapse whitespace; `None` → `""`)
-- Produces: `content_hash(p: Posting) -> str` (sha256 hex of title + location + description_text)
-
-- [ ] **Step 1: Write failing tests:**
-  `test_html_to_text_strips_tags_and_entities` (`"<p>React &amp; TS</p>"` → `"React & TS"`);
-  `test_html_to_text_none_is_empty` (`None` → `""`);
-  `test_hash_ignores_whitespace_only_changes` (two postings whose HTML differs only in spaces/newlines, after `html_to_text`, have equal hashes);
-  `test_hash_changes_when_title_changes`.
-- [ ] **Step 2:** Run `uv run pytest tests/test_posting.py -v` → FAIL.
-- [ ] **Step 3:** Implement the three items in `posting.py` (stdlib `html.parser` or `html.unescape` + regex; no new dependency).
-- [ ] **Step 4:** Run → PASS.
-- [ ] **Step 5: Commit** `"feat: Posting shape, html_to_text, content_hash"`.
+Tests: tags and entities stripped; `null` → `""`; whitespace-only HTML changes give equal hashes (Review Focus 3);
+a title change gives a different hash.
 
 #### Task 3: Five ATS adapters
 
 **Files:**
-
-- Create: `src/job_radar/adapters/__init__.py`, `greenhouse.py`, `lever.py`, `ashby.py`, `recruitee.py`, `workable.py`
-- Create: `tests/fixtures/<ats>.json` (one real response per ATS, saved by hand with curl, trimmed to 2–3 jobs)
-- Test: `tests/test_adapters.py`
+- Create: `src/adapters/index.ts`, `greenhouse.ts`, `lever.ts`, `ashby.ts`, `recruitee.ts`, `workable.ts`
+- Fixtures (saved 2026-11-21, 3 jobs each): `test/fixtures/<ats>.json`; `HttpError` lives in `src/adapters/http.ts`
+- Test: `src/adapters/adapters.test.ts`
 
 **Interfaces:**
-
-- Consumes: `Posting`, `html_to_text` (Task 2).
-- Produces: each module `fetch(board: str, client: httpx.Client) -> list[Posting]` and `parse(data: dict | list) -> list[Posting]`.
-- Produces: `ADAPTERS: dict[str, Callable[[str, httpx.Client], list[Posting]]]` with keys `"greenhouse" | "lever" | "ashby" | "recruitee" | "workable"`.
-- Endpoints (verify each with curl first; if one changed, update the URL and note it in the README):
-  Greenhouse `https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true`;
-  Lever `https://api.lever.co/v0/postings/{board}?mode=json`;
+- Consumes: `Posting`, `htmlToText` (Task 2).
+- Produces per module: `fetchBoard(board: string, fetchFn: typeof fetch): Promise<Posting[]>` and
+  `parse(data: unknown): Posting[]`.
+- Produces: `ADAPTERS: Record<AtsName, (board: string, fetchFn: typeof fetch) => Promise<Posting[]>>` with
+  `type AtsName = 'greenhouse' | 'lever' | 'ashby' | 'recruitee' | 'workable'`, and `class HttpError` thrown on `!res.ok`.
+- Endpoints (verified 2026-11-21):
+  Greenhouse `https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true` (note: `content` is HTML
+  escaped twice, `&lt;div&gt;`, so decode before stripping tags);
+  Lever `https://api.lever.co/v0/postings/{board}?mode=json` (top level is an array);
   Ashby `https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true`;
-  Recruitee `https://{board}.recruitee.com/api/offers/`;
-  Workable `https://apply.workable.com/api/v1/widget/accounts/{board}`.
+  Recruitee `https://{board}.recruitee.com/api/offers/` (`{ offers: [...] }`);
+  Workable `https://apply.workable.com/api/v1/widget/accounts/{board}?details=true` (without `details=true` there is
+  no description; note this in the README).
 
-- [ ] **Step 1:** Save one fixture per ATS (pick any public company per ATS).
-- [ ] **Step 2: Write failing tests**, one per ATS, `test_<ats>_parse_fixture`: `parse(json.load(fixture))` returns a non-empty list; first item has non-empty `ats_job_id`, `title`, `url` starting with `https://`; `description_text` contains no `<`.
-  Plus `test_fetch_raises_on_http_error`: with `httpx.MockTransport` returning 500, `fetch` raises `httpx.HTTPStatusError`.
-- [ ] **Step 3:** Run → FAIL.
-- [ ] **Step 4:** Implement `parse` and `fetch` for each (fetch = GET, `raise_for_status()`, `parse(resp.json())`; timeout 15 s set on the client).
-- [ ] **Step 5:** Run → PASS.
-- [ ] **Step 6: Commit** `"feat: Greenhouse, Lever, Ashby, Recruitee, Workable adapters"`.
+- [ ] **Step 1: Tests** (`it.each` over the five ATS): `parse(fixture)` is non-empty; the first item has non-empty
+  `atsJobId`, `title`, `url` starting with `https://`; `descriptionText` contains no `<`.
+  `fetchBoard` with a fake `fetch` returning 500 rejects with `HttpError`; with a fake 200 returning the fixture,
+  it returns postings.
+- [ ] **Step 2:** `pnpm test src/adapters` → FAIL.
+- [ ] **Step 3:** Implement `parse` and `fetchBoard` for each (GET, throw `HttpError` on `!res.ok`, `parse(await res.json())`;
+  timeout 15 s with `AbortSignal.timeout(15_000)`).
+- [ ] **Step 4:** → PASS.
+- [ ] **Step 5: Commit** `"feat: Greenhouse, Lever, Ashby, Recruitee, Workable adapters"`.
 
 #### Task 4: Sync with change detection
 
@@ -475,7 +484,7 @@ scores postings against profile facts; Claude Code writes the explanations throu
 - Ranking: take top 50 by `ts_rank` and top 50 by cosine distance, merge with RRF `score = Σ 1 / (60 + rank)`.
 
 - [ ] **Step 1: Write failing tests** with 4 seeded postings: `test_keyword_match_ranks_first` (query "Playwright" → the posting containing "Playwright" is first); `test_semantic_match_without_keyword` (query "frontend" finds a posting that says "React UI engineer"); `test_dropped_hidden_by_default`; `test_closed_hidden`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement (two SQL queries + merge in Python). **Step 4:** PASS.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement (two SQL queries + merge in TypeScript). **Step 4:** PASS.
 - [ ] **Step 5: Commit** `"feat: hybrid search with RRF"`.
 
 #### Task 9: HTTP API
