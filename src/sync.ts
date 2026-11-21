@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { classifyLocation } from './location.ts';
 import { contentHash, type Posting } from './posting.ts';
 
 export type SyncResult = { new: number; changed: number; closed: number };
@@ -58,8 +59,13 @@ export const syncCompany = async (
   return result;
 };
 
-// The same 12 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
+// The same 14 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
 function params(companyId: number, p: Posting, hash: string, now: Date) {
+  const { verdict, reason } = classifyLocation(
+    p.location,
+    p.remote,
+    p.descriptionText,
+  );
   return [
     companyId,
     p.atsJobId,
@@ -73,6 +79,8 @@ function params(companyId: number, p: Posting, hash: string, now: Date) {
     hash,
     p.publishedAt,
     now,
+    verdict,
+    reason,
   ];
 }
 
@@ -80,8 +88,8 @@ const INSERT_SQL = `
   INSERT INTO postings (
     company_id, ats_job_id, title, location, remote, department, url,
     description_text, salary_text, content_hash, published_at,
-    first_seen_at, last_seen_at
-  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+    first_seen_at, last_seen_at, location_verdict, location_reason
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14)
 `;
 
 // SET expressions all see the row as it was before the update, so CASE reads the old closed_at
@@ -97,6 +105,8 @@ const UPDATE_SQL = `
     content_hash = $10,
     published_at = $11,
     last_seen_at = $12,
+    location_verdict = $13,
+    location_reason = $14,
     first_seen_at = CASE WHEN closed_at IS NOT NULL THEN $12 ELSE first_seen_at END,
     closed_at = NULL
   WHERE company_id = $1 AND ats_job_id = $2

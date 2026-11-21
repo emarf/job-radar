@@ -97,6 +97,24 @@ describe('syncCompany', () => {
     expect((await postingRow('b')).closed_at).toEqual(DAY2);
   });
 
+  it('stores the location verdict and reason', async () => {
+    await syncCompany(
+      db,
+      companyId,
+      [makePosting('a', { location: 'Remote - US', remote: true })],
+      DAY1,
+    );
+
+    const { rows } = await db.query(
+      'SELECT location_verdict, location_reason FROM postings WHERE company_id = $1',
+      [companyId],
+    );
+    expect(rows[0]).toEqual({
+      location_verdict: 'drop',
+      location_reason: 'US location',
+    });
+  });
+
   it('counts a closed posting that reappears as new again', async () => {
     await syncCompany(db, companyId, [makePosting('a')], DAY1);
     await syncCompany(db, companyId, [], DAY2); // 'a' gets closed
