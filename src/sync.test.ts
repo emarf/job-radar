@@ -1,0 +1,111 @@
+import type pg from 'pg';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { connect } from './db.ts';
+import type { Posting } from './posting.ts';
+import { syncCompany } from './sync.ts';
+
+let db: pg.Client;
+let companyId: number;
+
+const DAY1 = new Date('2026-11-01T10:00:00Z');
+const DAY2 = new Date('2026-11-02T10:00:00Z');
+const DAY3 = new Date('2026-11-03T10:00:00Z');
+
+function makePosting(
+  atsJobId: string,
+  overrides: Partial<Posting> = {},
+): Posting {
+  return {
+    atsJobId,
+    title: `Engineer ${atsJobId}`,
+    location: 'Warsaw',
+    remote: null,
+    department: null,
+    url: `https://example.com/jobs/${atsJobId}`,
+    descriptionText: 'React and TypeScript',
+    salaryText: null,
+    publishedAt: null,
+    ...overrides,
+  };
+}
+
+async function postingRow(atsJobId: string) {
+  const { rows } = await db.query(
+    'SELECT first_seen_at, last_seen_at, closed_at FROM postings WHERE company_id = $1 AND ats_job_id = $2',
+    [companyId, atsJobId],
+  );
+  return rows[0];
+}
+
+beforeEach(async () => {
+  db = await connect();
+  await db.query('BEGIN');
+  const { rows } = await db.query(
+    "INSERT INTO companies (name, ats, board) VALUES ('Test Co', 'greenhouse', 'test-co') RETURNING id",
+  );
+  companyId = rows[0].id;
+});
+
+afterEach(async () => {
+  await db.query('ROLLBACK'); // each test leaves no data behind
+  await db.end();
+});
+
+describe('syncCompany', () => {
+  it('inserts everything as new on the first sync', async () => {
+    const result = await syncCompany(
+      db,
+      companyId,
+      [makePosting('a'), makePosting('b')],
+      DAY1,
+    );
+
+    expect(result).toEqual({ new: 2, changed: 0, closed: 0 });
+  });
+
+  it('changes nothing on a resync with the same data, but updates last_seen_at', async () => {
+    await syncCompany(db, companyId, [makePosting('a')], DAY1);
+
+    const result = await syncCompany(db, companyId, [makePosting('a')], DAY2);
+
+    expect(result).toEqual({ new: 0, changed: 0, closed: 0 });
+    expect((await postingRow('a')).last_seen_at).toEqual(DAY2);
+  });
+
+  it('counts an edited description as changed', async () => {
+    await syncCompany(db, companyId, [makePosting('a')], DAY1);
+
+    const edited = makePosting('a', {
+      descriptionText: 'React, TypeScript and Node',
+    });
+    const result = await syncCompany(db, companyId, [edited], DAY2);
+
+    expect(result).toEqual({ new: 0, changed: 1, closed: 0 });
+  });
+
+  it('closes a posting that is missing from the fetch', async () => {
+    await syncCompany(
+      db,
+      companyId,
+      [makePosting('a'), makePosting('b')],
+      DAY1,
+    );
+
+    const result = await syncCompany(db, companyId, [makePosting('a')], DAY2);
+
+    expect(result).toEqual({ new: 0, changed: 0, closed: 1 });
+    expect((await postingRow('b')).closed_at).toEqual(DAY2);
+  });
+
+  it('counts a closed posting that reappears as new again', async () => {
+    await syncCompany(db, companyId, [makePosting('a')], DAY1);
+    await syncCompany(db, companyId, [], DAY2); // 'a' gets closed
+
+    const result = await syncCompany(db, companyId, [makePosting('a')], DAY3);
+
+    expect(result).toEqual({ new: 1, changed: 0, closed: 0 });
+    const row = await postingRow('a');
+    expect(row.closed_at).toBeNull();
+    expect(row.first_seen_at).toEqual(DAY3);
+  });
+});

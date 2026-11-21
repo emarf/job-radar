@@ -1,0 +1,103 @@
+import type pg from 'pg';
+import { contentHash, type Posting } from './posting.ts';
+
+export type SyncResult = { new: number; changed: number; closed: number };
+
+type ExistingRow = {
+  ats_job_id: string;
+  content_hash: string;
+  closed_at: Date | null;
+};
+
+// Call only after a successful fetch, inside the caller's transaction:
+// a failed fetch must not close the company's postings.
+export const syncCompany = async (
+  db: pg.Client,
+  companyId: number,
+  postings: Posting[],
+  now: Date,
+): Promise<SyncResult> => {
+  const result: SyncResult = { new: 0, changed: 0, closed: 0 };
+
+  // 1. What do we already have for this company?
+  const { rows } = await db.query<ExistingRow>(
+    'SELECT ats_job_id, content_hash, closed_at FROM postings WHERE company_id = $1',
+    [companyId],
+  );
+  const existing = new Map(rows.map((row) => [row.ats_job_id, row]));
+
+  // 2. Compare every fetched posting with what we have
+  for (const posting of postings) {
+    const hash = contentHash(posting);
+    const old = existing.get(posting.atsJobId);
+
+    if (!old) {
+      await db.query(INSERT_SQL, params(companyId, posting, hash, now));
+      result.new++;
+    } else if (old.closed_at || old.content_hash !== hash) {
+      await db.query(UPDATE_SQL, params(companyId, posting, hash, now));
+      // a closed posting that came back counts as new, an edited one as changed
+      if (old.closed_at) result.new++;
+      else result.changed++;
+    } else {
+      await db.query(
+        'UPDATE postings SET last_seen_at = $1 WHERE company_id = $2 AND ats_job_id = $3',
+        [now, companyId, posting.atsJobId],
+      );
+    }
+  }
+
+  // 3. Close open postings that were not in this fetch
+  const closed = await db.query(
+    `UPDATE postings SET closed_at = $1
+    WHERE company_id = $2 AND closed_at IS NULL AND ats_job_id <> ALL($3)`,
+    [now, companyId, postings.map((p) => p.atsJobId)],
+  );
+  result.closed = closed.rowCount ?? 0;
+
+  return result;
+};
+
+// The same 12 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
+function params(companyId: number, p: Posting, hash: string, now: Date) {
+  return [
+    companyId,
+    p.atsJobId,
+    p.title,
+    p.location,
+    p.remote,
+    p.department,
+    p.url,
+    p.descriptionText,
+    p.salaryText,
+    hash,
+    p.publishedAt,
+    now,
+  ];
+}
+
+const INSERT_SQL = `
+  INSERT INTO postings (
+    company_id, ats_job_id, title, location, remote, department, url,
+    description_text, salary_text, content_hash, published_at,
+    first_seen_at, last_seen_at
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+`;
+
+// SET expressions all see the row as it was before the update, so CASE reads the old closed_at
+const UPDATE_SQL = `
+  UPDATE postings SET
+    title = $3,
+    location = $4,
+    remote = $5,
+    department = $6,
+    url = $7,
+    description_text = $8,
+    salary_text = $9,
+    content_hash = $10,
+    published_at = $11,
+    last_seen_at = $12,
+    first_seen_at = CASE WHEN closed_at IS NOT NULL THEN $12 ELSE first_seen_at END,
+    closed_at = NULL
+  WHERE company_id = $1 AND ats_job_id = $2
+`;

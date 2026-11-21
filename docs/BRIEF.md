@@ -59,6 +59,7 @@ agreed. That workspace stays for interview prep; this project is worked on separ
 - His backend practice repo (for comparisons and reused ideas): `~/work/backend/exercises`.
 
 ### Stack decision (2026-11-21, final)
+
 The project started in Python (Tasks 1–2 were done in it) and was moved to TypeScript after two days. Reason: the main
 goal is a finished project he can explain line by line; fighting a new language's syntax slowed every task and taught
 little that matters in interviews. No interviewer asked for Python. Revisit only if a concrete job offer requires
@@ -313,11 +314,13 @@ spec, translate them like this:
 #### Task 1: Repo, database and first migration (done; ported from Python on 2026-11-21)
 
 **Files:**
+
 - `package.json`, `tsconfig.json`, `.prettierrc`, `docker-compose.yml`, `.env.example`, `.gitignore`, `README.md`
 - `db/migrations/0001_core.sql` (`-- Up Migration` / `-- Down Migration` sections, run by `node-pg-migrate`)
 - `src/db.ts`, `src/db.test.ts`
 
 **Interfaces:**
+
 - Produces: `connect(): Promise<pg.Client>` (reads `DATABASE_URL`).
 - Test helper pattern: open a client, `BEGIN` in `beforeEach`, `ROLLBACK` in `afterEach`, so each test leaves no data.
 - Tables (0001): `companies`, `postings`, `fetch_runs` with foreign keys, `NOT NULL` on required columns, `''` defaults
@@ -332,6 +335,7 @@ Check: `pnpm db:up && pnpm db:migrate up && pnpm test` → green; `pnpm db:migra
 **Files:** `src/posting.ts`, `src/posting.test.ts`
 
 **Interfaces:**
+
 - `type Posting = { readonly atsJobId: string; title: string; location: string; remote: boolean | null; department: string | null; url: string; descriptionText: string; salaryText: string | null; publishedAt: Date | null }`
 - `htmlToText(html: string | null | undefined): string` (strip tags, decode entities, collapse whitespace; empty → `""`)
 - `contentHash(p: Posting): string` (sha256 hex of title + location + descriptionText joined with `\n`, `node:crypto`)
@@ -342,11 +346,13 @@ a title change gives a different hash.
 #### Task 3: Five ATS adapters
 
 **Files:**
+
 - Create: `src/adapters/index.ts`, `greenhouse.ts`, `lever.ts`, `ashby.ts`, `recruitee.ts`, `workable.ts`
 - Fixtures (saved 2026-11-21, 3 jobs each): `test/fixtures/<ats>.json`; `HttpError` lives in `src/adapters/http.ts`
 - Test: `src/adapters/adapters.test.ts`
 
 **Interfaces:**
+
 - Consumes: `Posting`, `htmlToText` (Task 2).
 - Produces per module: `fetchBoard(board: string, fetchFn: typeof fetch): Promise<Posting[]>` and
   `parse(data: unknown): Posting[]`.
