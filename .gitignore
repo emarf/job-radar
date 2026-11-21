@@ -1,0 +1,9 @@
+# personal data: never commit
+.env
+companies.yaml
+profile.yaml
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
