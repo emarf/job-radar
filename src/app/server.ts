@@ -1,5 +1,5 @@
 import { buildApp } from './api.ts';
-import { connect } from './db.ts';
+import { connect } from '../db.ts';
 
 const db = await connect();
 const app = buildApp(db);

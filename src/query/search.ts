@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { embedTexts } from './embed.ts';
+import { embedTexts } from '../enrich/embed.ts';
 
 export type SearchFilters = { since?: Date; includeDropped?: boolean };
 

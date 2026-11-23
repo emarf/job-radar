@@ -283,7 +283,11 @@ scores postings against profile facts; Claude Code writes the explanations throu
 (`Xenova/bge-small-en-v1.5`, 384 dims), Fastify, commander (CLI), `yaml`, Vitest, Prettier,
 `@modelcontextprotocol/sdk` + zod.
 
-**Conventions.** Tests sit next to the code (`src/x.ts` → `src/x.test.ts`) and run against a separate database
+**Layout.** `src/` follows the pipeline: `collect/` (ATS adapters, sync, fetch), `enrich/` (location verdict,
+embeddings), `query/` (SQL that reads: search, lists), `match/` (profile facts, scoring, evaluation; Milestone 3),
+`app/` (CLI, HTTP API, MCP: parse input, call a function, shape output; no SQL). `db.ts` stays at the top.
+
+**Conventions.** Tests sit next to the code (`src/query/x.ts` → `src/query/x.test.ts`) and run against a separate database
 (`TEST_DATABASE_URL`, set by `vitest.config.ts`), each inside `BEGIN … ROLLBACK`. Functions take a `pg.Client` and never
 open transactions themselves; the caller does. Types are `type X = { … }`, names `camelCase`, columns `snake_case`.
 Migrations are `db/migrations/000N_name.sql`, applied with `pnpm db:migrate up` and `pnpm db:migrate:test`.
@@ -333,7 +337,7 @@ Check: `pnpm db:up && pnpm db:migrate up && pnpm test` → green; `pnpm db:migra
 
 #### Task 2: Posting shape and text normalization (done; ported)
 
-**Files:** `src/posting.ts`, `src/posting.test.ts`
+**Files:** `src/collect/posting.ts`, `src/collect/posting.test.ts`
 
 **Interfaces:**
 
@@ -348,9 +352,9 @@ a title change gives a different hash.
 
 **Files:**
 
-- Create: `src/adapters/index.ts`, `greenhouse.ts`, `lever.ts`, `ashby.ts`, `recruitee.ts`, `workable.ts`
-- Fixtures (saved 2026-11-21, 3 jobs each): `test/fixtures/<ats>.json`; `HttpError` lives in `src/adapters/http.ts`
-- Test: `src/adapters/adapters.test.ts`
+- Create: `src/collect/adapters/index.ts`, `greenhouse.ts`, `lever.ts`, `ashby.ts`, `recruitee.ts`, `workable.ts`
+- Fixtures (saved 2026-11-21, 3 jobs each): `test/fixtures/<ats>.json`; `HttpError` lives in `src/collect/adapters/http.ts`
+- Test: `src/collect/adapters/adapters.test.ts`
 
 **Interfaces:**
 
@@ -372,7 +376,7 @@ a title change gives a different hash.
   `atsJobId`, `title`, `url` starting with `https://`; `descriptionText` contains no `<`.
   `fetchBoard` with a fake `fetch` returning 500 rejects with `HttpError`; with a fake 200 returning the fixture,
   it returns postings.
-- [ ] **Step 2:** `pnpm test src/adapters` → FAIL.
+- [ ] **Step 2:** `pnpm test src/collect/adapters` → FAIL.
 - [ ] **Step 3:** Implement `parse` and `fetchBoard` for each (GET, throw `HttpError` on `!res.ok`, `parse(await res.json())`;
   timeout 15 s with `AbortSignal.timeout(15_000)`).
 - [ ] **Step 4:** → PASS.
@@ -380,7 +384,7 @@ a title change gives a different hash.
 
 #### Task 4: Sync with change detection (done)
 
-**Files:** `src/sync.ts`, `src/sync.test.ts`
+**Files:** `src/collect/sync.ts`, `src/collect/sync.test.ts`
 
 - `type SyncResult = { new: number; changed: number; closed: number }`
 - `syncCompany(db: pg.Client, companyId: number, postings: Posting[], now: Date): Promise<SyncResult>`
@@ -391,7 +395,7 @@ a title change gives a different hash.
 
 #### Task 5: Location rules (done)
 
-**Files:** `src/location.ts`, `src/location.test.ts`; `syncCompany` stores `location_verdict` and `location_reason`.
+**Files:** `src/enrich/location.ts`, `src/enrich/location.test.ts`; `syncCompany` stores `location_verdict` and `location_reason`.
 
 - `type LocationVerdict = { verdict: 'ok' | 'drop' | 'unclear'; reason: string }`
 - `classifyLocation(location: string, remote: boolean | null, text: string, spokenLanguages = DEFAULT_SPOKEN_LANGUAGES)`
@@ -403,7 +407,7 @@ a title change gives a different hash.
 
 #### Task 6: Company list and CLI (done)
 
-**Files:** `src/companies.ts`, `src/fetch.ts`, `src/new-postings.ts`, `src/cli.ts` (each with a test),
+**Files:** `src/collect/companies.ts`, `src/collect/fetch.ts`, `src/query/new-postings.ts`, `src/app/cli.ts` (each with a test),
 `companies.example.yaml`, `db/migrations/0002_baseline.sql`
 
 - `loadCompanies(path)` / `parseCompanies(text): CompanyConfig[]` with
@@ -428,8 +432,8 @@ a title change gives a different hash.
 
 **Files:**
 
-- Create: `src/embed.ts`, `src/embed.test.ts`, `db/migrations/0003_vectors.sql`
-- Modify: `src/cli.ts` (`radar fetch` embeds new and changed postings after sync; `radar embed` embeds what is missing)
+- Create: `src/enrich/embed.ts`, `src/enrich/embed.test.ts`, `db/migrations/0003_vectors.sql`
+- Modify: `src/app/cli.ts` (`radar fetch` embeds new and changed postings after sync; `radar embed` embeds what is missing)
 
 **Interfaces:**
 
@@ -451,8 +455,8 @@ Commit `"feat: local embeddings stored in pgvector"`.
 
 **Files:**
 
-- Create: `src/search.ts`, `src/search.test.ts`, `db/migrations/0004_fulltext.sql`
-- Modify: `src/cli.ts` (`radar search "<query>" [--since 7d] [--all]`)
+- Create: `src/query/search.ts`, `src/query/search.test.ts`, `db/migrations/0004_fulltext.sql`
+- Modify: `src/app/cli.ts` (`radar search "<query>" [--since 7d] [--all]`)
 
 **Interfaces:**
 
@@ -471,7 +475,7 @@ Commit `"feat: hybrid search with RRF"`.
 
 #### Task 9: HTTP API (done)
 
-**Files:** Create `src/api.ts`, `src/api.test.ts`, `src/server.ts` (starts the app); add Fastify.
+**Files:** Create `src/app/api.ts`, `src/app/api.test.ts`, `src/app/server.ts` (starts the app); add Fastify.
 
 **Interfaces:**
 
@@ -493,9 +497,9 @@ Commit `"feat: postings API with keyset pagination"`.
 
 **Files:**
 
-- Create: `src/profile.ts`, `src/profile.test.ts`, `profile.example.yaml`, `examples/evidence-base.example.md`,
+- Create: `src/match/profile.ts`, `src/match/profile.test.ts`, `profile.example.yaml`, `examples/evidence-base.example.md`,
   `db/migrations/0005_profile.sql`
-- Modify: `src/location.ts` (spoken languages from `profile.yaml` instead of `.env`), `src/cli.ts` (`radar facts`)
+- Modify: `src/enrich/location.ts` (spoken languages from `profile.yaml` instead of `.env`), `src/app/cli.ts` (`radar facts`)
 
 **Interfaces:**
 
@@ -518,8 +522,8 @@ Commit `"feat: profile facts with private-data guard"`.
 
 #### Task 11: Scoring
 
-**Files:** Create `src/match.ts`, `src/match.test.ts`; modify `src/cli.ts` (`radar match [--since 7d]`,
-`radar new --sort score`), `src/api.ts` (`GET /matches`).
+**Files:** Create `src/match/match.ts`, `src/match/match.test.ts`; modify `src/app/cli.ts` (`radar match [--since 7d]`,
+`radar new --sort score`), `src/app/api.ts` (`GET /matches`).
 
 **Interfaces:**
 
@@ -534,7 +538,7 @@ score. Commit `"feat: score postings against profile facts"`.
 
 #### Task 12: Labels and evaluation
 
-**Files:** Create `src/evaluate.ts`, `src/evaluate.test.ts`; modify `src/cli.ts`
+**Files:** Create `src/match/evaluate.ts`, `src/match/evaluate.test.ts`; modify `src/app/cli.ts`
 (`radar label <id> fit|no [--note]`, `radar eval`, `radar import-postings <dir> [--exclude …]`).
 
 **Interfaces:**
@@ -556,7 +560,7 @@ Commit `"feat: labels and ranking evaluation"`.
 
 #### Task 13: MCP server and wiring into cv_improver
 
-**Files:** Create `src/mcp.ts`, `src/mcp.test.ts`, `examples/mcp.json`; modify `README.md` (setup, commands, demo,
+**Files:** Create `src/app/mcp.ts`, `src/app/mcp.test.ts`, `examples/mcp.json`; modify `README.md` (setup, commands, demo,
 evaluation numbers, privacy note); add `@modelcontextprotocol/sdk` and `zod`.
 
 **Interfaces:** an MCP server `radar` over stdio (`McpServer` + `StdioServerTransport`), tools with zod input schemas:

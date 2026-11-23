@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "radar": "node --env-file-if-exists=.env src/cli.ts",
-    "api": "node --env-file-if-exists=.env src/server.ts"
+    "radar": "node --env-file-if-exists=.env src/app/cli.ts",
+    "api": "node --env-file-if-exists=.env src/app/server.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2",

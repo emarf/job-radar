@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connect } from './db.ts';
-import { embedPending, embedTexts } from './embed.ts';
+import { connect } from '../db.ts';
+import { embedPending, embedTexts } from '../enrich/embed.ts';
 import { rrf, search } from './search.ts';
 
 beforeAll(() => embedTexts(['warm up']), 300_000);

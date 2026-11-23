@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connect } from './db.ts';
+import { connect } from '../db.ts';
 import {
   companyBoilerplate,
   EMBED_DIM,

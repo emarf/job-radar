@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CompanyConfig } from './companies.ts';
-import { connect } from './db.ts';
+import { connect } from '../db.ts';
 import { runFetch } from './fetch.ts';
 
 let db: pg.Client;

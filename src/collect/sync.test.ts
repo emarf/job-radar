@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { connect } from './db.ts';
+import { connect } from '../db.ts';
 import type { Posting } from './posting.ts';
 import { syncCompany } from './sync.ts';
 

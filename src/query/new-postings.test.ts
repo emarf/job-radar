@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { connect } from './db.ts';
+import { connect } from '../db.ts';
 import { listNewPostings, parseSince } from './new-postings.ts';
 
 const NOW = new Date('2026-11-10T12:00:00Z');

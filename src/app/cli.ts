@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
 import { Command } from 'commander';
-import { ADAPTERS } from './adapters/index.ts';
-import { loadCompanies, type CompanyConfig } from './companies.ts';
-import { connect } from './db.ts';
-import { embedPending } from './embed.ts';
-import { runFetch } from './fetch.ts';
-import { listNewPostings, parseSince } from './new-postings.ts';
-import { search } from './search.ts';
+import { ADAPTERS } from '../collect/adapters/index.ts';
+import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
+import { connect } from '../db.ts';
+import { embedPending } from '../enrich/embed.ts';
+import { runFetch } from '../collect/fetch.ts';
+import { listNewPostings, parseSince } from '../query/new-postings.ts';
+import { search } from '../query/search.ts';
 
 const program = new Command('radar').description(
   'Find new job postings straight from company hiring systems',

@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { classifyLocation } from './location.ts';
+import { classifyLocation } from '../enrich/location.ts';
 import { contentHash, type Posting } from './posting.ts';
 
 export type SyncResult = { new: number; changed: number; closed: number };

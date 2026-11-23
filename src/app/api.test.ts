@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from './api.ts';
-import { connect } from './db.ts';
+import { connect } from '../db.ts';
 
 describe('postings API', () => {
   let db: pg.Client;
