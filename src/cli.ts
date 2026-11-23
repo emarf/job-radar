@@ -6,6 +6,7 @@ import { connect } from './db.ts';
 import { embedPending } from './embed.ts';
 import { runFetch } from './fetch.ts';
 import { listNewPostings, parseSince } from './new-postings.ts';
+import { search } from './search.ts';
 
 const program = new Command('radar').description(
   'Find new job postings straight from company hiring systems',
@@ -105,6 +106,42 @@ program
       }
       console.log(
         `\n${postings.length} new postings in the last ${since}${all ? '' : ' (drop hidden, --all to show)'}`,
+      );
+    } finally {
+      await db.end();
+    }
+  });
+
+program
+  .command('search')
+  .description('find open postings by keywords and meaning, best first')
+  .argument('<query>', 'what you are looking for, e.g. "frontend react"')
+  .option(
+    '--since <window>',
+    'only postings first seen in this window: 12h, 2d, 1w',
+  )
+  .option('--all', 'also show postings whose location verdict is drop', false)
+  .option('--limit <n>', 'how many results', '20')
+  .action(async (query: string, { since, all, limit }) => {
+    const db = await connect();
+    try {
+      const hits = await search(
+        db,
+        query,
+        {
+          since: since ? parseSince(since, new Date()) : undefined,
+          includeDropped: all,
+        },
+        Number(limit),
+      );
+      for (const h of hits) {
+        console.log(
+          `[${h.verdict}] ${h.company} — ${h.title} — ${h.location || 'no location'}`,
+        );
+        console.log(`    #${h.postingId} ${h.url}`);
+      }
+      console.log(
+        `\n${hits.length} results${all ? '' : ' (drop hidden, --all to show)'}`,
       );
     } finally {
       await db.end();

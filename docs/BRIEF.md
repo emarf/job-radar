@@ -458,11 +458,12 @@ Commit `"feat: local embeddings stored in pgvector"`.
 
 - `type SearchFilters = { since?: Date; includeDropped?: boolean }` (closed postings are never returned).
 - `search(db, query: string, filters: SearchFilters, limit = 20): Promise<SearchHit[]>` with
-  `type SearchHit = { postingId: number; title: string; company: string; location: string; verdict: string; score: number }`.
-- Migration 0004: `postings.search_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', title || ' ' ||
-  description_text)) STORED` + GIN index.
-- Ranking: top 50 by `ts_rank` (`websearch_to_tsquery`) and top 50 by cosine distance (`<=>`), merged in TypeScript
-  with RRF `score = Σ 1 / (60 + rank)`.
+  `type SearchHit = { postingId: number; title: string; company: string; location: string; verdict: string; url: string; score: number }`;
+  copies of one role (same company and title, one per city) are shown once.
+- Migration 0004: `postings.search_tsv` generated from the title (weight A) and the description (weight D), with `/`
+  replaced by a space so "React/TypeScript" gives two words; GIN index.
+- Ranking: top 50 by `ts_rank` (query words joined with OR, not AND) and top 50 by cosine distance (`<=>`, with the
+  BGE query prefix and `hnsw.iterative_scan = strict_order`), merged in TypeScript with RRF `score = Σ 1 / (60 + rank)`.
 
 Tests with 4 seeded postings (fake vectors are fine): the posting containing "Playwright" ranks first for "Playwright";
 "frontend" finds a posting that says "React UI engineer" (real embeddings); `drop` hidden by default; closed hidden.
