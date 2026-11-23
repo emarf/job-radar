@@ -27,12 +27,12 @@ const fixture = JSON.parse(
 );
 
 // A fake fetch: boards listed in `failing` answer 500, the rest answer with the Greenhouse fixture
-function fakeFetch(failing: string[]): typeof fetch {
+function fakeFetch(failing: string[], body = fixture): typeof fetch {
   return (async (url: string | URL | Request) => {
     const board = String(url).split('/boards/')[1].split('/')[0];
     return failing.includes(board)
       ? new Response('server error', { status: 500 })
-      : Response.json(fixture);
+      : Response.json(body);
   }) as typeof fetch;
 }
 
@@ -84,6 +84,30 @@ describe('runFetch', () => {
        WHERE c.board = 'board-a' AND p.closed_at IS NULL`,
     );
     expect(rows[0].open).toBe(3);
+  });
+
+  it('stores the first fetch as baseline, later postings as new', async () => {
+    const firstTwo = { jobs: fixture.jobs.slice(0, 2) };
+    const [first] = await runFetch(db, [boardA], fakeFetch([], firstTwo), DAY1);
+    const [second] = await runFetch(db, [boardA], fakeFetch([]), DAY2);
+
+    expect([first.baseline, second.baseline]).toEqual([true, false]);
+    const { rows } = await db.query(
+      `SELECT p.baseline, count(*)::int AS n FROM postings p
+       JOIN companies c ON c.id = p.company_id
+       WHERE c.board = 'board-a' GROUP BY p.baseline ORDER BY p.baseline`,
+    );
+    expect(rows).toEqual([
+      { baseline: false, n: 1 },
+      { baseline: true, n: 2 },
+    ]);
+  });
+
+  it('keeps baseline off when the first fetch failed', async () => {
+    await runFetch(db, [boardA], fakeFetch(['board-a']), DAY1);
+    const [outcome] = await runFetch(db, [boardA], fakeFetch([]), DAY2);
+
+    expect(outcome.baseline).toBe(true);
   });
 
   it('reuses the company row on the next run', async () => {

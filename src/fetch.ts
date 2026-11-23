@@ -7,6 +7,8 @@ export type FetchOutcome = {
   company: string;
   ok: boolean;
   result: SyncResult | null;
+  // first successful fetch of this company: its postings are stored as baseline, not new
+  baseline: boolean;
   error: string | null;
 };
 
@@ -26,13 +28,26 @@ export async function runFetch(
 
     try {
       const postings = await ADAPTERS[company.ats](company.board, fetchFn);
+      const baseline = !(await hasSuccessfulRun(db, companyId));
       // Only after a successful fetch: a failed one must not close this company's postings.
       // The savepoint undoes a half-done sync but keeps the fetch_runs row written below.
       await db.query('SAVEPOINT company_sync');
       try {
         const result = await syncCompany(db, companyId, postings, now);
+        if (baseline) {
+          await db.query(
+            'UPDATE postings SET baseline = true WHERE company_id = $1',
+            [companyId],
+          );
+        }
         await db.query('RELEASE SAVEPOINT company_sync');
-        outcome = { company: company.name, ok: true, result, error: null };
+        outcome = {
+          company: company.name,
+          ok: true,
+          result,
+          baseline,
+          error: null,
+        };
       } catch (error) {
         await db.query('ROLLBACK TO SAVEPOINT company_sync');
         throw error;
@@ -43,6 +58,7 @@ export async function runFetch(
         company: company.name,
         ok: false,
         result: null,
+        baseline: false,
         error: message,
       };
     }
@@ -75,4 +91,15 @@ async function upsertCompany(db: pg.Client, c: CompanyConfig): Promise<number> {
     [c.name, c.ats, c.board],
   );
   return rows[0].id;
+}
+
+async function hasSuccessfulRun(
+  db: pg.Client,
+  companyId: number,
+): Promise<boolean> {
+  const { rows } = await db.query<{ exists: boolean }>(
+    "SELECT EXISTS (SELECT 1 FROM fetch_runs WHERE company_id = $1 AND status = 'ok')",
+    [companyId],
+  );
+  return rows[0].exists;
 }

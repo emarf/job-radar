@@ -30,6 +30,12 @@ program
           await db.query('COMMIT');
           if (outcome.ok && outcome.result) {
             const r = outcome.result;
+            if (outcome.baseline) {
+              console.log(
+                `✓ ${company.name}: first fetch, ${r.new} postings stored as baseline`,
+              );
+              continue;
+            }
             console.log(
               `✓ ${company.name}: ${r.new} new, ${r.changed} changed, ${r.closed} closed`,
             );

@@ -28,14 +28,15 @@ describe('listNewPostings', () => {
     const { rows } = await db.query(
       "INSERT INTO companies (name, ats, board) VALUES ('Test Co', 'lever', 'test-co') RETURNING id",
     );
-    // ok and drop seen yesterday, unclear seen a week ago, one ok that is already closed
+    // ok and drop seen yesterday, unclear seen a week ago, one ok already closed, one ok from a first fetch
     await db.query(
       `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash,
-         location_verdict, first_seen_at, last_seen_at, closed_at)
-       VALUES ($1, 'ok', 'OK job', 'https://x/1', 'h', 'ok', $2, $2, NULL),
-              ($1, 'drop', 'Dropped job', 'https://x/2', 'h', 'drop', $2, $2, NULL),
-              ($1, 'old', 'Old job', 'https://x/3', 'h', 'unclear', $3, $3, NULL),
-              ($1, 'closed', 'Closed job', 'https://x/4', 'h', 'ok', $2, $2, $2)`,
+         location_verdict, first_seen_at, last_seen_at, closed_at, baseline)
+       VALUES ($1, 'ok', 'OK job', 'https://x/1', 'h', 'ok', $2, $2, NULL, false),
+              ($1, 'drop', 'Dropped job', 'https://x/2', 'h', 'drop', $2, $2, NULL, false),
+              ($1, 'old', 'Old job', 'https://x/3', 'h', 'unclear', $3, $3, NULL, false),
+              ($1, 'closed', 'Closed job', 'https://x/4', 'h', 'ok', $2, $2, $2, false),
+              ($1, 'base', 'Baseline job', 'https://x/5', 'h', 'ok', $2, $2, NULL, true)`,
       [
         rows[0].id,
         new Date('2026-11-09T12:00:00Z'),
@@ -49,7 +50,7 @@ describe('listNewPostings', () => {
     await db.end();
   });
 
-  it('hides drop, closed and older postings by default', async () => {
+  it('hides drop, closed, baseline and older postings by default', async () => {
     const postings = await listNewPostings(db, parseSince('2d', NOW), false);
 
     expect(postings.map((p) => p.title)).toEqual(['OK job']);

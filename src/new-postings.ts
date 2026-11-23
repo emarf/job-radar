@@ -25,7 +25,7 @@ export function parseSince(value: string, now: Date): Date {
   return new Date(now.getTime() - Number(match[1]) * UNITS[match[2]]);
 }
 
-// Open postings first seen after `since`; ok before unclear, newest first. `drop` only with includeDropped.
+// Open, non-baseline postings first seen after `since`; ok before unclear, newest first. `drop` only with includeDropped.
 export async function listNewPostings(
   db: pg.Client,
   since: Date,
@@ -36,7 +36,7 @@ export async function listNewPostings(
             p.location_verdict AS verdict, p.location_reason AS reason,
             p.url, p.first_seen_at AS "firstSeenAt"
      FROM postings p JOIN companies c ON c.id = p.company_id
-     WHERE p.first_seen_at >= $1 AND p.closed_at IS NULL
+     WHERE p.first_seen_at >= $1 AND p.closed_at IS NULL AND NOT p.baseline
        AND ($2 OR p.location_verdict <> 'drop')
      ORDER BY CASE p.location_verdict WHEN 'ok' THEN 0 WHEN 'unclear' THEN 1 ELSE 2 END,
               p.first_seen_at DESC, p.id DESC`,
