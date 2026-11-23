@@ -176,9 +176,10 @@ find which ATS its careers page uses. A `radar companies check` command reports 
 companies(id, name, ats, board, active)                      unique(ats, board)
 postings(id, company_id, ats_job_id, title, location, remote, department,
          url, description_text, salary_text, content_hash,
-         first_seen_at, last_seen_at, closed_at NULL, published_at NULL)
+         first_seen_at, last_seen_at, closed_at NULL, published_at NULL,
+         location_verdict, location_reason, baseline)
          unique(company_id, ats_job_id)
-posting_embeddings(posting_id PK, embedding vector(N), model)
+posting_embeddings(posting_id PK, embedding vector(384), model, content_hash)
 profile_facts(id, source_file, heading, text, embedding vector(N))
 fetch_runs(id, company_id, started_at, finished_at, status, new_count, changed_count, closed_count, error NULL)
 matches(posting_id, profile_version, score, top_fact_ids, created_at)
@@ -251,8 +252,10 @@ scraping, same rule as LinkedIn) and record the URL in the README.
   languages, time-zone overlap) and points to the fact sources. Facts come from `evidence-base.md` entries and the
   target section of `profile.md` only; pay, residence-permit and other private notes are never chunked or sent to an
   LLM. The repo ships an example `profile.yaml` and example facts.
-- Location rules: drop postings that are on-site/hybrid outside Poland, "US only" / US time zones, or require Polish or
-  German; postings that say nothing (plain "Remote", no time zone) are kept, scored lower and marked "unclear".
+- Location rules: on-site or hybrid is ok only in Warsaw (he cannot relocate); otherwise remote from Poland or the EU.
+  Drop US-only / US time zones and postings that require a language he does not speak (spoken languages come from
+  config, today English and Russian). Postings that say nothing (plain "Remote", no time zone) are kept, scored lower
+  and marked "unclear".
   Rule-based normalization at ingest; no LLM call there.
 - Evaluation: the main set is labels he adds while using it (`radar label <id> fit|no`) on fetched postings, so
   positives and negatives come from the same source. The `cv_improver` posting.md files are an extra set, converted
@@ -280,22 +283,10 @@ scores postings against profile facts; Claude Code writes the explanations throu
 (`Xenova/bge-small-en-v1.5`, 384 dims), Fastify, commander (CLI), `yaml`, Vitest, Prettier,
 `@modelcontextprotocol/sdk` + zod.
 
-**Reading the tasks below in TypeScript.** Tasks 4–13 still show Python-style names and signatures; they are the
-spec, translate them like this:
-
-| In the task text | In the code |
-| --- | --- |
-| `src/job_radar/sync.py`, `tests/test_sync.py` | `src/sync.ts`, `src/sync.test.ts` (tests next to the code) |
-| `@dataclass class X: a: int` | `type X = { a: number }` (readonly fields for frozen ones) |
-| `snake_case` functions and fields | `camelCase` in TS; database columns stay `snake_case` |
-| `list[X]`, `dict[str, X]`, `X \| None` | `X[]`, `Record<string, X>`, `X \| null` |
-| `conn` (psycopg connection) | `pg.PoolClient` / `pg.Client` |
-| `httpx.Client` passed in | a `fetch` function passed in (`typeof fetch`), mocked in tests |
-| `httpx.HTTPStatusError` / `httpx.HTTPError` | `HttpError` thrown by adapters on `!res.ok`; network errors from `fetch` |
-| `uv run pytest ...` | `pnpm test ...` |
-| `uv run alembic upgrade head` / `downgrade base` | `pnpm db:migrate up` / `pnpm db:migrate down` |
-| Typer / FastAPI / FastMCP / fastembed | commander / Fastify / MCP TS SDK / transformers.js |
-| `test_name_like_this` | `it('name like this')` |
+**Conventions.** Tests sit next to the code (`src/x.ts` → `src/x.test.ts`) and run against a separate database
+(`TEST_DATABASE_URL`, set by `vitest.config.ts`), each inside `BEGIN … ROLLBACK`. Functions take a `pg.Client` and never
+open transactions themselves; the caller does. Types are `type X = { … }`, names `camelCase`, columns `snake_case`.
+Migrations are `db/migrations/000N_name.sql`, applied with `pnpm db:migrate up` and `pnpm db:migrate:test`.
 
 **Spec:** Part 1 of this document.
 
@@ -306,7 +297,7 @@ spec, translate them like this:
 - At most one request per company per run; runs are manual (CLI).
 - No LLM calls inside the radar; no Claude API key.
 - Pay, residence-permit and other private notes are never chunked, stored as facts, or returned by a tool.
-- Location verdicts: `drop` for on-site/hybrid outside Poland, "US only"/US time zones, required Polish or German; `unclear` when the posting says nothing; `ok` otherwise.
+- Location verdicts: `ok` for Warsaw (any mode) or remote from Poland/EU; `drop` for on-site/hybrid elsewhere, "US only"/US time zones, or a required language he does not speak; `unclear` when the posting says nothing.
 - Plain SQL with `pg`; no ORM.
 
 ### Review Focus
@@ -387,80 +378,47 @@ a title change gives a different hash.
 - [ ] **Step 4:** → PASS.
 - [ ] **Step 5: Commit** `"feat: Greenhouse, Lever, Ashby, Recruitee, Workable adapters"`.
 
-#### Task 4: Sync with change detection
+#### Task 4: Sync with change detection (done)
 
-**Files:**
+**Files:** `src/sync.ts`, `src/sync.test.ts`
 
-- Create: `src/job_radar/sync.py`
-- Test: `tests/test_sync.py`
+- `type SyncResult = { new: number; changed: number; closed: number }`
+- `syncCompany(db: pg.Client, companyId: number, postings: Posting[], now: Date): Promise<SyncResult>`
+  Loads the company's rows into a `Map` by `ats_job_id`. Unknown → INSERT, `first_seen_at = now` (new). Known with a
+  different hash → UPDATE (changed). Known, same hash → only `last_seen_at = now`. Known and closed, seen again →
+  `closed_at = NULL`, `first_seen_at = now` (new, Review Focus 5). Open rows not in the list →
+  `closed_at = now` via `ats_job_id <> ALL($n)` (closed). Called only after a successful fetch.
 
-**Interfaces:**
+#### Task 5: Location rules (done)
 
-- Consumes: `Posting`, `content_hash`, `classify_location` (Task 5; until then store verdict `"unclear"`).
-- Produces: `@dataclass class SyncResult: new: int; changed: int; closed: int`
-- Produces: `sync_company(conn, company_id: int, postings: list[Posting], now: datetime) -> SyncResult`
-  Rules: unknown `ats_job_id` → insert, `first_seen_at = now` (new). Known with different hash → update fields + hash (changed). Known, same hash → only `last_seen_at = now`. Known and closed, seen again → `closed_at = NULL`, `first_seen_at = now` (counts as new). Open postings of this company not in the list → `closed_at = now` (closed). Called only after a successful fetch.
+**Files:** `src/location.ts`, `src/location.test.ts`; `syncCompany` stores `location_verdict` and `location_reason`.
 
-- [ ] **Step 1: Write failing tests** (use the `conn` fixture and a seeded company):
-  `test_first_sync_inserts_all_as_new` (2 postings → `SyncResult(2, 0, 0)`);
-  `test_resync_same_data_changes_nothing` → `SyncResult(0, 0, 0)`, `last_seen_at` updated;
-  `test_changed_description_counts_as_changed` → `(0, 1, 0)`;
-  `test_missing_posting_is_closed` → `(0, 0, 1)`, its `closed_at` is set;
-  `test_reappearing_posting_is_new_again` → `(1, 0, 0)`, `closed_at` is NULL (Review Focus 5).
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement `sync_company` with `INSERT ... ON CONFLICT (company_id, ats_job_id) DO UPDATE` plus one `UPDATE ... WHERE company_id = %s AND closed_at IS NULL AND ats_job_id <> ALL(%s)` for closing. One transaction.
-- [ ] **Step 4:** Run → PASS.
-- [ ] **Step 5: Commit** `"feat: sync postings with new/changed/closed detection"`.
+- `type LocationVerdict = { verdict: 'ok' | 'drop' | 'unclear'; reason: string }`
+- `classifyLocation(location: string, remote: boolean | null, text: string, spokenLanguages = DEFAULT_SPOKEN_LANGUAGES)`
+- Ordered rules, first match wins: US location (unless Poland or the EU is also listed) → US only → US time zone
+  (abbreviations matched case-sensitively) → `<Language> required` for a language not spoken → ok Warsaw → ok remote
+  Poland → ok remote EU → drop on-site/hybrid outside Warsaw → unclear (Poland without remote, no country, no location).
+- City names use Unicode lookarounds instead of `\b` (Łódź). Spoken languages come from `SPOKEN_LANGUAGES` in `.env`
+  until Task 10 moves them to `profile.yaml`.
 
-#### Task 5: Location rules
+#### Task 6: Company list and CLI (done)
 
-**Files:**
+**Files:** `src/companies.ts`, `src/fetch.ts`, `src/new-postings.ts`, `src/cli.ts` (each with a test),
+`companies.example.yaml`, `db/migrations/0002_baseline.sql`
 
-- Create: `src/job_radar/location.py`
-- Modify: `src/job_radar/sync.py` (store verdict and reason)
-- Test: `tests/test_location.py`
+- `loadCompanies(path)` / `parseCompanies(text): CompanyConfig[]` with
+  `type CompanyConfig = { name: string; ats: AtsName; board: string; notes: string | null }`; errors name the entry.
+- `runFetch(db, companies, fetchFn, now): Promise<FetchOutcome[]>`: per company upsert `companies`, fetch, sync inside
+  `SAVEPOINT company_sync`, always write one `fetch_runs` row; a failed fetch never closes postings (Review Focus 1, 2).
+- Baseline: the first successful fetch of a company stores its postings with `baseline = true`; `radar new` hides
+  them, so adding a company does not flood the new list.
+- `parseSince('12h' | '2d' | '1w', now)`, `listNewPostings(db, since, includeDropped)` (ok, then unclear, then drop).
+- CLI (`pnpm radar …`): `fetch [--companies]` (one transaction per company), `new [--since 1d] [--all]`,
+  `companies check`.
+- The local `companies.yaml` (gitignored) has 50 companies found by probing board slugs.
 
-**Interfaces:**
-
-- Produces: `@dataclass(frozen=True) class LocationVerdict: verdict: Literal["ok", "drop", "unclear"]; reason: str`
-- Produces: `classify_location(location: str, remote: bool | None, text: str) -> LocationVerdict`
-
-- [ ] **Step 1: Write a failing table-driven test** `test_classify_location` with at least these rows:
-  `("Warsaw, Poland", None, "")` → ok; `("Remote - Poland", True, "")` → ok; `("Remote, EU", True, "")` → ok;
-  `("Remote", True, "")` → unclear; `("", None, "")` → unclear (Review Focus 4);
-  `("Remote - US", True, "")` → drop; `("Remote", True, "must be based in the US")` → drop;
-  `("Berlin (Hybrid)", False, "")` → drop; `("Remote, EU", True, "fluent Polish required")` → drop;
-  `("Remote, EU", True, "German C1 required")` → drop; `("Remote", True, "PST hours")` → drop.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement with lowercase keyword lists (module-level constants); first matching `drop` rule wins, then `ok`, else `unclear`. Reason names the rule that matched.
-- [ ] **Step 4:** Call it in `sync_company` for inserted/changed rows. Run all tests → PASS.
-- [ ] **Step 5: Commit** `"feat: rule-based location verdicts"`.
-
-#### Task 6: Company list and CLI (fetch, new, companies check)
-
-**Files:**
-
-- Create: `src/job_radar/companies.py`, `src/job_radar/cli.py`, `companies.example.yaml`
-- Modify: `pyproject.toml` (`[project.scripts] radar = "job_radar.cli:app"`)
-- Test: `tests/test_companies.py`, `tests/test_cli_fetch.py`
-
-**Interfaces:**
-
-- Consumes: `ADAPTERS`, `sync_company`.
-- Produces: `load_companies(path: Path) -> list[CompanyConfig]` where `CompanyConfig(name: str, ats: str, board: str, notes: str | None)`; raises `ValueError` naming the entry for an unknown `ats` or missing `board`.
-- Produces: `run_fetch(conn, companies: list[CompanyConfig], client: httpx.Client, now: datetime) -> list[FetchOutcome]` with `FetchOutcome(company: str, ok: bool, result: SyncResult | None, error: str | None)`. Upserts `companies`, writes one `fetch_runs` row per company.
-- CLI: `radar fetch [--companies companies.yaml]` prints one line per company and totals; `radar new --since 2d [--all]` lists postings with `first_seen_at` in the window, hiding `drop` unless `--all`; `radar companies check` fetches each board and prints count or error.
-
-- [ ] **Step 1: Write failing tests:**
-  `test_load_companies_rejects_unknown_ats`;
-  `test_run_fetch_continues_after_one_board_fails` (MockTransport: board A → 500, board B → fixture JSON): outcomes `[ok=False, ok=True]`, `fetch_runs` has 2 rows, A's row has `error` set (Review Focus 1);
-  `test_failed_fetch_does_not_close_postings`: sync board A once with data, then a failing run; A's postings still have `closed_at IS NULL` (Review Focus 2).
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement `companies.py`, `run_fetch` (catch `httpx.HTTPError` and `ValueError` per company; never call `sync_company` on failure), and the Typer commands.
-- [ ] **Step 4:** Run → PASS. Manual check: build your local `companies.yaml` (~40–60 companies: past applications, shortlist, international tech hiring in PL/EU, Polish product companies), run `radar companies check`, fix wrong boards, then `radar fetch` twice and `radar new --since 1d`.
-- [ ] **Step 5: Commit** (not `companies.yaml`) `"feat: company list, radar fetch/new/companies check"`.
-
-**Milestone 1 done when:** `radar fetch` + `radar new` show today's new postings from your real list.
+**Milestone 1 done when:** `radar fetch` + `radar new` show today's new postings from your real list. (Done
+2026-11-22: 50 companies, about 6400 postings.)
 
 ---
 
@@ -470,55 +428,60 @@ a title change gives a different hash.
 
 **Files:**
 
-- Create: `src/job_radar/embed.py`, `migrations/versions/0002_vectors.py`
-- Modify: `src/job_radar/cli.py` (`radar fetch` embeds new/changed postings after sync)
-- Test: `tests/test_embed.py`
+- Create: `src/embed.ts`, `src/embed.test.ts`, `db/migrations/0003_vectors.sql`
+- Modify: `src/cli.ts` (`radar fetch` embeds new and changed postings after sync; `radar embed` embeds what is missing)
 
 **Interfaces:**
 
-- Produces: `EMBED_MODEL = "BAAI/bge-small-en-v1.5"`, `EMBED_DIM = 384`; `embed_texts(texts: list[str]) -> list[list[float]]`.
-- Produces: `embed_pending(conn) -> int` (embeds open postings with no row or an outdated row in `posting_embeddings`; returns count).
-- Table (0002): `CREATE EXTENSION vector`; `posting_embeddings(posting_id int pk fk, embedding vector(384), model text, content_hash text)`; HNSW index `USING hnsw (embedding vector_cosine_ops)`.
+- `EMBED_MODEL = 'Xenova/bge-small-en-v1.5'`, `EMBED_DIM = 384`;
+  `embedTexts(texts: string[]): Promise<number[][]>` (transformers.js `feature-extraction`, CLS pooling as BGE expects, normalized;
+  the model is downloaded once and cached).
+- `embedPending(db: pg.Client): Promise<number>`: embeds open postings with no row or an outdated row
+  (`content_hash` differs) in `posting_embeddings`, in batches; returns the count.
+- Migration 0003: `CREATE EXTENSION vector`; `posting_embeddings(posting_id int pk references postings on delete
+  cascade, embedding vector(384), model text, content_hash text)`; HNSW index `USING hnsw (embedding vector_cosine_ops)`.
+- Vectors go to `pg` as a string: `JSON.stringify(vector)` gives `[0.1,0.2,…]`, which pgvector accepts.
 
-- [ ] **Step 1: Write failing tests:** `test_embed_texts_shape` (2 texts → 2 vectors of length 384); `test_similar_texts_are_closer` (cosine("React developer", "Frontend engineer React") > cosine("React developer", "Forklift operator")); `test_embed_pending_skips_up_to_date_rows` (second call returns 0).
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement (embed `title + "\n" + description_text[:2000]`; store `content_hash` to detect outdated rows). **Step 4:** Run → PASS.
-- [ ] **Step 5: Commit** `"feat: local embeddings stored in pgvector"`.
+Tests: 2 texts → 2 vectors of length 384; cosine("React developer", "Frontend engineer React") > cosine("React
+developer", "Forklift operator"); `embedPending` returns 0 on a second call and re-embeds a posting whose hash changed.
+Embed `title + '\n' + descriptionText.slice(0, 2000)`.
+Commit `"feat: local embeddings stored in pgvector"`.
 
 #### Task 8: Hybrid search
 
 **Files:**
 
-- Create: `src/job_radar/search.py`, `migrations/versions/0003_fulltext.py`
-- Modify: `src/job_radar/cli.py` (`radar search "<query>" [--since 7d] [--all]`)
-- Test: `tests/test_search.py`
+- Create: `src/search.ts`, `src/search.test.ts`, `db/migrations/0004_fulltext.sql`
+- Modify: `src/cli.ts` (`radar search "<query>" [--since 7d] [--all]`)
 
 **Interfaces:**
 
-- Produces: `@dataclass class SearchFilters: since: datetime | None = None; include_dropped: bool = False; only_open: bool = True`
-- Produces: `search(conn, query: str, filters: SearchFilters, limit: int = 20) -> list[SearchHit]` with `SearchHit(posting_id: int, title: str, company: str, location: str, verdict: str, score: float)`.
-- Migration 0003: `postings.search_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', title || ' ' || coalesce(description_text, ''))) STORED` + GIN index.
-- Ranking: take top 50 by `ts_rank` and top 50 by cosine distance, merge with RRF `score = Σ 1 / (60 + rank)`.
+- `type SearchFilters = { since?: Date; includeDropped?: boolean }` (closed postings are never returned).
+- `search(db, query: string, filters: SearchFilters, limit = 20): Promise<SearchHit[]>` with
+  `type SearchHit = { postingId: number; title: string; company: string; location: string; verdict: string; score: number }`.
+- Migration 0004: `postings.search_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', title || ' ' ||
+  description_text)) STORED` + GIN index.
+- Ranking: top 50 by `ts_rank` (`websearch_to_tsquery`) and top 50 by cosine distance (`<=>`), merged in TypeScript
+  with RRF `score = Σ 1 / (60 + rank)`.
 
-- [ ] **Step 1: Write failing tests** with 4 seeded postings: `test_keyword_match_ranks_first` (query "Playwright" → the posting containing "Playwright" is first); `test_semantic_match_without_keyword` (query "frontend" finds a posting that says "React UI engineer"); `test_dropped_hidden_by_default`; `test_closed_hidden`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement (two SQL queries + merge in TypeScript). **Step 4:** PASS.
-- [ ] **Step 5: Commit** `"feat: hybrid search with RRF"`.
+Tests with 4 seeded postings (fake vectors are fine): the posting containing "Playwright" ranks first for "Playwright";
+"frontend" finds a posting that says "React UI engineer" (real embeddings); `drop` hidden by default; closed hidden.
+Commit `"feat: hybrid search with RRF"`.
 
 #### Task 9: HTTP API
 
-**Files:**
-
-- Create: `src/job_radar/api.py`
-- Test: `tests/test_api.py`
+**Files:** Create `src/api.ts`, `src/api.test.ts`, `src/server.ts` (starts the app); add Fastify.
 
 **Interfaces:**
 
-- Consumes: `search`, `SearchFilters`.
-- Produces: FastAPI `app` with `GET /postings?q=&since=&include_dropped=&cursor=&limit=` → `{items: [...], nextCursor: str | null}` and `GET /postings/{id}` → posting or 404.
-  Without `q`: newest first, keyset cursor on `(first_seen_at, id)` encoded base64. With `q`: search results, no cursor (`nextCursor` null). `limit` default 20, max 100 (422 above).
+- `buildApp(db): FastifyInstance` with `GET /postings?q=&since=&includeDropped=&cursor=&limit=` →
+  `{ items: [...], nextCursor: string | null }` and `GET /postings/:id` → posting or 404.
+  Without `q`: newest first, keyset cursor on `(first_seen_at, id)` encoded base64url. With `q`: search results,
+  `nextCursor` null. `limit` default 20, max 100 (400 above, via the route's JSON schema).
 
-- [ ] **Step 1: Write failing tests** (FastAPI `TestClient`): `test_list_paginates_without_duplicates` (25 postings, two pages of 20 + 5, no id repeated); `test_get_unknown_posting_404`; `test_limit_over_100_is_422`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS; manual: `uv run fastapi dev src/job_radar/api.py`, open `/docs`.
-- [ ] **Step 5: Commit** `"feat: FastAPI postings endpoints with keyset pagination"`.
+Tests with `app.inject()`: 25 postings → pages of 20 + 5, no id repeated; unknown id → 404; `limit=101` → 400.
+Manual: `pnpm api`, open `http://localhost:3000/postings`.
+Commit `"feat: postings API with keyset pagination"`.
 
 ---
 
@@ -528,58 +491,62 @@ a title change gives a different hash.
 
 **Files:**
 
-- Create: `src/job_radar/profile.py`, `profile.example.yaml`, `examples/evidence-base.example.md`, `migrations/versions/0004_profile.py`
-- Test: `tests/test_profile.py`
+- Create: `src/profile.ts`, `src/profile.test.ts`, `profile.example.yaml`, `examples/evidence-base.example.md`,
+  `db/migrations/0005_profile.sql`
+- Modify: `src/location.ts` (spoken languages from `profile.yaml` instead of `.env`), `src/cli.ts` (`radar facts`)
 
 **Interfaces:**
 
-- `profile.yaml` keys: `version: str`, `fact_sources: [{path: str, split: "h3" | "section", section: str | null}]`, `filters: {locations_ok: [str], languages_required_drop: [str]}`.
-- Produces: `load_facts(profile_path: Path) -> list[Fact]` with `Fact(source_file: str, heading: str, text: str)`; `h3` splits a markdown file by `###` headings; `section` takes one `##` section by name.
-- Produces: `PRIVATE_MARKERS = ("salary", "pay", "pln", "residence", "permit", "karta", "uop", "b2b")`; a fact whose heading or text contains a marker (case-insensitive) is skipped and counted.
-- Produces: `store_facts(conn, facts: list[Fact], version: str) -> int` (replaces facts of that version, embeds them).
-- Table (0004): `profile_facts(id serial pk, version text, source_file text, heading text, text text, embedding vector(384))`; `matches(posting_id int, profile_version text, score float, top_fact_ids int[], created_at timestamptz, primary key(posting_id, profile_version))`; `labels(posting_id int pk, label text check (label in ('fit','no')), note text null, created_at timestamptz)`.
+- `profile.yaml`: `version: string`, `spokenLanguages: string[]`,
+  `factSources: [{ path: string, split: 'h3' | 'section', section?: string }]`.
+- `loadFacts(profilePath): Fact[]` with `type Fact = { sourceFile: string; heading: string; text: string }`; `h3` splits a
+  markdown file by `###` headings, `section` takes one `##` section by name.
+- `PRIVATE_MARKERS = ['salary', 'pay', 'pln', 'residence', 'permit', 'karta', 'uop', 'b2b']`: a fact whose heading or
+  text contains one (case-insensitive) is skipped and counted.
+- `storeFacts(db, facts, version): Promise<number>` replaces the facts of that version and embeds them.
+- Migration 0005: `profile_facts(id serial pk, version text, source_file text, heading text, text text,
+  embedding vector(384))`; `matches(posting_id int, profile_version text, score float8, top_fact_ids int[],
+  created_at timestamptz, primary key (posting_id, profile_version))`; `labels(posting_id int pk, label text check
+  (label in ('fit', 'no')), note text null, created_at timestamptz)`.
 
-- [ ] **Step 1: Write failing tests** on the example files: `test_h3_split_gives_one_fact_per_heading`; `test_private_facts_are_skipped` (a fact mentioning "PLN" is not returned); `test_section_split_takes_one_section`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Manual: point your local `profile.yaml` at `cv_improver/career/evidence-base.md` (h3) and the target section of `profile.md`; run `radar facts` (add the command) and read the list: nothing private.
-- [ ] **Step 5: Commit** `"feat: profile facts with private-data guard"`.
+Tests on the example files: one fact per `###`; a fact mentioning "PLN" is skipped; `section` takes one section.
+Manual: point the local `profile.yaml` at `cv_improver/career/evidence-base.md` (h3) and the target section of
+`profile.md`, run `radar facts`, read the list: nothing private.
+Commit `"feat: profile facts with private-data guard"`.
 
 #### Task 11: Scoring
 
-**Files:**
-
-- Create: `src/job_radar/match.py`
-- Modify: `src/job_radar/cli.py` (`radar match [--since 7d]`)
-- Test: `tests/test_match.py`
+**Files:** Create `src/match.ts`, `src/match.test.ts`; modify `src/cli.ts` (`radar match [--since 7d]`,
+`radar new --sort score`), `src/api.ts` (`GET /matches`).
 
 **Interfaces:**
 
-- Produces: `score_posting(posting_vec: list[float], fact_vecs: list[list[float]], verdict: str) -> tuple[float, list[int]]` returning the score and the indexes of the top 3 facts.
-  Score: mean of the top 3 cosine similarities; × 0.8 when verdict is `unclear`; `drop` → 0.0.
-- Produces: `match_all(conn, version: str, since: datetime | None) -> int` (writes `matches`, returns count).
+- `scorePosting(postingVec: number[], factVecs: number[][], verdict: string): { score: number; topFacts: number[] }`:
+  mean of the top 3 cosine similarities; × 0.8 when `unclear`; `drop` → 0.
+- `matchAll(db, version, since?: Date): Promise<number>` writes `matches`, returns the count.
+- `GET /matches?since=&limit=` → `{ items: [{ postingId, title, company, score, verdict }], nextCursor: null }`,
+  sorted by score, `drop` excluded.
 
-- Produces (in `api.py`): `GET /matches?since=&limit=` → `{items: [{posting_id, title, company, score, verdict}], nextCursor: null}`, sorted by score, `drop` excluded.
-
-- [ ] **Step 1: Write failing tests:** `test_drop_scores_zero`; `test_unclear_scores_lower_than_ok_for_same_vectors`; `test_top_facts_are_the_closest_three`; `test_matches_endpoint_sorted_by_score` (in `tests/test_api.py`).
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS; manual: `radar match`, then `radar new --since 2d` sorted by score (add `--sort score`).
-- [ ] **Step 5: Commit** `"feat: score postings against profile facts"`.
+Tests: `drop` scores 0; `unclear` < `ok` for the same vectors; top facts are the closest three; `/matches` sorted by
+score. Commit `"feat: score postings against profile facts"`.
 
 #### Task 12: Labels and evaluation
 
-**Files:**
-
-- Create: `src/job_radar/evaluate.py`
-- Modify: `src/job_radar/cli.py` (`radar label <posting_id> fit|no [--note]`, `radar eval`, `radar import-postings <dir>`)
-- Test: `tests/test_evaluate.py`
+**Files:** Create `src/evaluate.ts`, `src/evaluate.test.ts`; modify `src/cli.ts`
+(`radar label <id> fit|no [--note]`, `radar eval`, `radar import-postings <dir> [--exclude …]`).
 
 **Interfaces:**
 
-- Produces: `precision_at_k(ranked_ids: list[int], labels: dict[int, str], k: int = 10) -> float` (share of `fit` among the top-k labeled postings; unlabeled are skipped).
-- Produces: `recall_of_fits(ranked_ids: list[int], labels: dict[int, str], k: int = 10) -> float` (fits found in top-k / all fits).
-- `import-postings <dir>`: reads `*/posting.md` into `postings` under a company named `"imported"` with `ats="manual"`, converted with `html_to_text`; marks them `fit`, except folders listed in `--exclude` (e.g. `box-metadata-experiences`). Never copies files into the repo.
+- `precisionAtK(rankedIds: number[], labels: Map<number, 'fit' | 'no'>, k = 10): number` (share of `fit` among the
+  top-k labeled postings; unlabeled are skipped).
+- `recallOfFits(rankedIds, labels, k = 10): number` (fits in top-k / all fits; 0 when there are no fits).
+- `import-postings <dir>`: reads `*/posting.md` into `postings` under a company `"imported"` with `ats = 'manual'`
+  (needs `manual` allowed in `companies.ats`), text through `htmlToText`; labels them `fit` except folders in
+  `--exclude`. Never copies files into the repo.
 
-- [ ] **Step 1: Write failing tests:** `test_precision_counts_only_labeled`; `test_recall_when_no_fits_is_zero_not_error`; `test_perfect_ranking_gives_one`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS; manual: label ~20 real postings, run `radar eval`, note the numbers in the README.
-- [ ] **Step 5: Commit** `"feat: labels and ranking evaluation"`.
+Tests: precision counts only labeled; recall with no fits is 0, not an error; a perfect ranking gives 1.
+Manual: label about 20 real postings, run `radar eval`, put the numbers in the README.
+Commit `"feat: labels and ranking evaluation"`.
 
 ---
 
@@ -587,26 +554,25 @@ a title change gives a different hash.
 
 #### Task 13: MCP server and wiring into cv_improver
 
-**Files:**
+**Files:** Create `src/mcp.ts`, `src/mcp.test.ts`, `examples/mcp.json`; modify `README.md` (setup, commands, demo,
+evaluation numbers, privacy note); add `@modelcontextprotocol/sdk` and `zod`.
 
-- Create: `src/job_radar/mcp_server.py`, `examples/mcp.json`
-- Modify: `README.md` (setup, commands, demo, evaluation numbers, privacy note)
-- Test: `tests/test_mcp_tools.py`
+**Interfaces:** an MCP server `radar` over stdio (`McpServer` + `StdioServerTransport`), tools with zod input schemas:
 
-**Interfaces:**
+- `search_postings({ query, sinceDays = 14, includeDropped = false })`;
+- `new_matches({ sinceDays = 2, limit = 20 })` (sorted by score, not `drop`);
+- `get_posting({ postingId })` (full text, url, company, verdict);
+- `match_context({ postingId })` → `{ posting, facts: [{ id, heading, text }] }` (top facts from `matches`); its
+  description says: "Explain fit using only these facts; cite fact ids; say 'no evidence' when a requirement has no
+  fact.";
+- `label_posting({ postingId, label: 'fit' | 'no', note? })`.
+- Unknown `postingId` → a tool error (`isError: true`) with a clear message, not a crash.
 
-- Consumes: `search`, `SearchFilters`, the `matches` / `profile_facts` / `labels` tables.
-- Produces: FastMCP server `radar` with tools:
-  `search_postings(query: str, since_days: int = 14, include_dropped: bool = False) -> list[dict]`;
-  `new_matches(since_days: int = 2, limit: int = 20) -> list[dict]` (sorted by score, verdict not `drop`);
-  `get_posting(posting_id: int) -> dict` (full text, url, company, verdict);
-  `match_context(posting_id: int) -> dict` → `{posting: {...}, facts: [{id, heading, text}]}` (top facts from `matches`); its description says: "Explain fit using only these facts; cite fact ids; say 'no evidence' when a requirement has no fact.";
-  `label_posting(posting_id: int, label: Literal["fit", "no"], note: str | None = None) -> dict`.
-  Unknown `posting_id` → tool error with a clear message, not a crash.
+Keep each tool's logic in a plain function (`(db, input) => result`) and test those directly: `new_matches` excludes
+`drop`; `match_context` returns only the stored top facts; an unknown posting gives a clear error.
+Manual: add the server to `cv_improver/.mcp.json` locally (do not commit it there unless he decides to), restart
+Claude Code, ask "what's new for me in the last 2 days?", then "explain the fit for posting N". Record a short demo for
+the README. Commit `"feat: MCP server with search, new matches, match context and labels"`.
 
-- [ ] **Step 1: Write failing tests** calling the tool functions directly: `test_new_matches_excludes_dropped`; `test_match_context_returns_only_stored_top_facts`; `test_unknown_posting_gives_clear_error`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
-- [ ] **Step 5:** Manual: add the server to `cv_improver/.mcp.json` locally (do not commit it there unless he decides to), restart Claude Code, ask "what's new for me in the last 2 days?", then "explain the fit for posting N". Record a short demo (GIF or transcript) for the README.
-- [ ] **Step 6: Commit** `"feat: MCP server with search, new matches, match context and labels"`.
-
-**Done when:** in `cv_improver`, Claude Code lists new matching postings and explains a fit citing fact ids, and the README tells the story with real evaluation numbers.
+**Done when:** in `cv_improver`, Claude Code lists new matching postings and explains a fit citing fact ids, and the
+README tells the story with real evaluation numbers.
