@@ -8,14 +8,18 @@
   "scripts": {
     "db:up": "docker compose up -d --wait",
     "db:migrate": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js -m db/migrations --migration-file-language sql",
+    "db:migrate:test": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js -m db/migrations --migration-file-language sql -d TEST_DATABASE_URL up",
     "test": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "radar": "node --env-file-if-exists=.env src/cli.ts"
   },
   "dependencies": {
+    "commander": "15.0.0",
     "entities": "9.0.0",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

@@ -1,0 +1,126 @@
+import { existsSync } from 'node:fs';
+import { Command } from 'commander';
+import { ADAPTERS } from './adapters/index.ts';
+import { loadCompanies, type CompanyConfig } from './companies.ts';
+import { connect } from './db.ts';
+import { runFetch } from './fetch.ts';
+import { listNewPostings, parseSince } from './new-postings.ts';
+
+const program = new Command('radar').description(
+  'Find new job postings straight from company hiring systems',
+);
+
+program
+  .command('fetch')
+  .description(
+    'fetch every board in the companies file and store new, changed and closed postings',
+  )
+  .option('--companies <path>', 'companies file', 'companies.yaml')
+  .action(async ({ companies: path }) => {
+    const companies = readCompanies(path);
+    const db = await connect();
+    const now = new Date();
+    const totals = { new: 0, changed: 0, closed: 0, failed: 0 };
+    try {
+      for (const company of companies) {
+        // one transaction per company: Ctrl-C or a crash keeps the companies already done
+        await db.query('BEGIN');
+        try {
+          const [outcome] = await runFetch(db, [company], fetch, now);
+          await db.query('COMMIT');
+          if (outcome.ok && outcome.result) {
+            const r = outcome.result;
+            console.log(
+              `✓ ${company.name}: ${r.new} new, ${r.changed} changed, ${r.closed} closed`,
+            );
+            totals.new += r.new;
+            totals.changed += r.changed;
+            totals.closed += r.closed;
+          } else {
+            console.log(`✗ ${company.name}: ${outcome.error}`);
+            totals.failed++;
+          }
+        } catch (error) {
+          await db.query('ROLLBACK');
+          throw error;
+        }
+      }
+    } finally {
+      await db.end();
+    }
+    console.log(
+      `\n${companies.length} companies: ${totals.new} new, ${totals.changed} changed, ` +
+        `${totals.closed} closed, ${totals.failed} failed`,
+    );
+  });
+
+program
+  .command('new')
+  .description(
+    'list postings first seen in the given window, best location matches first',
+  )
+  .option('--since <window>', '12h, 2d, 1w', '1d')
+  .option('--all', 'also show postings whose location verdict is drop', false)
+  .action(async ({ since, all }) => {
+    const db = await connect();
+    try {
+      const postings = await listNewPostings(
+        db,
+        parseSince(since, new Date()),
+        all,
+      );
+      for (const p of postings) {
+        console.log(
+          `[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}`,
+        );
+        console.log(
+          `    #${p.id} ${p.url}${p.verdict === 'ok' ? '' : `  (${p.reason})`}`,
+        );
+      }
+      console.log(
+        `\n${postings.length} new postings in the last ${since}${all ? '' : ' (drop hidden, --all to show)'}`,
+      );
+    } finally {
+      await db.end();
+    }
+  });
+
+program
+  .command('companies')
+  .description('work with the companies file')
+  .command('check')
+  .description(
+    'fetch each board once and report how many postings it returns, without saving',
+  )
+  .option('--companies <path>', 'companies file', 'companies.yaml')
+  .action(async ({ companies: path }) => {
+    let failed = 0;
+    for (const c of readCompanies(path)) {
+      try {
+        const postings = await ADAPTERS[c.ats](c.board, fetch);
+        const warning =
+          postings.length === 0 ? '  ← empty board, check the slug' : '';
+        console.log(
+          `✓ ${c.name} (${c.ats}/${c.board}): ${postings.length} postings${warning}`,
+        );
+      } catch (error) {
+        failed++;
+        console.log(
+          `✗ ${c.name} (${c.ats}/${c.board}): ${error instanceof Error ? error.message : error}`,
+        );
+      }
+    }
+    if (failed) process.exitCode = 1;
+  });
+
+function readCompanies(path: string): CompanyConfig[] {
+  if (!existsSync(path)) {
+    console.error(
+      `${path} not found. Copy companies.example.yaml to companies.yaml and edit it.`,
+    );
+    process.exit(1);
+  }
+  return loadCompanies(path);
+}
+
+await program.parseAsync();

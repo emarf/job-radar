@@ -1,0 +1,30 @@
+# Copy to companies.yaml (gitignored) and put your own list there.
+# ats: greenhouse | lever | ashby | recruitee | workable
+# board: the company's slug in that ATS, taken from its careers page URL, e.g.
+#   job-boards.greenhouse.io/gitlab  → board: gitlab
+#   jobs.lever.co/palantir           → board: palantir
+#   jobs.ashbyhq.com/ramp            → board: ramp
+#   bunq.recruitee.com               → board: bunq
+#   apply.workable.com/blueground    → board: blueground
+# Check the list with `pnpm radar companies check`.
+
+- name: GitLab
+  ats: greenhouse
+  board: gitlab
+  notes: all-remote
+
+- name: Palantir
+  ats: lever
+  board: palantir
+
+- name: Ramp
+  ats: ashby
+  board: ramp
+
+- name: bunq
+  ats: recruitee
+  board: bunq
+
+- name: Blueground
+  ats: workable
+  board: blueground

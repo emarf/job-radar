@@ -1,0 +1,46 @@
+import type pg from 'pg';
+
+export type NewPosting = {
+  id: number;
+  company: string;
+  title: string;
+  location: string;
+  verdict: string;
+  reason: string;
+  url: string;
+  firstSeenAt: Date;
+};
+
+const UNITS: Record<string, number> = {
+  h: 3_600_000,
+  d: 86_400_000,
+  w: 604_800_000,
+};
+
+// "12h", "2d", "1w" → the moment that far back from `now`
+export function parseSince(value: string, now: Date): Date {
+  const match = /^(\d+)([hdw])$/.exec(value.trim());
+  if (!match)
+    throw new Error(`--since must look like 12h, 2d or 1w, got "${value}"`);
+  return new Date(now.getTime() - Number(match[1]) * UNITS[match[2]]);
+}
+
+// Open postings first seen after `since`; ok before unclear, newest first. `drop` only with includeDropped.
+export async function listNewPostings(
+  db: pg.Client,
+  since: Date,
+  includeDropped: boolean,
+): Promise<NewPosting[]> {
+  const { rows } = await db.query<NewPosting>(
+    `SELECT p.id, c.name AS company, p.title, p.location,
+            p.location_verdict AS verdict, p.location_reason AS reason,
+            p.url, p.first_seen_at AS "firstSeenAt"
+     FROM postings p JOIN companies c ON c.id = p.company_id
+     WHERE p.first_seen_at >= $1 AND p.closed_at IS NULL
+       AND ($2 OR p.location_verdict <> 'drop')
+     ORDER BY CASE p.location_verdict WHEN 'ok' THEN 0 WHEN 'unclear' THEN 1 ELSE 2 END,
+              p.first_seen_at DESC, p.id DESC`,
+    [since, includeDropped],
+  );
+  return rows;
+}
