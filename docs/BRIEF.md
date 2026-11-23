@@ -469,7 +469,7 @@ Tests with 4 seeded postings (fake vectors are fine): the posting containing "Pl
 "frontend" finds a posting that says "React UI engineer" (real embeddings); `drop` hidden by default; closed hidden.
 Commit `"feat: hybrid search with RRF"`.
 
-#### Task 9: HTTP API
+#### Task 9: HTTP API (done)
 
 **Files:** Create `src/api.ts`, `src/api.test.ts`, `src/server.ts` (starts the app); add Fastify.
 
@@ -479,6 +479,7 @@ Commit `"feat: hybrid search with RRF"`.
   `{ items: [...], nextCursor: string | null }` and `GET /postings/:id` → posting or 404.
   Without `q`: newest first, keyset cursor on `(first_seen_at, id)` encoded base64url. With `q`: search results,
   `nextCursor` null. `limit` default 20, max 100 (400 above, via the route's JSON schema).
+  The cursor carries `first_seen_at` as Postgres text (microseconds kept); a bad cursor or `since` → 400.
 
 Tests with `app.inject()`: 25 postings → pages of 20 + 5, no id repeated; unknown id → 404; `limit=101` → 400.
 Manual: `pnpm api`, open `http://localhost:3000/postings`.

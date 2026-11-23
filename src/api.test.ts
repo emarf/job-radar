@@ -1,0 +1,71 @@
+import type { FastifyInstance } from 'fastify';
+import type pg from 'pg';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp } from './api.ts';
+import { connect } from './db.ts';
+
+describe('postings API', () => {
+  let db: pg.Client;
+  let app: FastifyInstance;
+
+  beforeEach(async () => {
+    db = await connect();
+    await db.query('BEGIN');
+    const { rows } = await db.query(
+      "INSERT INTO companies (name, ats, board) VALUES ('Test Co', 'lever', 'test-co') RETURNING id",
+    );
+    // 25 open postings; every 5 share a first_seen_at, so the cursor must break ties by id
+    await db.query(
+      `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash,
+         location_verdict, first_seen_at, last_seen_at)
+       SELECT $1, 'job-' || n, 'Job ' || n, 'https://x/' || n, 'h', 'ok',
+              timestamptz '2026-11-01' + (n / 5) * interval '1 hour',
+              timestamptz '2026-11-01'
+       FROM generate_series(1, 25) n`,
+      [rows[0].id],
+    );
+    app = buildApp(db);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await db.query('ROLLBACK');
+    await db.end();
+  });
+
+  it('pages through every posting once, newest first', async () => {
+    const first = await app.inject('/postings');
+    expect(first.statusCode).toBe(200);
+    const page1 = first.json();
+    expect(page1.items).toHaveLength(20);
+    expect(page1.nextCursor).toEqual(expect.any(String));
+
+    const second = await app.inject(`/postings?cursor=${page1.nextCursor}`);
+    const page2 = second.json();
+    expect(page2.items).toHaveLength(5);
+    expect(page2.nextCursor).toBeNull();
+
+    const ids = [...page1.items, ...page2.items].map((p) => p.id);
+    expect(new Set(ids).size).toBe(25);
+    const seen = [...page1.items, ...page2.items].map((p) => p.firstSeenAt);
+    expect(seen).toEqual([...seen].sort().reverse());
+  });
+
+  it('returns one posting by id, 404 for an unknown one', async () => {
+    const { items } = (await app.inject('/postings?limit=1')).json();
+    const found = await app.inject(`/postings/${items[0].id}`);
+    expect(found.statusCode).toBe(200);
+    expect(found.json()).toMatchObject({ id: items[0].id, company: 'Test Co' });
+
+    const missing = await app.inject('/postings/999999999');
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it.each(['limit=101', 'limit=0', 'cursor=garbage', 'since=2days'])(
+    'rejects %s with 400',
+    async (query) => {
+      const res = await app.inject(`/postings?${query}`);
+      expect(res.statusCode).toBe(400);
+    },
+  );
+});
