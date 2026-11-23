@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { ADAPTERS } from './adapters/index.ts';
 import { loadCompanies, type CompanyConfig } from './companies.ts';
 import { connect } from './db.ts';
+import { embedPending } from './embed.ts';
 import { runFetch } from './fetch.ts';
 import { listNewPostings, parseSince } from './new-postings.ts';
 
@@ -51,13 +52,32 @@ program
           throw error;
         }
       }
+      console.log(
+        `\n${companies.length} companies: ${totals.new} new, ${totals.changed} changed, ` +
+          `${totals.closed} closed, ${totals.failed} failed`,
+      );
+      console.log(`${await embedPending(db)} postings embedded`);
     } finally {
       await db.end();
     }
-    console.log(
-      `\n${companies.length} companies: ${totals.new} new, ${totals.changed} changed, ` +
-        `${totals.closed} closed, ${totals.failed} failed`,
-    );
+  });
+
+program
+  .command('embed')
+  .description(
+    'compute vectors for open postings that have none or an outdated one',
+  )
+  .action(async () => {
+    const db = await connect();
+    try {
+      const started = Date.now();
+      const count = await embedPending(db);
+      console.log(
+        `${count} postings embedded in ${Math.round((Date.now() - started) / 1000)} s`,
+      );
+    } finally {
+      await db.end();
+    }
   });
 
 program

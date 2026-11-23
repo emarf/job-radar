@@ -16,6 +16,7 @@
     "radar": "node --env-file-if-exists=.env src/cli.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "4.3.2",
     "commander": "15.0.0",
     "entities": "9.0.0",
     "pg": "8.23.1",
