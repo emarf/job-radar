@@ -129,4 +129,12 @@ describe('search', () => {
 
     expect(titles(hits).filter((t) => t === 'Data Engineer')).toHaveLength(1);
   });
+
+  it('hides postings of inactive companies', async () => {
+    await db.query(
+      "UPDATE companies SET active = false WHERE board = 'test-co'",
+    );
+
+    expect(await search(db, 'Playwright')).toEqual([]);
+  });
 });

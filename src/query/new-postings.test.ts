@@ -61,4 +61,12 @@ describe('listNewPostings', () => {
 
     expect(postings.map((p) => p.title)).toEqual(['OK job', 'Dropped job']);
   });
+
+  it('hides postings of inactive companies', async () => {
+    await db.query(
+      "UPDATE companies SET active = false WHERE board = 'test-co'",
+    );
+
+    expect(await listNewPostings(db, parseSince('2d', NOW), true)).toEqual([]);
+  });
 });

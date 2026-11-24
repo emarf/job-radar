@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CompanyConfig } from './companies.ts';
 import { connect } from '../db.ts';
-import { runFetch } from './fetch.ts';
+import { markActiveCompanies, runFetch } from './fetch.ts';
 
 let db: pg.Client;
 
@@ -118,5 +118,20 @@ describe('runFetch', () => {
       "SELECT count(*)::int AS n FROM companies WHERE board = 'board-a'",
     );
     expect(rows[0].n).toBe(1);
+  });
+
+  it('marks companies missing from the file inactive, listed ones active', async () => {
+    await runFetch(db, [boardA, boardB], fakeFetch([]), DAY1);
+
+    await markActiveCompanies(db, [boardB]);
+    await markActiveCompanies(db, [boardB]);
+
+    const { rows } = await db.query(
+      "SELECT board, active FROM companies WHERE board LIKE 'board-%' ORDER BY board",
+    );
+    expect(rows).toEqual([
+      { board: 'board-a', active: false },
+      { board: 'board-b', active: true },
+    ]);
   });
 });

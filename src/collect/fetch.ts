@@ -83,6 +83,19 @@ export async function runFetch(
   return outcomes;
 }
 
+// Companies dropped from the file stay in the database (their history is kept) but go inactive,
+// which hides their postings from new, search and the API. Listed ones become active again.
+export async function markActiveCompanies(
+  db: pg.Client,
+  companies: CompanyConfig[],
+): Promise<void> {
+  await db.query(
+    `UPDATE companies
+     SET active = (ats, board) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
+    [companies.map((c) => c.ats), companies.map((c) => c.board)],
+  );
+}
+
 async function upsertCompany(db: pg.Client, c: CompanyConfig): Promise<number> {
   const { rows } = await db.query<{ id: number }>(
     `INSERT INTO companies (name, ats, board) VALUES ($1, $2, $3)

@@ -23,6 +23,7 @@ const QUERY_PREFIX =
 // $1 is the query text in one and the query vector in the other. ${} here only pastes
 // constants from this file; user input always goes through $n parameters.
 const FILTERS = `p.closed_at IS NULL
+  AND p.company_id IN (SELECT id FROM companies WHERE active)
   AND ($2::timestamptz IS NULL OR p.first_seen_at >= $2)
   AND ($3 OR p.location_verdict <> 'drop')`;
 

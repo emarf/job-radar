@@ -61,6 +61,14 @@ describe('postings API', () => {
     expect(missing.statusCode).toBe(404);
   });
 
+  it('lists no postings of inactive companies', async () => {
+    await db.query(
+      "UPDATE companies SET active = false WHERE board = 'test-co'",
+    );
+
+    expect((await app.inject('/postings')).json().items).toEqual([]);
+  });
+
   it.each(['limit=101', 'limit=0', 'cursor=garbage', 'since=2days'])(
     'rejects %s with 400',
     async (query) => {

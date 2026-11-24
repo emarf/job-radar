@@ -16,8 +16,9 @@ export type PageEnd = { firstSeenAt: string; id: number };
 
 export type ListFilters = { since?: Date; includeDropped?: boolean };
 
-// Open postings, newest first, one page after `after`. Keyset pagination: "rows after the
-// last one I saw", not OFFSET, so postings arriving between pages never cause repeats or gaps.
+// Open postings of active companies, newest first, one page after `after`. Keyset pagination:
+// "rows after the last one I saw", not OFFSET, so postings arriving between pages never cause
+// repeats or gaps.
 export async function listPostings(
   db: pg.Client,
   filters: ListFilters,
@@ -29,7 +30,7 @@ export async function listPostings(
             p.location_verdict AS verdict, p.url, p.first_seen_at AS "firstSeenAt",
             p.first_seen_at::text AS "pageTs"
      FROM postings p JOIN companies c ON c.id = p.company_id
-     WHERE p.closed_at IS NULL
+     WHERE p.closed_at IS NULL AND c.active
        AND ($1::timestamptz IS NULL OR p.first_seen_at >= $1)
        AND ($2 OR p.location_verdict <> 'drop')
        AND ($3::timestamptz IS NULL OR (p.first_seen_at, p.id) < ($3, $4))
