@@ -1,5 +1,8 @@
 import type pg from 'pg';
-import { classifyLocation } from '../enrich/location.ts';
+import {
+  classifyLocation,
+  DEFAULT_SPOKEN_LANGUAGES,
+} from '../enrich/location.ts';
 import { contentHash, type Posting } from './posting.ts';
 
 export type SyncResult = { new: number; changed: number; closed: number };
@@ -17,7 +20,10 @@ export const syncCompany = async (
   companyId: number,
   postings: Posting[],
   now: Date,
+  spokenLanguages: string[] = DEFAULT_SPOKEN_LANGUAGES,
 ): Promise<SyncResult> => {
+  const params = (posting: Posting, hash: string) =>
+    rowParams(companyId, posting, hash, now, spokenLanguages);
   const result: SyncResult = { new: 0, changed: 0, closed: 0 };
 
   // 1. What do we already have for this company?
@@ -33,12 +39,12 @@ export const syncCompany = async (
     const old = existing.get(posting.atsJobId);
 
     if (!old) {
-      await db.query(INSERT_SQL, params(companyId, posting, hash, now));
+      await db.query(INSERT_SQL, params(posting, hash));
       result.new++;
     } else {
       // Rewritten every time, not only when the hash changes: the verdict also depends on
       // the remote flag, the rules and the spoken languages, none of which are hashed.
-      await db.query(UPDATE_SQL, params(companyId, posting, hash, now));
+      await db.query(UPDATE_SQL, params(posting, hash));
       // a closed posting that came back counts as new, an edited one as changed
       if (old.closed_at) result.new++;
       else if (old.content_hash !== hash) result.changed++;
@@ -57,11 +63,18 @@ export const syncCompany = async (
 };
 
 // The same 14 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
-function params(companyId: number, p: Posting, hash: string, now: Date) {
+function rowParams(
+  companyId: number,
+  p: Posting,
+  hash: string,
+  now: Date,
+  spokenLanguages: string[],
+) {
   const { verdict, reason } = classifyLocation(
     p.location,
     p.remote,
     p.descriptionText,
+    spokenLanguages,
   );
   return [
     companyId,

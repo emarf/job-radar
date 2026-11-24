@@ -19,6 +19,7 @@ export async function runFetch(
   company: CompanyConfig,
   fetchFn: typeof fetch,
   now: Date,
+  spokenLanguages?: string[],
 ): Promise<FetchOutcome> {
   const startedAt = new Date();
   const companyId = await upsertCompany(db, company);
@@ -31,7 +32,13 @@ export async function runFetch(
     // The savepoint undoes a half-done sync but keeps the fetch_runs row written below.
     await db.query('SAVEPOINT company_sync');
     try {
-      const result = await syncCompany(db, companyId, postings, now);
+      const result = await syncCompany(
+        db,
+        companyId,
+        postings,
+        now,
+        spokenLanguages,
+      );
       if (baseline) {
         await db.query(
           'UPDATE postings SET baseline = true WHERE company_id = $1',

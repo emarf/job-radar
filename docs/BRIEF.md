@@ -402,8 +402,8 @@ a title change gives a different hash.
 - Ordered rules, first match wins: US location (unless Poland or the EU is also listed) → US only → US time zone
   (abbreviations matched case-sensitively) → `<Language> required` for a language not spoken → ok Warsaw → ok remote
   Poland → ok remote EU → drop on-site/hybrid outside Warsaw → unclear (Poland without remote, no country, no location).
-- City names use Unicode lookarounds instead of `\b` (Łódź). Spoken languages come from `SPOKEN_LANGUAGES` in `.env`
-  until Task 10 moves them to `profile.yaml`.
+- City names use Unicode lookarounds instead of `\b` (Łódź). Spoken languages come from
+  `spokenLanguages` in `profile.yaml` (moved there from `.env` in Task 10).
 
 #### Task 6: Company list and CLI (done)
 
@@ -493,32 +493,36 @@ Commit `"feat: postings API with keyset pagination"`.
 
 ### Milestone 3: Match and evaluation (week 3)
 
-#### Task 10: Profile facts
+#### Task 10: Profile facts (done)
 
-**Files:**
+**Files:** `src/match/profile.ts`, `src/match/profile.test.ts`, `profile.example.yaml`,
+`examples/evidence-base.example.md`, `db/migrations/0005_profile_facts.sql`; modified `src/enrich/location.ts`,
+`src/collect/sync.ts`, `src/collect/fetch.ts` (spoken languages passed in from `profile.yaml` instead of `.env`) and
+`src/app/cli.ts` (`radar facts`, `radar fetch --profile`).
 
-- Create: `src/match/profile.ts`, `src/match/profile.test.ts`, `profile.example.yaml`, `examples/evidence-base.example.md`,
-  `db/migrations/0005_profile.sql`
-- Modify: `src/enrich/location.ts` (spoken languages from `profile.yaml` instead of `.env`), `src/app/cli.ts` (`radar facts`)
+**Decided while building (2026-11-25):** facts come only from files the candidate points the profile at; for Raman that
+is `evidence-base.md` (the `###` entries under Evidence, plus Positioning as one fact). `profile.md` is never read: its
+Target section mixes skills with pay, contract and residence notes, and per-bullet filtering would still let personal
+notes ("applied ~5 times") through. The private-marker check stays as a backup.
 
 **Interfaces:**
 
-- `profile.yaml`: `version: string`, `spokenLanguages: string[]`,
-  `factSources: [{ path: string, split: 'h3' | 'section', section?: string }]`.
-- `loadFacts(profilePath): Fact[]` with `type Fact = { sourceFile: string; heading: string; text: string }`; `h3` splits a
-  markdown file by `###` headings, `section` takes one `##` section by name.
-- `PRIVATE_MARKERS = ['salary', 'pay', 'pln', 'residence', 'permit', 'karta', 'uop', 'b2b']`: a fact whose heading or
-  text contains one (case-insensitive) is skipped and counted.
-- `storeFacts(db, facts, version): Promise<number>` replaces the facts of that version and embeds them.
-- Migration 0005: `profile_facts(id serial pk, version text, source_file text, heading text, text text,
-  embedding vector(384))`; `matches(posting_id int, profile_version text, score float8, top_fact_ids int[],
-  created_at timestamptz, primary key (posting_id, profile_version))`; `labels(posting_id int pk, label text check
-  (label in ('fit', 'no')), note text null, created_at timestamptz)`.
+- `profile.yaml`: `version`, `spokenLanguages: string[]`,
+  `factSources: [{ path, section?, split: 'h3' | 'whole' }]` (`h3`: each `###` in the file or section is a fact;
+  `whole`: the section is one fact). Relative paths are read from the profile's folder, `~` is home.
+- `loadProfile(path): Profile`, `loadFacts(profile): { facts: Fact[]; skipped: SkippedFact[] }` with
+  `type Fact = { sourceFile; heading; text }`.
+- `PRIVATE_MARKERS = ['salary', 'pay', 'pln', 'zus', 'uop', 'residence', 'permit', 'karta']`, matched as whole words,
+  case-insensitive, on heading and text. `b2b` is not a marker: "B2B SaaS" is a product type in achievements.
+- `storeFacts(db, facts, version)` replaces that version's facts and stores their vectors (with `model`).
+- Migration 0005 creates only `profile_facts(id, version, source_file, heading, text, embedding vector(384), model)`;
+  `matches` comes with Task 11 and `labels` with Task 12.
 
-Tests on the example files: one fact per `###`; a fact mentioning "PLN" is skipped; `section` takes one section.
-Manual: point the local `profile.yaml` at `cv_improver/career/evidence-base.md` (h3) and the target section of
-`profile.md`, run `radar facts`, read the list: nothing private.
-Commit `"feat: profile facts with private-data guard"`.
+Tests on the example files: one fact per `###` in the section, nothing from other sections; the "PLN" entry is
+skipped and reported; `whole` gives one fact; "payments" and "B2B SaaS" are not private.
+Done on real data: 9 facts stored, 0 skipped, full texts checked by hand.
+Note for Task 11: two entries are gaps, not strengths ("Backend: pet projects only", "Microfrontends: brief exposure
+only"); similarity to them must not raise a score.
 
 #### Task 11: Scoring
 

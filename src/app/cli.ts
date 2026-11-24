@@ -7,6 +7,12 @@ import { embedPending } from '../enrich/embed.ts';
 import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
 import { listNewPostings, parseSince } from '../query/new-postings.ts';
 import { search } from '../query/search.ts';
+import {
+  loadFacts,
+  loadProfile,
+  storeFacts,
+  type Profile,
+} from '../match/profile.ts';
 
 const program = new Command('radar').description(
   'Find new job postings straight from company hiring systems',
@@ -18,8 +24,16 @@ program
     'fetch every board in the companies file and store new, changed and closed postings',
   )
   .option('--companies <path>', 'companies file', 'companies.yaml')
-  .action(async ({ companies: path }) => {
+  .option('--profile <path>', 'profile file (spoken languages)', 'profile.yaml')
+  .action(async ({ companies: path, profile: profilePath }) => {
     const companies = readCompanies(path);
+    const spokenLanguages = existsSync(profilePath)
+      ? loadProfile(profilePath).spokenLanguages
+      : undefined;
+    if (!spokenLanguages)
+      console.log(
+        `${profilePath} not found: spoken languages default to English`,
+      );
     const db = await connect();
     const now = new Date();
     const totals = { new: 0, changed: 0, closed: 0, failed: 0 };
@@ -29,7 +43,13 @@ program
         // one transaction per company: Ctrl-C or a crash keeps the companies already done
         await db.query('BEGIN');
         try {
-          const outcome = await runFetch(db, company, fetch, now);
+          const outcome = await runFetch(
+            db,
+            company,
+            fetch,
+            now,
+            spokenLanguages,
+          );
           await db.query('COMMIT');
           if (outcome.ok && outcome.result) {
             const r = outcome.result;
@@ -150,6 +170,39 @@ program
   });
 
 program
+  .command('facts')
+  .description(
+    'read the fact sources from the profile, store the facts with vectors and list them',
+  )
+  .option('--profile <path>', 'profile file', 'profile.yaml')
+  .action(async ({ profile: profilePath }) => {
+    const profile = readProfile(profilePath);
+    const { facts, skipped } = loadFacts(profile);
+    const db = await connect();
+    try {
+      await db.query('BEGIN');
+      const stored = await storeFacts(db, facts, profile.version);
+      await db.query('COMMIT');
+      for (const [i, f] of stored.entries()) {
+        console.log(`#${f.id} ${f.heading}  (${facts[i].sourceFile})`);
+        console.log(`    ${facts[i].text.replace(/\s+/g, ' ').slice(0, 140)}…`);
+      }
+      for (const s of skipped)
+        console.log(
+          `✗ skipped "${s.heading}" (${s.sourceFile}): mentions "${s.marker}"`,
+        );
+      console.log(
+        `\n${stored.length} facts stored for profile version ${profile.version}, ${skipped.length} skipped as private`,
+      );
+    } catch (error) {
+      await db.query('ROLLBACK');
+      throw error;
+    } finally {
+      await db.end();
+    }
+  });
+
+program
   .command('companies')
   .description('work with the companies file')
   .command('check')
@@ -185,6 +238,16 @@ function readCompanies(path: string): CompanyConfig[] {
     process.exit(1);
   }
   return loadCompanies(path);
+}
+
+function readProfile(path: string): Profile {
+  if (!existsSync(path)) {
+    console.error(
+      `${path} not found. Copy profile.example.yaml to profile.yaml and edit it.`,
+    );
+    process.exit(1);
+  }
+  return loadProfile(path);
 }
 
 await program.parseAsync();

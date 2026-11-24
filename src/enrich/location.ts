@@ -7,14 +7,8 @@ export type LocationVerdict = {
   reason: string;
 };
 
-// Personal, so it comes from the gitignored .env: SPOKEN_LANGUAGES=english,russian
-// shortcut: env var until Task 10 reads `filters.languages` from profile.yaml
-export const DEFAULT_SPOKEN_LANGUAGES = (
-  process.env.SPOKEN_LANGUAGES ?? 'english'
-)
-  .split(',')
-  .map((l) => l.trim())
-  .filter(Boolean);
+// The candidate's languages come from profile.yaml (spokenLanguages); this is the fallback without one.
+export const DEFAULT_SPOKEN_LANGUAGES = ['english'];
 
 // \b only knows ASCII letters and would miss "łódź", so word edges are written as Unicode lookarounds
 const word = (alternatives: string) =>

@@ -16,6 +16,7 @@ Needs Node 24+, pnpm and Docker.
 pnpm install
 cp .env.example .env
 cp companies.example.yaml companies.yaml   # then put your own companies in it
+cp profile.example.yaml profile.yaml       # your languages and the files your facts come from
 pnpm db:up
 pnpm db:migrate up
 pnpm db:migrate:test
@@ -32,6 +33,7 @@ pnpm radar companies check          # does every board in companies.yaml answer?
 pnpm radar fetch                    # fetch all boards, store new/changed/closed, embed new postings
 pnpm radar new --since 2d           # postings first seen in the last 2 days (drop hidden, --all to show)
 pnpm radar search "frontend react"  # hybrid search over open postings
+pnpm radar facts                    # read your fact files, store the facts with vectors, list them
 pnpm api                            # HTTP API on http://localhost:3000
 ```
 
