@@ -126,4 +126,56 @@ describe('syncCompany', () => {
     expect(row.closed_at).toBeNull();
     expect(row.first_seen_at).toEqual(DAY3);
   });
+
+  it('makes a returning baseline posting new, so radar new shows it', async () => {
+    await syncCompany(db, companyId, [makePosting('a')], DAY1);
+    await db.query(
+      'UPDATE postings SET baseline = true WHERE company_id = $1',
+      [companyId],
+    );
+    await syncCompany(db, companyId, [], DAY2);
+
+    await syncCompany(db, companyId, [makePosting('a')], DAY3);
+
+    const { rows } = await db.query(
+      'SELECT baseline FROM postings WHERE company_id = $1',
+      [companyId],
+    );
+    expect(rows[0].baseline).toBe(false);
+  });
+
+  it('keeps an open baseline posting baseline on a resync', async () => {
+    await syncCompany(db, companyId, [makePosting('a')], DAY1);
+    await db.query(
+      'UPDATE postings SET baseline = true WHERE company_id = $1',
+      [companyId],
+    );
+
+    await syncCompany(db, companyId, [makePosting('a')], DAY2);
+
+    const { rows } = await db.query(
+      'SELECT baseline FROM postings WHERE company_id = $1',
+      [companyId],
+    );
+    expect(rows[0].baseline).toBe(true);
+  });
+
+  it('updates the verdict when only the remote flag changes', async () => {
+    const onsite = makePosting('a', { location: 'Kraków', remote: false });
+    await syncCompany(db, companyId, [onsite], DAY1);
+
+    const result = await syncCompany(
+      db,
+      companyId,
+      [{ ...onsite, remote: true }],
+      DAY2,
+    );
+
+    expect(result).toEqual({ new: 0, changed: 0, closed: 0 });
+    const { rows } = await db.query(
+      'SELECT remote, location_verdict FROM postings WHERE company_id = $1',
+      [companyId],
+    );
+    expect(rows[0]).toEqual({ remote: true, location_verdict: 'ok' });
+  });
 });

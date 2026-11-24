@@ -35,16 +35,13 @@ export const syncCompany = async (
     if (!old) {
       await db.query(INSERT_SQL, params(companyId, posting, hash, now));
       result.new++;
-    } else if (old.closed_at || old.content_hash !== hash) {
+    } else {
+      // Rewritten every time, not only when the hash changes: the verdict also depends on
+      // the remote flag, the rules and the spoken languages, none of which are hashed.
       await db.query(UPDATE_SQL, params(companyId, posting, hash, now));
       // a closed posting that came back counts as new, an edited one as changed
       if (old.closed_at) result.new++;
-      else result.changed++;
-    } else {
-      await db.query(
-        'UPDATE postings SET last_seen_at = $1 WHERE company_id = $2 AND ats_job_id = $3',
-        [now, companyId, posting.atsJobId],
-      );
+      else if (old.content_hash !== hash) result.changed++;
     }
   }
 
@@ -108,6 +105,8 @@ const UPDATE_SQL = `
     location_verdict = $13,
     location_reason = $14,
     first_seen_at = CASE WHEN closed_at IS NOT NULL THEN $12 ELSE first_seen_at END,
+    -- a baseline posting that closed and came back is new, so radar new must show it
+    baseline = baseline AND closed_at IS NULL,
     closed_at = NULL
   WHERE company_id = $1 AND ats_job_id = $2
 `;
