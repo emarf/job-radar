@@ -25,6 +25,12 @@ describe('parseCompanies', () => {
     );
   });
 
+  it('rejects an inherited object key as ats', () => {
+    const yaml = '- name: Acme\n  ats: toString\n  board: acme\n';
+
+    expect(() => parseCompanies(yaml)).toThrow('unknown ats "toString"');
+  });
+
   it('rejects a missing board', () => {
     expect(() => parseCompanies('- name: Acme\n  ats: lever\n')).toThrow(
       'entry 1 (Acme): missing board',

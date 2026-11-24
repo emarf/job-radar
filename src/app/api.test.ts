@@ -14,7 +14,7 @@ describe('postings API', () => {
     const { rows } = await db.query(
       "INSERT INTO companies (name, ats, board) VALUES ('Test Co', 'lever', 'test-co') RETURNING id",
     );
-    // 25 open postings; every 5 share a first_seen_at, so the cursor must break ties by id
+    // 25 open postings in groups that share a first_seen_at (n / 5 → 4, 5, 5, 5, 5, 1), so the cursor must break ties by id
     await db.query(
       `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash,
          location_verdict, first_seen_at, last_seen_at)
@@ -69,11 +69,16 @@ describe('postings API', () => {
     expect((await app.inject('/postings')).json().items).toEqual([]);
   });
 
-  it.each(['limit=101', 'limit=0', 'cursor=garbage', 'since=2days'])(
-    'rejects %s with 400',
-    async (query) => {
-      const res = await app.inject(`/postings?${query}`);
-      expect(res.statusCode).toBe(400);
-    },
-  );
+  it.each([
+    '/postings?limit=101',
+    '/postings?limit=0',
+    '/postings?cursor=garbage',
+    `/postings?cursor=${Buffer.from('["not a date",1]').toString('base64url')}`,
+    '/postings?since=2days',
+    '/postings?since=99999999999w',
+    '/postings/99999999999',
+  ])('rejects %s with 400', async (url) => {
+    const res = await app.inject(url);
+    expect(res.statusCode).toBe(400);
+  });
 });

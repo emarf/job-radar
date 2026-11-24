@@ -30,7 +30,7 @@ const LIST_SCHEMA = {
 const ID_SCHEMA = {
   params: {
     type: 'object',
-    properties: { id: { type: 'integer' } },
+    properties: { id: { type: 'integer', minimum: 1, maximum: 2147483647 } }, // Postgres int range
     required: ['id'],
   },
 } as const;
@@ -99,6 +99,7 @@ function decodeCursor(cursor: string): PageEnd {
     if (
       Array.isArray(value) &&
       typeof value[0] === 'string' &&
+      !Number.isNaN(Date.parse(value[0])) &&
       Number.isInteger(value[1])
     )
       return { firstSeenAt: value[0], id: value[1] };

@@ -103,7 +103,7 @@ describe('runFetch', () => {
     ]);
   });
 
-  it('keeps baseline off when the first fetch failed', async () => {
+  it('makes the first successful fetch the baseline, even after a failed one', async () => {
     await runFetch(db, [boardA], fakeFetch(['board-a']), DAY1);
     const [outcome] = await runFetch(db, [boardA], fakeFetch([]), DAY2);
 

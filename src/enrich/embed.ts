@@ -14,7 +14,11 @@ let extractor: Promise<FeatureExtractionPipeline> | undefined;
 // Each text → a vector of 384 numbers with length 1, so cosine similarity is just a dot product.
 export async function embedTexts(texts: string[]): Promise<number[][]> {
   if (texts.length === 0) return [];
-  extractor ??= pipeline('feature-extraction', EMBED_MODEL);
+  // a failed load (offline, no cache) is forgotten, so the next call tries again
+  extractor ??= pipeline('feature-extraction', EMBED_MODEL).catch((error) => {
+    extractor = undefined;
+    throw error;
+  });
   const output = await (
     await extractor
   )(texts, {

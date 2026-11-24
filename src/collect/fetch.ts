@@ -23,6 +23,7 @@ export async function runFetch(
   const outcomes: FetchOutcome[] = [];
 
   for (const company of companies) {
+    const startedAt = new Date();
     const companyId = await upsertCompany(db, company);
     let outcome: FetchOutcome;
 
@@ -66,10 +67,11 @@ export async function runFetch(
     await db.query(
       `INSERT INTO fetch_runs (company_id, started_at, finished_at, status,
          new_count, changed_count, closed_count, error)
-       VALUES ($1, $2, now(), $3, $4, $5, $6, $7)`,
+       VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6, $7)`,
+      // now() would be the start of the transaction, before the HTTP call; clock_timestamp() is the real time
       [
         companyId,
-        now,
+        startedAt,
         outcome.ok ? 'ok' : 'error',
         outcome.result?.new ?? 0,
         outcome.result?.changed ?? 0,

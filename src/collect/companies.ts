@@ -24,7 +24,8 @@ export function parseCompanies(yamlText: string): CompanyConfig[] {
     if (typeof entry?.name !== 'string' || !entry.name) {
       throw new Error(`${label}: missing name`);
     }
-    if (!(entry.ats in ADAPTERS)) {
+    // hasOwn, not `in`: `in` also accepts inherited keys like toString
+    if (!Object.hasOwn(ADAPTERS, entry.ats)) {
       const known = Object.keys(ADAPTERS).join(', ');
       throw new Error(
         `${label}: unknown ats "${entry.ats}", expected one of ${known}`,

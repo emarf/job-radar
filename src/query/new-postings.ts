@@ -22,7 +22,10 @@ export function parseSince(value: string, now: Date): Date {
   const match = /^(\d+)([hdw])$/.exec(value.trim());
   if (!match)
     throw new Error(`--since must look like 12h, 2d or 1w, got "${value}"`);
-  return new Date(now.getTime() - Number(match[1]) * UNITS[match[2]]);
+  const since = new Date(now.getTime() - Number(match[1]) * UNITS[match[2]]);
+  if (Number.isNaN(since.getTime()))
+    throw new Error(`--since is too far back: "${value}"`);
+  return since;
 }
 
 // Open, non-baseline postings of active companies first seen after `since`; ok before unclear, newest first. `drop` only with includeDropped.

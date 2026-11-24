@@ -73,5 +73,5 @@ export async function getPosting(db: pg.Client, id: number) {
      WHERE p.id = $1`,
     [id],
   );
-  return rows[0];
+  return rows.at(0); // typed as maybe undefined, so callers must handle a missing id
 }

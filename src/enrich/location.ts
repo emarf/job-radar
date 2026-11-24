@@ -28,7 +28,8 @@ const EU = /\b(eu|europe|european union|emea|cet|cest)\b/;
 const REMOTE_WORD = /\bremote\b/;
 const HYBRID_OR_ONSITE = /\b(hybrid|on-?site|in office|office-based)\b/;
 
-const US_LOCATION = /\b(us|usa|united states|u\.s\.)\b/;
+// \b after a dot only matches before a letter, so u.s. sits outside the \b…\b group
+const US_LOCATION = /\b(us|usa|united states)\b|\bu\.s\./;
 const US_ONLY_TEXT =
   /\b(based in the (us|united states)|us only|us-based|usa only|united states only|reside in the (us|united states)|authorized to work in the (us|united states))\b/;
 // abbreviations are matched case-sensitively on the original text: "est" is a French word
@@ -43,7 +44,7 @@ const LANGUAGES =
 const REQUIRED_LANGUAGE = new RegExp(
   `\\b(?:fluent|fluency in|native|native-level|proficient|proficiency in|excellent|business[- ]level|professional)\\s+(${LANGUAGES})\\b` +
     `|\\b(${LANGUAGES})\\s+(?:language\\s+)?(?:is\\s+)?(?:required|mandatory|a must|c1|c2|b2|native|fluency)\\b`,
-  'g',
+  'gi',
 );
 
 type Input = {
@@ -145,9 +146,13 @@ export function classifyLocation(
 }
 
 // The first language the posting requires that the candidate does not speak, or null
-function missingLanguage({ text, spokenLanguages }: Input): string | null {
-  for (const match of text.matchAll(REQUIRED_LANGUAGE)) {
-    const language = match[1] ?? match[2];
+// Runs on the original text: a language name is capitalized, so "UI polish is a must" is not Polish.
+// shortcut: a posting that writes "fluent polish" in lower case is missed; fine while none do.
+function missingLanguage({ rawText, spokenLanguages }: Input): string | null {
+  for (const match of rawText.matchAll(REQUIRED_LANGUAGE)) {
+    const word = match[1] ?? match[2];
+    if (word[0] === word[0].toLowerCase()) continue;
+    const language = word.toLowerCase();
     if (!spokenLanguages.includes(language)) {
       return language[0].toUpperCase() + language.slice(1);
     }

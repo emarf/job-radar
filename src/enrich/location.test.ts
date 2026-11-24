@@ -27,6 +27,8 @@ describe('classifyLocation', () => {
     ['Remote, United Kingdom', null, '', 'unclear', 'no country or time zone'],
     ['', null, '', 'unclear', 'no location'],
     ['Remote - US', true, '', 'drop', 'US location'],
+    ['Remote, U.S.', true, '', 'drop', 'US location'],
+    ['Warsaw', null, 'UI polish is a must.', 'ok', 'Warsaw'],
     [
       'New York / San Francisco',
       null,
