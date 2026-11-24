@@ -29,7 +29,7 @@ program
         // one transaction per company: Ctrl-C or a crash keeps the companies already done
         await db.query('BEGIN');
         try {
-          const [outcome] = await runFetch(db, [company], fetch, now);
+          const outcome = await runFetch(db, company, fetch, now);
           await db.query('COMMIT');
           if (outcome.ok && outcome.result) {
             const r = outcome.result;

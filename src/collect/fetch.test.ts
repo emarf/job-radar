@@ -48,12 +48,10 @@ afterEach(async () => {
 
 describe('runFetch', () => {
   it('continues after one board fails and records both runs', async () => {
-    const outcomes = await runFetch(
-      db,
-      [boardA, boardB],
-      fakeFetch(['board-a']),
-      DAY1,
-    );
+    const outcomes = [
+      await runFetch(db, boardA, fakeFetch(['board-a']), DAY1),
+      await runFetch(db, boardB, fakeFetch(['board-a']), DAY1),
+    ];
 
     expect(outcomes.map((o) => o.ok)).toEqual([false, true]);
     expect(outcomes[0].error).toContain('HTTP 500');
@@ -75,9 +73,9 @@ describe('runFetch', () => {
   });
 
   it('does not close postings when a later fetch of the same board fails', async () => {
-    await runFetch(db, [boardA], fakeFetch([]), DAY1);
+    await runFetch(db, boardA, fakeFetch([]), DAY1);
 
-    await runFetch(db, [boardA], fakeFetch(['board-a']), DAY2);
+    await runFetch(db, boardA, fakeFetch(['board-a']), DAY2);
 
     const { rows } = await db.query(
       `SELECT count(*)::int AS open FROM postings p JOIN companies c ON c.id = p.company_id
@@ -88,8 +86,8 @@ describe('runFetch', () => {
 
   it('stores the first fetch as baseline, later postings as new', async () => {
     const firstTwo = { jobs: fixture.jobs.slice(0, 2) };
-    const [first] = await runFetch(db, [boardA], fakeFetch([], firstTwo), DAY1);
-    const [second] = await runFetch(db, [boardA], fakeFetch([]), DAY2);
+    const first = await runFetch(db, boardA, fakeFetch([], firstTwo), DAY1);
+    const second = await runFetch(db, boardA, fakeFetch([]), DAY2);
 
     expect([first.baseline, second.baseline]).toEqual([true, false]);
     const { rows } = await db.query(
@@ -104,15 +102,15 @@ describe('runFetch', () => {
   });
 
   it('makes the first successful fetch the baseline, even after a failed one', async () => {
-    await runFetch(db, [boardA], fakeFetch(['board-a']), DAY1);
-    const [outcome] = await runFetch(db, [boardA], fakeFetch([]), DAY2);
+    await runFetch(db, boardA, fakeFetch(['board-a']), DAY1);
+    const outcome = await runFetch(db, boardA, fakeFetch([]), DAY2);
 
     expect(outcome.baseline).toBe(true);
   });
 
   it('reuses the company row on the next run', async () => {
-    await runFetch(db, [boardA], fakeFetch([]), DAY1);
-    await runFetch(db, [boardA], fakeFetch([]), DAY2);
+    await runFetch(db, boardA, fakeFetch([]), DAY1);
+    await runFetch(db, boardA, fakeFetch([]), DAY2);
 
     const { rows } = await db.query(
       "SELECT count(*)::int AS n FROM companies WHERE board = 'board-a'",
@@ -121,7 +119,8 @@ describe('runFetch', () => {
   });
 
   it('marks companies missing from the file inactive, listed ones active', async () => {
-    await runFetch(db, [boardA, boardB], fakeFetch([]), DAY1);
+    await runFetch(db, boardA, fakeFetch([]), DAY1);
+    await runFetch(db, boardB, fakeFetch([]), DAY1);
 
     await markActiveCompanies(db, [boardB]);
     await markActiveCompanies(db, [boardB]);

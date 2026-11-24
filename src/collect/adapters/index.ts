@@ -21,11 +21,3 @@ export const ADAPTERS: Record<AtsName, FetchBoard> = {
   recruitee: recruitee.fetchBoard,
   workable: workable.fetchBoard,
 };
-
-export const PARSERS: Record<AtsName, (data: unknown) => Posting[]> = {
-  greenhouse: greenhouse.parse,
-  lever: lever.parse,
-  ashby: ashby.parse,
-  recruitee: recruitee.parse,
-  workable: workable.parse,
-};

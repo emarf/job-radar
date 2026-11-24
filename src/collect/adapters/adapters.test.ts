@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ADAPTERS, HttpError, PARSERS, type AtsName } from './index.ts';
+import { ADAPTERS, HttpError, type AtsName } from './index.ts';
 
 const ATS: AtsName[] = [
   'greenhouse',
@@ -18,9 +18,13 @@ function fixture(ats: AtsName): unknown {
 const fakeFetch = (res: Response) =>
   (async () => res) as unknown as typeof fetch;
 
+// The adapter run end to end on the saved response, as if the API had answered with it
+const parseFixture = (ats: AtsName) =>
+  ADAPTERS[ats]('some-board', fakeFetch(Response.json(fixture(ats))));
+
 describe.each(ATS)('%s adapter', (ats) => {
-  it('parses the saved response', () => {
-    const postings = PARSERS[ats](fixture(ats));
+  it('parses the saved response', async () => {
+    const postings = await parseFixture(ats);
 
     expect(postings.length).toBeGreaterThan(0);
     const first = postings[0];
@@ -31,8 +35,8 @@ describe.each(ATS)('%s adapter', (ats) => {
     expect(first.descriptionText).not.toContain('&lt;'); // Greenhouse escapes its HTML twice
   });
 
-  it('gives string ids, trimmed titles and valid dates for every posting', () => {
-    for (const p of PARSERS[ats](fixture(ats))) {
+  it('gives string ids, trimmed titles and valid dates for every posting', async () => {
+    for (const p of await parseFixture(ats)) {
       expect(typeof p.atsJobId).toBe('string');
       expect(p.title).toBe(p.title.trim());
       if (p.publishedAt)
@@ -44,13 +48,6 @@ describe.each(ATS)('%s adapter', (ats) => {
     const fetchFn = fakeFetch(new Response('oops', { status: 500 }));
     await expect(ADAPTERS[ats]('some-board', fetchFn)).rejects.toBeInstanceOf(
       HttpError,
-    );
-  });
-
-  it('returns parsed postings on a 200', async () => {
-    const fetchFn = fakeFetch(Response.json(fixture(ats)));
-    expect((await ADAPTERS[ats]('some-board', fetchFn)).length).toBeGreaterThan(
-      0,
     );
   });
 });
