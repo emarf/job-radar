@@ -412,7 +412,7 @@ a title change gives a different hash.
 
 - `loadCompanies(path)` / `parseCompanies(text): CompanyConfig[]` with
   `type CompanyConfig = { name: string; ats: AtsName; board: string; notes: string | null }`; errors name the entry.
-- `runFetch(db, companies, fetchFn, now): Promise<FetchOutcome[]>`: per company upsert `companies`, fetch, sync inside
+- `runFetch(db, company, fetchFn, now): Promise<FetchOutcome>`: upsert `companies`, fetch, sync inside
   `SAVEPOINT company_sync`, always write one `fetch_runs` row; a failed fetch never closes postings (Review Focus 1, 2).
 - Baseline: the first successful fetch of a company stores its postings with `baseline = true`; `radar new` hides
   them, so adding a company does not flood the new list.
