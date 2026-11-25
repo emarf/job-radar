@@ -61,6 +61,20 @@ describe('postings API', () => {
     expect(missing.statusCode).toBe(404);
   });
 
+  it('lists scored postings best first at /matches', async () => {
+    await db.query(
+      `INSERT INTO matches (posting_id, profile_version, score, top_fact_ids)
+       SELECT id, 'v1', random(), '{}' FROM postings WHERE company_id =
+         (SELECT id FROM companies WHERE board = 'test-co')`,
+    );
+
+    const res = await app.inject('/matches?version=v1&limit=5');
+    expect(res.statusCode).toBe(200);
+    const scores = res.json().items.map((m: { score: number }) => m.score);
+    expect(scores).toHaveLength(5);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  });
+
   it('lists no postings of inactive companies', async () => {
     await db.query(
       "UPDATE companies SET active = false WHERE board = 'test-co'",

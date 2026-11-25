@@ -69,4 +69,30 @@ describe('listNewPostings', () => {
 
     expect(await listNewPostings(db, parseSince('2d', NOW), true)).toEqual([]);
   });
+
+  it('puts the best score first with sortByScoreOf, unscored last', async () => {
+    const { rows } = await db.query(
+      `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash,
+         location_verdict, first_seen_at, last_seen_at, baseline)
+       SELECT company_id, 'ok2', 'Second OK job', 'https://x/6', 'h', 'unclear',
+              first_seen_at, last_seen_at, false
+       FROM postings WHERE ats_job_id = 'ok' RETURNING id`,
+    );
+    await db.query(
+      `INSERT INTO matches (posting_id, profile_version, score, top_fact_ids)
+       VALUES ($1, 'v1', 0.9, '{}')`,
+      [rows[0].id],
+    );
+
+    const postings = await listNewPostings(
+      db,
+      parseSince('2d', NOW),
+      false,
+      'v1',
+    );
+    expect(postings.map((p) => [p.title, p.score])).toEqual([
+      ['Second OK job', 0.9],
+      ['OK job', null],
+    ]);
+  });
 });

@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { embedTexts } from '../enrich/embed.ts';
+import { embedQuery } from '../enrich/embed.ts';
 
 export type SearchFilters = { since?: Date; includeDropped?: boolean };
 
@@ -15,9 +15,6 @@ export type SearchHit = {
 
 const CANDIDATES = 50; // taken from each of the two searches before merging
 const RRF_K = 60; // standard RRF constant: damps the gap between rank 1 and rank 2
-// BGE models expect this prefix on short search queries (not on the documents)
-const QUERY_PREFIX =
-  'Represent this sentence for searching relevant passages: ';
 
 // Shared WHERE for both searches: open postings, optional window, drop hidden unless asked.
 // $1 is the query text in one and the query vector in the other. ${} here only pastes
@@ -48,7 +45,7 @@ export async function search(
   filters: SearchFilters = {},
   limit = 20,
 ): Promise<SearchHit[]> {
-  const [vector] = await embedTexts([QUERY_PREFIX + query]);
+  const vector = await embedQuery(query);
   const filterParams = [filters.since ?? null, filters.includeDropped ?? false];
 
   // The index hands out ~40 nearest rows and the filters run after it; without this,

@@ -18,10 +18,11 @@ describe('loadFacts on the example profile', () => {
   it('makes one fact per ### in the Evidence section, nothing from other sections', () => {
     const { facts } = loadFacts(example());
 
-    expect(facts.map((f) => f.heading)).toEqual([
-      'Cut page load time of a reporting dashboard by half',
-      'Built a shared component library used by four teams',
-      'Positioning',
+    expect(facts.map((f) => [f.heading, f.kind])).toEqual([
+      ['Cut page load time of a reporting dashboard by half', 'strength'],
+      ['Built a shared component library used by four teams', 'strength'],
+      ['Backend: one course, no production work', 'gap'],
+      ['Positioning', 'strength'],
     ]);
     expect(facts[0].sourceFile).toBe('evidence-base.example.md');
     expect(facts[0].text).toContain('virtualized the large tables');
@@ -84,14 +85,33 @@ describe('splitMarkdown', () => {
 });
 
 describe('loadProfile', () => {
-  it('rejects a profile without a version', () => {
+  const write = (yaml: string) => {
     const file = path.join(
       process.env.TMPDIR ?? '/tmp',
       `profile-${process.pid}.yaml`,
     );
-    writeFileSync(file, 'spokenLanguages: [english]\nfactSources: []\n');
+    writeFileSync(file, yaml);
+    return file;
+  };
+
+  it('rejects a profile without a version', () => {
+    const file = write('spokenLanguages: [english]\nfactSources: []\n');
 
     expect(() => loadProfile(file)).toThrow('missing version');
+  });
+
+  it('rejects a profile without a target', () => {
+    const file = write("version: '1'\nspokenLanguages: [english]\n");
+
+    expect(() => loadProfile(file)).toThrow('missing target');
+  });
+});
+
+describe('gaps', () => {
+  it('fails when a gap names no fact, so a typo cannot turn a gap into a strength', () => {
+    expect(() =>
+      loadFacts({ ...example(), gaps: ['Backend: one course'] }),
+    ).toThrow('gap "Backend: one course" matches no fact heading');
   });
 });
 

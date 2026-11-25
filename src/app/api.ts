@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { parseSince } from '../query/new-postings.ts';
 import { getPosting, listPostings, type PageEnd } from '../query/postings.ts';
+import { listMatches } from '../query/matches.ts';
 import { search } from '../query/search.ts';
 
 type ListQuery = {
@@ -21,6 +22,20 @@ const LIST_SCHEMA = {
       since: { type: 'string' },
       includeDropped: { type: 'boolean', default: false },
       cursor: { type: 'string' },
+      limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+    },
+    additionalProperties: false,
+  },
+} as const;
+
+type MatchQuery = { since?: string; version?: string; limit: number };
+
+const MATCH_SCHEMA = {
+  querystring: {
+    type: 'object',
+    properties: {
+      since: { type: 'string' },
+      version: { type: 'string', minLength: 1 },
       limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
     },
     additionalProperties: false,
@@ -70,6 +85,23 @@ export function buildApp(db: pg.Client): FastifyInstance {
 
       const { items, next } = await listPostings(db, filters, limit, after);
       return { items, nextCursor: next ? encodeCursor(next) : null };
+    },
+  );
+
+  app.get<{ Querystring: MatchQuery }>(
+    '/matches',
+    { schema: MATCH_SCHEMA },
+    async (req, reply) => {
+      const { since, version, limit } = req.query;
+      let sinceDate: Date | undefined;
+      try {
+        sinceDate = since ? parseSince(since, new Date()) : undefined;
+      } catch (error) {
+        return reply.code(400).send({ error: (error as Error).message });
+      }
+      // ranked by score, one page only, like search results
+      const items = await listMatches(db, { version, since: sinceDate, limit });
+      return { items, nextCursor: null };
     },
   );
 

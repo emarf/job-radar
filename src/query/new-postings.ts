@@ -9,6 +9,7 @@ export type NewPosting = {
   reason: string;
   url: string;
   firstSeenAt: Date;
+  score: number | null; // only with sortByScoreOf; null when the posting has no score yet
 };
 
 const UNITS: Record<string, number> = {
@@ -28,22 +29,26 @@ export function parseSince(value: string, now: Date): Date {
   return since;
 }
 
-// Open, non-baseline postings of active companies first seen after `since`; ok before unclear, newest first. `drop` only with includeDropped.
+// Open, non-baseline postings of active companies first seen after `since`; ok before unclear, newest first.
+// `drop` only with includeDropped. With sortByScoreOf (a profile version): best score first, unscored last.
 export async function listNewPostings(
   db: pg.Client,
   since: Date,
   includeDropped: boolean,
+  sortByScoreOf?: string,
 ): Promise<NewPosting[]> {
   const { rows } = await db.query<NewPosting>(
     `SELECT p.id, c.name AS company, p.title, p.location,
             p.location_verdict AS verdict, p.location_reason AS reason,
-            p.url, p.first_seen_at AS "firstSeenAt"
+            p.url, p.first_seen_at AS "firstSeenAt", m.score
      FROM postings p JOIN companies c ON c.id = p.company_id
+     LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $3
      WHERE p.first_seen_at >= $1 AND p.closed_at IS NULL AND NOT p.baseline AND c.active
        AND ($2 OR p.location_verdict <> 'drop')
-     ORDER BY CASE p.location_verdict WHEN 'ok' THEN 0 WHEN 'unclear' THEN 1 ELSE 2 END,
+     ORDER BY m.score DESC NULLS LAST,
+              CASE p.location_verdict WHEN 'ok' THEN 0 WHEN 'unclear' THEN 1 ELSE 2 END,
               p.first_seen_at DESC, p.id DESC`,
-    [since, includeDropped],
+    [since, includeDropped, sortByScoreOf ?? null],
   );
   return rows;
 }

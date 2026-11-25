@@ -28,6 +28,16 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
   return output.tolist() as number[][];
 }
 
+// BGE models expect this prefix on short search queries (not on the documents they are compared with)
+const QUERY_PREFIX =
+  'Represent this sentence for searching relevant passages: ';
+
+// A short text that postings are compared with: a search query or the candidate's target role
+export async function embedQuery(text: string): Promise<number[]> {
+  const [vector] = await embedTexts([QUERY_PREFIX + text]);
+  return vector;
+}
+
 // A sentence repeated across at least this many different job titles of one company is
 // company boilerplate (about us, benefits, EEO), not a description of the role.
 const BOILERPLATE_MIN_TITLES = 3;

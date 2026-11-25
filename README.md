@@ -34,6 +34,8 @@ pnpm radar fetch                    # fetch all boards, store new/changed/closed
 pnpm radar new --since 2d           # postings first seen in the last 2 days (drop hidden, --all to show)
 pnpm radar search "frontend react"  # hybrid search over open postings
 pnpm radar facts                    # read your fact files, store the facts with vectors, list them
+pnpm radar match                    # score open postings against the target role in profile.yaml
+pnpm radar new --sort score         # new postings, best match first
 pnpm api                            # HTTP API on http://localhost:3000
 ```
 
@@ -45,6 +47,7 @@ A company's first fetch is stored as a baseline: those postings were open before
 - `GET /postings?q=&since=2d&includeDropped=false&limit=20&cursor=` — newest first with keyset (cursor)
   pagination; with `q`, search results (one page).
 - `GET /postings/:id` — one posting with its full text, or 404.
+- `GET /matches?since=2d&version=&limit=20` — best-scored postings (after `radar match`), with the facts they match.
 
 ## Sources
 

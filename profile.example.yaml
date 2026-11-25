@@ -2,6 +2,9 @@
 # version: change it when you edit your facts, so scores from different versions can be compared.
 version: '2026-11-25'
 
+# The role you want, in one line. Postings are scored by how close their text is to it.
+target: 'Senior Frontend Engineer: React, TypeScript, design systems'
+
 # Postings that require any other language get the verdict drop.
 spokenLanguages: [english]
 
@@ -16,3 +19,8 @@ factSources:
   - path: examples/evidence-base.example.md
     section: Positioning
     split: whole
+
+# Headings of facts that describe what you lack. They are kept for explanations ("possible gap") but never count
+# as evidence that a posting fits.
+gaps:
+  - 'Backend: one course, no production work'

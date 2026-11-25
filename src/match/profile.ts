@@ -16,10 +16,21 @@ export type FactSource = {
 export type Profile = {
   version: string;
   spokenLanguages: string[];
+  // the role the candidate wants, in one line; postings are scored by how close they are to it
+  target: string;
   factSources: FactSource[];
+  // headings of facts that describe what the candidate lacks; they never count as evidence of a fit
+  gaps: string[];
 };
 
-export type Fact = { sourceFile: string; heading: string; text: string };
+export type FactKind = 'strength' | 'gap';
+
+export type Fact = {
+  sourceFile: string;
+  heading: string;
+  text: string;
+  kind: FactKind;
+};
 
 export type SkippedFact = {
   sourceFile: string;
@@ -58,6 +69,16 @@ export function loadProfile(profilePath: string): Profile {
     throw new Error(
       `${profilePath}: spokenLanguages must be a list of languages`,
     );
+  if (typeof data.target !== 'string' || !data.target.trim())
+    throw new Error(
+      `${profilePath}: missing target (the role you want, in one line)`,
+    );
+  const gaps = data.gaps ?? [];
+  if (
+    !Array.isArray(gaps) ||
+    !gaps.every((g: unknown) => typeof g === 'string')
+  )
+    throw new Error(`${profilePath}: gaps must be a list of fact headings`);
   if (!Array.isArray(data.factSources) || data.factSources.length === 0)
     throw new Error(`${profilePath}: factSources must list at least one file`);
 
@@ -83,11 +104,14 @@ export function loadProfile(profilePath: string): Profile {
   return {
     version: data.version,
     spokenLanguages: data.spokenLanguages,
+    target: data.target.trim(),
     factSources,
+    gaps,
   };
 }
 
 // Reads every source and cuts it into facts; facts with a private marker are returned as skipped instead.
+// A fact whose heading is listed under gaps is a gap, every other one a strength.
 export function loadFacts(profile: Profile): {
   facts: Fact[];
   skipped: SkippedFact[];
@@ -102,9 +126,18 @@ export function loadFacts(profile: Profile): {
     )) {
       const marker = privateMarker(`${fact.heading}\n${fact.text}`);
       if (marker) skipped.push({ sourceFile, heading: fact.heading, marker });
-      else facts.push({ sourceFile, ...fact });
+      else
+        facts.push({
+          sourceFile,
+          ...fact,
+          kind: profile.gaps.includes(fact.heading) ? 'gap' : 'strength',
+        });
     }
   }
+  // a typo in gaps would silently count that gap as a strength
+  for (const gap of profile.gaps)
+    if (!facts.some((f) => f.heading === gap))
+      throw new Error(`gap "${gap}" matches no fact heading`);
   return { facts, skipped };
 }
 
@@ -148,29 +181,31 @@ function sectionBody(markdown: string, name: string): string {
 }
 
 // Replaces the facts of this profile version with the given ones and stores their vectors.
-// shortcut: a rerun gives the facts new ids; scores saved for this version must be recomputed after it.
+// The version's scores go too: they point at the old fact ids (radar match makes new ones).
 export async function storeFacts(
   db: pg.Client,
   facts: Fact[],
   version: string,
-): Promise<{ id: number; heading: string }[]> {
+): Promise<{ id: number; heading: string; kind: FactKind }[]> {
+  await db.query('DELETE FROM matches WHERE profile_version = $1', [version]);
   await db.query('DELETE FROM profile_facts WHERE version = $1', [version]);
   const vectors = await embedTexts(facts.map((f) => `${f.heading}\n${f.text}`));
-  const stored: { id: number; heading: string }[] = [];
+  const stored: { id: number; heading: string; kind: FactKind }[] = [];
   for (const [i, fact] of facts.entries()) {
     const { rows } = await db.query<{ id: number }>(
-      `INSERT INTO profile_facts (version, source_file, heading, text, embedding, model)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      `INSERT INTO profile_facts (version, source_file, heading, text, kind, embedding, model)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [
         version,
         fact.sourceFile,
         fact.heading,
         fact.text,
+        fact.kind,
         JSON.stringify(vectors[i]),
         EMBED_MODEL,
       ],
     );
-    stored.push({ id: rows[0].id, heading: fact.heading });
+    stored.push({ id: rows[0].id, heading: fact.heading, kind: fact.kind });
   }
   return stored;
 }

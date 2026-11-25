@@ -524,21 +524,41 @@ Done on real data: 9 facts stored, 0 skipped, full texts checked by hand.
 Note for Task 11: two entries are gaps, not strengths ("Backend: pet projects only", "Microfrontends: brief exposure
 only"); similarity to them must not raise a score.
 
-#### Task 11: Scoring
+#### Task 11: Scoring (done)
 
-**Files:** Create `src/match/match.ts`, `src/match/match.test.ts`; modify `src/app/cli.ts` (`radar match [--since 7d]`,
-`radar new --sort score`), `src/app/api.ts` (`GET /matches`).
+**Files:** `src/match/match.ts`, `src/match/match.test.ts`, `src/query/matches.ts`, `db/migrations/0006_matches.sql`;
+modified `src/match/profile.ts` (`target`, `gaps`, fact `kind`), `src/enrich/embed.ts` (`embedQuery`, shared with
+search), `src/query/new-postings.ts` and `src/app/cli.ts` (`radar match`, `radar new --sort score`), `src/app/api.ts`
+(`GET /matches`).
 
-**Interfaces:**
+**Decided while building (2026-11-25), measured on 5,819 real postings** (grouped by title: frontend/full-stack,
+backend/infra, other engineering, non-engineering; metric: how often a random frontend posting outscores a random
+backend one, 0.5 = coin flip):
 
-- `scorePosting(postingVec: number[], factVecs: number[][], verdict: string): { score: number; topFacts: number[] }`:
-  mean of the top 3 cosine similarities; × 0.8 when `unclear`; `drop` → 0.
-- `matchAll(db, version, since?: Date): Promise<number>` writes `matches`, returns the count.
-- `GET /matches?since=&limit=` → `{ items: [{ postingId, title, company, score, verdict }], nextCursor: null }`,
-  sorted by score, `drop` excluded.
+| Score | frontend > backend | frontend > other |
+| --- | --- | --- |
+| mean of the top 3 fact similarities (the first plan) | 0.60 | 0.85 |
+| same, each fact's similarity as a z-score over all postings | 0.64 | 0.85 |
+| same, gaps left out | 0.62 | 0.85 |
+| **similarity to a one-line target role** | **0.74** | **0.92** |
+| target + facts, 70/30 and 50/50 | 0.72 / 0.70 | 0.92 / 0.91 |
 
-Tests: `drop` scores 0; `unclear` < `ok` for the same vectors; top facts are the closest three; `/matches` sorted by
-score. Commit `"feat: score postings against profile facts"`.
+The facts are long notes about being an engineer, close to almost any engineering posting, so they rank badly and
+even make the target worse. Hence:
+
+- `profile.yaml` gets `target` (one line, embedded as a search query) and `gaps` (fact headings that describe what
+  the candidate lacks; stored with `kind = 'gap'`, never used as evidence; a heading that matches no fact is an error).
+- `matchAll(db, profile, since?)`: score = cosine similarity to the target − `UNCLEAR_PENALTY` (0.02) for `unclear`;
+  `drop` is not scored. ×0.8 for unclear was dropped: scores sit in 0.6–0.8, so it would put every unclear posting
+  below every ok one. `top_fact_ids` = 3 strengths the posting is unusually close to (similarity minus the fact's
+  average over all open postings, in standard deviations): plain closeness picked the same fact for 1,018 of 1,019
+  postings. `storeFacts` deletes the version's matches, since they point at the old fact ids.
+- `listMatches(db, { version?, since?, limit })` (latest scored version by default), one row per company + title.
+- `matches(posting_id, profile_version, score, top_fact_ids, created_at)`; `labels` comes with Task 12.
+
+Known weak spots for Task 12 to measure: backend roles that mention Node.js and TypeScript rank high (Attio
+[Backend] is #3) because the target names Node.js; at the top of the list the evidence is still mostly the same
+three facts. With 7 strengths, Task 13 may simply give Claude all of them.
 
 #### Task 12: Labels and evaluation
 
@@ -550,6 +570,8 @@ score. Commit `"feat: score postings against profile facts"`.
 - `precisionAtK(rankedIds: number[], labels: Map<number, 'fit' | 'no'>, k = 10): number` (share of `fit` among the
   top-k labeled postings; unlabeled are skipped).
 - `recallOfFits(rankedIds, labels, k = 10): number` (fits in top-k / all fits; 0 when there are no fits).
+- `labels(posting_id int pk references postings, label text check (label in ('fit', 'no')), note text null,
+  created_at timestamptz)` in migration 0007.
 - `import-postings <dir>`: reads `*/posting.md` into `postings` under a company `"imported"` with `ats = 'manual'`
   (needs `manual` allowed in `companies.ats`), text through `htmlToText`; labels them `fit` except folders in
   `--exclude`. Never copies files into the repo.

@@ -6,6 +6,8 @@ import { connect } from '../db.ts';
 import { embedPending } from '../enrich/embed.ts';
 import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
 import { listNewPostings, parseSince } from '../query/new-postings.ts';
+import { listMatches } from '../query/matches.ts';
+import { matchAll } from '../match/match.ts';
 import { search } from '../query/search.ts';
 import {
   loadFacts,
@@ -109,17 +111,27 @@ program
   )
   .option('--since <window>', '12h, 2d, 1w', '1d')
   .option('--all', 'also show postings whose location verdict is drop', false)
-  .action(async ({ since, all }) => {
+  .option('--sort <order>', 'verdict, or score (needs radar match)', 'verdict')
+  .option('--profile <path>', 'profile file, for --sort score', 'profile.yaml')
+  .action(async ({ since, all, sort, profile: profilePath }) => {
+    if (sort !== 'verdict' && sort !== 'score') {
+      console.error(`--sort must be verdict or score, got "${sort}"`);
+      process.exit(1);
+    }
+    const version =
+      sort === 'score' ? readProfile(profilePath).version : undefined;
     const db = await connect();
     try {
       const postings = await listNewPostings(
         db,
         parseSince(since, new Date()),
         all,
+        version,
       );
       for (const p of postings) {
+        const score = version ? `${p.score?.toFixed(3) ?? '  -  '} ` : '';
         console.log(
-          `[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}`,
+          `${score}[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}`,
         );
         console.log(
           `    #${p.id} ${p.url}${p.verdict === 'ok' ? '' : `  (${p.reason})`}`,
@@ -170,6 +182,42 @@ program
   });
 
 program
+  .command('match')
+  .description(
+    'score open postings against the target role in the profile and list the best ones',
+  )
+  .option('--since <window>', 'only score postings first seen in this window')
+  .option('--limit <n>', 'how many to list', '20')
+  .option('--profile <path>', 'profile file', 'profile.yaml')
+  .action(async ({ since, limit, profile: profilePath }) => {
+    const profile = readProfile(profilePath);
+    const sinceDate = since ? parseSince(since, new Date()) : undefined;
+    const db = await connect();
+    try {
+      const scored = await matchAll(db, profile, sinceDate);
+      const items = await listMatches(db, {
+        version: profile.version,
+        since: sinceDate,
+        limit: Number(limit),
+      });
+      for (const m of items) {
+        console.log(
+          `${m.score.toFixed(3)} [${m.verdict}] ${m.company} — ${m.title} — ${m.location || 'no location'}`,
+        );
+        console.log(`    #${m.postingId} ${m.url}`);
+        console.log(
+          `    evidence: ${m.topFacts.map((f) => `#${f.id} ${f.heading}`).join('; ')}`,
+        );
+      }
+      console.log(
+        `\n${scored} postings scored for profile version ${profile.version} against "${profile.target}"`,
+      );
+    } finally {
+      await db.end();
+    }
+  });
+
+program
   .command('facts')
   .description(
     'read the fact sources from the profile, store the facts with vectors and list them',
@@ -184,7 +232,8 @@ program
       const stored = await storeFacts(db, facts, profile.version);
       await db.query('COMMIT');
       for (const [i, f] of stored.entries()) {
-        console.log(`#${f.id} ${f.heading}  (${facts[i].sourceFile})`);
+        const gap = f.kind === 'gap' ? ' [gap]' : '';
+        console.log(`#${f.id}${gap} ${f.heading}  (${facts[i].sourceFile})`);
         console.log(`    ${facts[i].text.replace(/\s+/g, ' ').slice(0, 140)}…`);
       }
       for (const s of skipped)
