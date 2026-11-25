@@ -560,25 +560,30 @@ Known weak spots for Task 12 to measure: backend roles that mention Node.js and 
 [Backend] is #3) because the target names Node.js; at the top of the list the evidence is still mostly the same
 three facts. With 7 strengths, Task 13 may simply give Claude all of them.
 
-#### Task 12: Labels and evaluation
+#### Task 12: Labels and evaluation (done in code; labels pending)
 
-**Files:** Create `src/match/evaluate.ts`, `src/match/evaluate.test.ts`; modify `src/app/cli.ts`
-(`radar label <id> fit|no [--note]`, `radar eval`, `radar import-postings <dir> [--exclude …]`).
+**Files:** `src/match/evaluate.ts`, `src/match/evaluate.test.ts`, `db/migrations/0007_labels.sql`; modified
+`src/app/cli.ts` (`radar label <id> fit|no [--note]`, `radar eval [--k 10]`).
 
 **Interfaces:**
 
-- `precisionAtK(rankedIds: number[], labels: Map<number, 'fit' | 'no'>, k = 10): number` (share of `fit` among the
-  top-k labeled postings; unlabeled are skipped).
-- `recallOfFits(rankedIds, labels, k = 10): number` (fits in top-k / all fits; 0 when there are no fits).
 - `labels(posting_id int pk references postings, label text check (label in ('fit', 'no')), note text null,
-  created_at timestamptz)` in migration 0007.
-- `import-postings <dir>`: reads `*/posting.md` into `postings` under a company `"imported"` with `ats = 'manual'`
-  (needs `manual` allowed in `companies.ats`), text through `htmlToText`; labels them `fit` except folders in
-  `--exclude`. Never copies files into the repo.
+  created_at timestamptz)`; `setLabel` replaces an earlier label.
+- `precisionAtK(rankedIds, labels, k = 10)`: share of `fit` among the top-k labeled postings (unlabeled are skipped).
+- `recallOfFits(rankedIds, labels, k = 10)`: fits in the top k / all fits; 0 when there are no fits.
+- `evaluate(db, version, k)`: ranks the labeled postings by their score for that version and returns precision,
+  recall, the base rate (share of fits among scored labels: what a random order gives) and how many labels have no
+  score (closed, drop, or not matched yet).
 
-Tests: precision counts only labeled; recall with no fits is 0, not an error; a perfect ranking gives 1.
-Manual: label about 20 real postings, run `radar eval`, put the numbers in the README.
-Commit `"feat: labels and ranking evaluation"`.
+**Decided while building (2026-11-25):** `import-postings` is dropped. The `career/jobs/*/posting.md` headers hold pay
+and desired-salary notes that would end up in posting text (and could leave through MCP `get_posting`), more than
+half of those companies are already fetched (duplicates), and imported postings would be hidden from search and so
+never scored. v2 idea: look the applied roles up among fetched postings by company + title and suggest them as `fit`,
+without copying any text. Labels come from a mix of the top of `radar match` and a random sample further down, so
+the evaluation is not limited to what the ranking already puts first.
+
+Tests: precision counts only labeled; recall with no fits is 0, not an error; a perfect ranking gives 1; unscored
+labels are reported apart. Manual: label about 30 postings, run `radar eval`, put the numbers in the README.
 
 ---
 

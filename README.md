@@ -36,6 +36,8 @@ pnpm radar search "frontend react"  # hybrid search over open postings
 pnpm radar facts                    # read your fact files, store the facts with vectors, list them
 pnpm radar match                    # score open postings against the target role in profile.yaml
 pnpm radar new --sort score         # new postings, best match first
+pnpm radar label 1734 fit            # your verdict on a posting (fit or no)
+pnpm radar eval                     # how well the ranking puts your fits first
 pnpm api                            # HTTP API on http://localhost:3000
 ```
 

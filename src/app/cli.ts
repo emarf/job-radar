@@ -8,6 +8,7 @@ import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
 import { listNewPostings, parseSince } from '../query/new-postings.ts';
 import { listMatches } from '../query/matches.ts';
 import { matchAll } from '../match/match.ts';
+import { evaluate, setLabel } from '../match/evaluate.ts';
 import { search } from '../query/search.ts';
 import {
   loadFacts,
@@ -211,6 +212,57 @@ program
       }
       console.log(
         `\n${scored} postings scored for profile version ${profile.version} against "${profile.target}"`,
+      );
+    } finally {
+      await db.end();
+    }
+  });
+
+program
+  .command('label')
+  .description('mark a posting as a fit or not, for radar eval')
+  .argument('<id>', 'posting id, the #number in radar new, search and match')
+  .argument('<label>', 'fit or no')
+  .option('--note <text>', 'why, in a few words')
+  .action(async (id: string, label: string, { note }) => {
+    if (label !== 'fit' && label !== 'no') {
+      console.error(`label must be fit or no, got "${label}"`);
+      process.exit(1);
+    }
+    const db = await connect();
+    try {
+      await setLabel(db, Number(id), label, note ?? null);
+      console.log(`#${id} labeled ${label}`);
+    } catch (error) {
+      // 23503: the posting id does not exist (foreign key)
+      if ((error as { code?: string }).code !== '23503') throw error;
+      console.error(`no posting #${id}`);
+      process.exitCode = 1;
+    } finally {
+      await db.end();
+    }
+  });
+
+program
+  .command('eval')
+  .description('measure how well radar match ranks your labeled postings')
+  .option('--k <n>', 'how many top labeled postings to look at', '10')
+  .option('--profile <path>', 'profile file', 'profile.yaml')
+  .action(async ({ k, profile: profilePath }) => {
+    const { version, target } = readProfile(profilePath);
+    const db = await connect();
+    try {
+      const e = await evaluate(db, version, Number(k));
+      const pct = (x: number) => `${Math.round(x * 100)}%`;
+      console.log(`profile ${version}, target "${target}"`);
+      console.log(
+        `${e.labeled} labels: ${e.labeled - e.unscored} scored (${e.fits} fit), ${e.unscored} not scored (closed, drop or run radar match)`,
+      );
+      console.log(
+        `precision@${k}: ${pct(e.precision)}  (random order would give ${pct(e.baseRate)})`,
+      );
+      console.log(
+        `recall@${k}:    ${pct(e.recall)}  of your fits are in the top ${k}`,
       );
     } finally {
       await db.end();
