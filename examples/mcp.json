@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "radar": {
+      "command": "node",
+      "args": [
+        "--env-file=/absolute/path/to/job-radar/.env",
+        "/absolute/path/to/job-radar/src/app/mcp-server.ts"
+      ]
+    }
+  }
+}

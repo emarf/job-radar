@@ -52,6 +52,43 @@ A company's first fetch is stored as a baseline: those postings were open before
 - `GET /matches?since=2d&version=&limit=20` — best-scored postings (after `radar match`), with the facts they match.
 
 ## Sources
+## Matching and evaluation
+
+`profile.yaml` (gitignored, see `profile.example.yaml`) holds your target role in one line, your languages, and the
+markdown files your facts come from (one fact per `###` entry). `radar facts` stores the facts with vectors; facts
+that mention pay, contract or residence terms are skipped. `radar match` scores each open posting by how close it is
+to the target role and keeps the three facts it is unusually close to as evidence.
+
+Why the target role and not the facts: measured on 5,819 real postings grouped by title, a random frontend posting
+outscored a random backend one 74% of the time with the target role, and only 60% with the facts (50% is a coin
+flip). The facts read as "an engineer" in general.
+
+`radar label <id> fit|no` and `radar eval` measure the ranking on your own verdicts. First numbers, 15 labels from the
+top of the list (too few to trust much yet):
+
+| target role                                                        | precision@10 | random order |
+| ------------------------------------------------------------------ | ------------ | ------------ |
+| Senior Frontend or Full-Stack Engineer: React, TypeScript, Node.js | 50%          | 67%          |
+| Senior Frontend or Full-Stack Engineer: React, TypeScript          | 70%          | 67%          |
+
+"Node.js" in the target pulled backend roles above full-stack ones; removing it moved them down.
+
+## Claude Code (MCP)
+
+`src/app/mcp-server.ts` is an MCP server over stdio with five tools: `search_postings`, `new_matches`,
+`get_posting`, `match_context` and `label_posting`. The radar calls no LLM: `match_context` returns a posting with
+its closest strengths and the candidate's gaps, and Claude Code writes the explanation, told to cite fact ids and to
+say "no evidence" when a requirement has no fact. Add it to Claude Code (see `examples/mcp.json`):
+
+```bash
+claude mcp add radar -- node --env-file=$PWD/.env $PWD/src/app/mcp-server.ts
+```
+
+Then ask "what's new for me in the last 2 days?" and "explain the fit for posting 6628".
+
+**Privacy:** the repo ships example files only. Your `profile.yaml`, `companies.yaml`, `.env` and fact files stay
+local; the radar reads fact files but never stores a fact with a private marker, and no tool returns them.
+
 
 Only public, unauthenticated job-board endpoints; no scraping.
 

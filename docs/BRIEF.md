@@ -589,27 +589,24 @@ labels are reported apart. Manual: label about 30 postings, run `radar eval`, pu
 
 ### Milestone 4: MCP (week 4)
 
-#### Task 13: MCP server and wiring into cv_improver
+#### Task 13: MCP server and wiring into cv_improver (done in code; demo pending)
 
-**Files:** Create `src/app/mcp.ts`, `src/app/mcp.test.ts`, `examples/mcp.json`; modify `README.md` (setup, commands, demo,
-evaluation numbers, privacy note); add `@modelcontextprotocol/sdk` and `zod`.
+**Files:** `src/app/mcp.ts` (`buildMcpServer(db, profile)`), `src/app/mcp-server.ts` (stdio, `pnpm mcp`),
+`src/app/mcp.test.ts`, `examples/mcp.json`; `matchContext` and `newOnly` in `src/query/matches.ts`; README sections on
+matching, evaluation, MCP and privacy; `@modelcontextprotocol/sdk` 1.32.2 and `zod` 4.6.7.
 
-**Interfaces:** an MCP server `radar` over stdio (`McpServer` + `StdioServerTransport`), tools with zod input schemas:
+**Tools:** `search_postings({ query, sinceDays = 14, includeDropped, limit })`, `new_matches({ sinceDays = 2, limit })`
+(scores the window first, leaves out drop and baseline), `get_posting({ postingId })`,
+`match_context({ postingId })` → `{ posting, strengths, gaps }` (the stored top strengths and every gap; the
+description says to cite fact ids, say "no evidence", and mention a gap only when the posting asks for that area),
+`label_posting({ postingId, label, note? })`. An unknown or unscored posting is a tool error (`isError: true`) with
+the reason, not a crash. Tool logic reuses the query functions; tests drive a real MCP client over
+`InMemoryTransport`, and a stdio run from another folder was checked on real data.
 
-- `search_postings({ query, sinceDays = 14, includeDropped = false })`;
-- `new_matches({ sinceDays = 2, limit = 20 })` (sorted by score, not `drop`);
-- `get_posting({ postingId })` (full text, url, company, verdict);
-- `match_context({ postingId })` → `{ posting, facts: [{ id, heading, text }] }` (top facts from `matches`); its
-  description says: "Explain fit using only these facts; cite fact ids; say 'no evidence' when a requirement has no
-  fact.";
-- `label_posting({ postingId, label: 'fit' | 'no', note? })`.
-- Unknown `postingId` → a tool error (`isError: true`) with a clear message, not a crash.
-
-Keep each tool's logic in a plain function (`(db, input) => result`) and test those directly: `new_matches` excludes
-`drop`; `match_context` returns only the stored top facts; an unknown posting gives a clear error.
-Manual: add the server to `cv_improver/.mcp.json` locally (do not commit it there unless he decides to), restart
-Claude Code, ask "what's new for me in the last 2 days?", then "explain the fit for posting N". Record a short demo for
-the README. Commit `"feat: MCP server with search, new matches, match context and labels"`.
+**Wiring (decided 2026-11-25):** `claude mcp add radar -- node --env-file=<repo>/.env <repo>/src/app/mcp-server.ts`,
+run in `cv_improver`, stores the server in his local Claude Code config, so nothing is written into the
+`cv_improver` repo. Manual: ask "what's new for me in the last 2 days?", then "explain the fit for posting N", and
+put a short transcript in the README.
 
 **Done when:** in `cv_improver`, Claude Code lists new matching postings and explains a fit citing fact ids, and the
 README tells the story with real evaluation numbers.
