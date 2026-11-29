@@ -30,6 +30,7 @@ The first search or fetch downloads the embedding model (`Xenova/bge-small-en-v1
 
 ```bash
 pnpm radar companies check          # does every board in companies.yaml answer?
+pnpm radar companies probe Spacelift # which ATS does a company use? prints a companies.yaml entry
 pnpm radar fetch                    # fetch all boards, store new/changed/closed, embed new postings
 pnpm radar new --since 2d           # postings first seen in the last 2 days (drop hidden, --all to show)
 pnpm radar search "frontend react"  # hybrid search over open postings
@@ -51,7 +52,6 @@ A company's first fetch is stored as a baseline: those postings were open before
 - `GET /postings/:id` — one posting with its full text, or 404.
 - `GET /matches?since=2d&version=&limit=20` — best-scored postings (after `radar match`), with the facts they match.
 
-## Sources
 ## Matching and evaluation
 
 `profile.yaml` (gitignored, see `profile.example.yaml`) holds your target role in one line, your languages, and the
@@ -89,15 +89,25 @@ Then ask "what's new for me in the last 2 days?" and "explain the fit for postin
 **Privacy:** the repo ships example files only. Your `profile.yaml`, `companies.yaml`, `.env` and fact files stay
 local; the radar reads fact files but never stores a fact with a private marker, and no tool returns them.
 
+## Sources
 
 Only public, unauthenticated job-board endpoints; no scraping.
 
-| ATS        | Endpoint                                                                 |
-| ---------- | ------------------------------------------------------------------------ |
-| Greenhouse | `boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true`           |
-| Lever      | `api.lever.co/v0/postings/{board}?mode=json`                             |
-| Ashby      | `api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true` |
-| Recruitee  | `{board}.recruitee.com/api/offers/`                                      |
-| Workable   | `apply.workable.com/api/v1/widget/accounts/{board}?details=true`         |
+| ATS             | Endpoint                                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| Greenhouse      | `boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true`                                            |
+| Lever           | `api.lever.co/v0/postings/{board}?mode=json`                                                              |
+| Ashby           | `api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true`                                  |
+| Recruitee       | `{board}.recruitee.com/api/offers/`                                                                       |
+| Workable        | `apply.workable.com/api/v1/widget/accounts/{board}?details=true`                                          |
+| SmartRecruiters | `api.smartrecruiters.com/v1/companies/{board}/postings`, then `…/postings/{id}` per posting               |
+| Personio        | `{board}.jobs.personio.de/xml?language=en` and `{board}.jobs.personio.de/xml`                             |
+| Teamtailor      | `{board}/jobs.json`, where the board is the career site host (`{slug}.teamtailor.com` or a custom domain) |
 
-Workable returns no description without `details=true`.
+Workable returns no description without `details=true`. SmartRecruiters lists postings without descriptions, so
+each posting costs one more request. Personio's English feed has empty descriptions for postings with no English
+version, so the radar reads both feeds and falls back to the posting's own language.
+
+To find a company's board, `pnpm radar companies probe "CD Projekt RED" Spacelift` tries the name as a board on
+every ATS and prints ready `companies.yaml` entries. A company on another system (Workday, SAP SuccessFactors, its
+own site) is not found; check its careers page.

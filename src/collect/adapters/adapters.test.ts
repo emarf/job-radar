@@ -8,10 +8,29 @@ const ATS: AtsName[] = [
   'ashby',
   'recruitee',
   'workable',
+  'smartrecruiters',
+  'personio',
+  'teamtailor',
 ];
 
-function fixture(ats: AtsName): unknown {
-  return JSON.parse(readFileSync(`test/fixtures/${ats}.json`, 'utf8'));
+// What the board's URLs answered when the fixture was saved, as a fetch stand-in.
+// Personio is XML in two versions, English and each posting's own language;
+// SmartRecruiters needs a list and one detail per posting, saved as { list, details }.
+function fixtureFetch(ats: AtsName): typeof fetch {
+  if (ats === 'personio') {
+    return (async (url: string) => {
+      const file = url.endsWith('language=en')
+        ? 'personio'
+        : 'personio-default';
+      return new Response(readFileSync(`test/fixtures/${file}.xml`, 'utf8'));
+    }) as unknown as typeof fetch;
+  }
+  const saved = JSON.parse(readFileSync(`test/fixtures/${ats}.json`, 'utf8'));
+  return (async (url: string) => {
+    if (ats !== 'smartrecruiters') return Response.json(saved);
+    const id = url.split('/postings/')[1];
+    return Response.json(id ? saved.details[id] : saved.list);
+  }) as unknown as typeof fetch;
 }
 
 // A stand-in for the global fetch that always answers with the given response
@@ -20,7 +39,7 @@ const fakeFetch = (res: Response) =>
 
 // The adapter run end to end on the saved response, as if the API had answered with it
 const parseFixture = (ats: AtsName) =>
-  ADAPTERS[ats]('some-board', fakeFetch(Response.json(fixture(ats))));
+  ADAPTERS[ats]('some-board', fixtureFetch(ats));
 
 describe.each(ATS)('%s adapter', (ats) => {
   it('parses the saved response', async () => {
@@ -49,5 +68,17 @@ describe.each(ATS)('%s adapter', (ats) => {
     await expect(ADAPTERS[ats]('some-board', fetchFn)).rejects.toBeInstanceOf(
       HttpError,
     );
+  });
+});
+
+describe('personio adapter', () => {
+  it('falls back to the own-language text when a posting has no English one', async () => {
+    const postings = await parseFixture('personio');
+
+    // the saved English feed has descriptions for 1 of 11 postings
+    for (const p of postings) {
+      expect(p.descriptionText).not.toBe('');
+      expect(p.publishedAt).not.toBeNull();
+    }
   });
 });

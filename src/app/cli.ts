@@ -5,6 +5,7 @@ import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
 import { connect } from '../db.ts';
 import { embedPending } from '../enrich/embed.ts';
 import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
+import { probe, slugCandidates } from '../collect/probe.ts';
 import { listNewPostings, parseSince } from '../query/new-postings.ts';
 import { listMatches } from '../query/matches.ts';
 import { matchAll } from '../match/match.ts';
@@ -303,9 +304,11 @@ program
     }
   });
 
-program
+const companiesCommand = program
   .command('companies')
-  .description('work with the companies file')
+  .description('work with the companies file');
+
+companiesCommand
   .command('check')
   .description(
     'fetch each board once and report how many postings it returns, without saving',
@@ -329,6 +332,32 @@ program
       }
     }
     if (failed) process.exitCode = 1;
+  });
+
+companiesCommand
+  .command('probe')
+  .description(
+    'find which ATS a company uses by trying its name as a board on each one; prints companies.yaml entries',
+  )
+  .argument('<names...>', 'company names, e.g. "CD Projekt RED" Spacelift')
+  .action(async (names: string[]) => {
+    for (const name of names) {
+      const hits = await probe(name, fetch);
+      if (hits.length === 0) {
+        console.log(
+          `# ${name}: no board found (tried ${slugCandidates(name).join(', ')}); check its careers page`,
+        );
+        continue;
+      }
+      if (hits.length > 1)
+        console.log(
+          `# ${name}: ${hits.length} boards found, keep the one that is really theirs`,
+        );
+      for (const hit of hits)
+        console.log(
+          `- name: ${name}\n  ats: ${hit.ats}\n  board: ${hit.board} # ${hit.postings} postings`,
+        );
+    }
   });
 
 function readCompanies(path: string): CompanyConfig[] {

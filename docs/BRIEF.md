@@ -229,15 +229,18 @@ Change detection: `content_hash` of the normalized text; a posting missing from 
 v2 ideas, not designed here: React UI + dashboard; scheduler; HN source; company discovery; Claude API path for
 explanations; Notion read for applications.
 
-**v2: more ATS adapters** (found while building `companies.yaml` on 2026-11-21). Many Polish and EU product companies
-hire through systems the radar cannot read yet, so they are missing from the list (e.g. Booksy, Netguru, Allegro).
-Same shape as Task 3: one module per ATS with `fetchBoard` + `parse`, a saved fixture, the shared adapter tests, and
-an entry in `ADAPTERS`. Before writing each one, confirm it has a public, unauthenticated job-board endpoint (no
-scraping, same rule as LinkedIn) and record the URL in the README.
-- **Teamtailor**: popular with Nordic and Polish companies.
-- **SmartRecruiters**: used by large companies, Allegro among them.
-- **Workday**: used by enterprises; boards differ per tenant, so check the endpoint shape on 2–3 companies first.
-- Then rerun the ATS probe over the companies that were not found and add the new boards to `companies.yaml`.
+**v2: more ATS adapters** (found while building `companies.yaml` on 2026-11-21; SmartRecruiters, Personio and
+Teamtailor done 2026-11-29). Many Polish and EU product companies hire through systems the radar could not read, so
+they were missing from the list. Same shape as Task 3: one module per ATS with `fetchBoard` + `parse`, a saved
+fixture, the shared adapter tests, and an entry in `ADAPTERS`. Each one has a public, unauthenticated endpoint (no
+scraping, same rule as LinkedIn), recorded in the README.
+- **SmartRecruiters** (done): list + one detail request per posting. Allegro has left it for SAP SuccessFactors.
+- **Personio** (done): XML feed, read twice (English and each posting's own language).
+- **Teamtailor** (done): JSON Feed at `{host}/jobs.json`; the board is the career site host.
+- **Workday**: not done. Its JSON is unauthenticated but undocumented (the career page's own API); check the
+  endpoint shape on 2–3 companies before deciding it counts as public.
+- `radar companies probe <names...>` (done) tries each name as a board on every ATS and prints `companies.yaml`
+  entries, biggest board first.
 
 ### Calls made by Claude (correct any of these)
 

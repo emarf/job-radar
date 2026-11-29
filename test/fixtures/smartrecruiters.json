@@ -1,0 +1,676 @@
+{
+  "list": {
+    "offset": 0,
+    "limit": 100,
+    "totalFound": 3,
+    "content": [
+      {
+        "id": "744000163994309",
+        "name": "Senior Engagement/Internal Events Coordinator ",
+        "uuid": "bf2d0ada-1554-4aa9-9b9a-f3f317213092",
+        "jobAdId": "758af272-f907-41e8-80d0-0c5f9c0224ef",
+        "defaultJobAd": true,
+        "refNumber": "REF2113Q",
+        "company": {
+          "identifier": "CDPROJEKTRED",
+          "name": "CD PROJEKT RED"
+        },
+        "releasedDate": "2026-11-27T09:23:01.070Z",
+        "location": {
+          "city": "Warsaw",
+          "region": "Masovian Voivodeship",
+          "country": "pl",
+          "remote": false,
+          "hybrid": true,
+          "latitude": "52.2296756",
+          "longitude": "21.0122287",
+          "fullLocation": "Warsaw, Masovian Voivodeship, Poland"
+        },
+        "industry": {
+          "id": "entertainment",
+          "label": "Entertainment"
+        },
+        "department": {
+          "id": "1097357",
+          "label": "Studio Operations"
+        },
+        "function": {
+          "id": "art_creative",
+          "label": "Art/Creative"
+        },
+        "typeOfEmployment": {
+          "id": "permanent",
+          "label": "Full-time"
+        },
+        "experienceLevel": {
+          "id": "mid_senior_level",
+          "label": "Mid-Senior Level"
+        },
+        "customField": [
+          {
+            "fieldId": "5b2367b7b60a5e2582f325f8",
+            "fieldLabel": "Department",
+            "valueId": "1097357",
+            "valueLabel": "Studio Operations"
+          },
+          {
+            "fieldId": "COUNTRY",
+            "fieldLabel": "Country/Region",
+            "valueId": "pl",
+            "valueLabel": "Poland"
+          },
+          {
+            "fieldId": "5b28be666d8bc50530ca3988",
+            "fieldLabel": "Project",
+            "valueId": "7e5d50d0-b989-409d-8de6-cb9ea10c11c3",
+            "valueLabel": "Studio"
+          },
+          {
+            "fieldId": "5b28d0cbb60a5e2582f3268b",
+            "fieldLabel": "Location",
+            "valueId": "934c353f-2cc9-4c07-b8c7-c328e9789408",
+            "valueLabel": "Poland"
+          },
+          {
+            "fieldId": "5b34e85b6d8bc50530ca3b82",
+            "fieldLabel": "Polish website only",
+            "valueId": "daa89b64-06b4-4902-a3c6-7da4c7bee7dc",
+            "valueLabel": "NO"
+          },
+          {
+            "fieldId": "6ab1aa911644ddb897be8355",
+            "fieldLabel": "Source candidates",
+            "valueId": "27bba89f-4021-440b-9b2a-d2195240f4cb",
+            "valueLabel": "Poland only"
+          },
+          {
+            "fieldId": "5b2367b7b60a5e2582f325f7",
+            "fieldLabel": "Brands",
+            "valueId": "default",
+            "valueLabel": "CD PROJEKT RED"
+          }
+        ],
+        "visibility": "PUBLIC",
+        "ref": "https://api.smartrecruiters.com/v1/companies/CDPROJEKTRED/postings/744000163994309",
+        "creator": {
+          "name": "Karolina Należyty"
+        },
+        "language": {
+          "code": "en",
+          "label": "English",
+          "labelNative": "English (US)"
+        }
+      },
+      {
+        "id": "744000163886379",
+        "name": "Senior Engineer, Gameplay",
+        "uuid": "83b058a5-2cf1-4765-b324-fbf613fa118b",
+        "jobAdId": "dc585a08-18ab-4f02-a0e1-6d829a341898",
+        "defaultJobAd": true,
+        "refNumber": "REF2084R",
+        "company": {
+          "identifier": "CDPROJEKTRED",
+          "name": "CD PROJEKT RED"
+        },
+        "releasedDate": "2026-11-26T14:43:43.115Z",
+        "location": {
+          "city": "Warsaw",
+          "region": "Masovian Voivodeship",
+          "country": "pl",
+          "remote": false,
+          "hybrid": false,
+          "latitude": "52.2296756",
+          "longitude": "21.0122287",
+          "fullLocation": "Warsaw, Masovian Voivodeship, Poland"
+        },
+        "industry": {
+          "id": "computer_games",
+          "label": "Computer Games"
+        },
+        "department": {
+          "id": "1097408",
+          "label": "Engineering"
+        },
+        "function": {
+          "id": "engineering",
+          "label": "Engineering"
+        },
+        "typeOfEmployment": {
+          "id": "permanent",
+          "label": "Full-time"
+        },
+        "experienceLevel": {
+          "id": "mid_senior_level",
+          "label": "Mid-Senior Level"
+        },
+        "customField": [
+          {
+            "fieldId": "5b2367b7b60a5e2582f325f8",
+            "fieldLabel": "Department",
+            "valueId": "1097408",
+            "valueLabel": "Engineering"
+          },
+          {
+            "fieldId": "COUNTRY",
+            "fieldLabel": "Country/Region",
+            "valueId": "pl",
+            "valueLabel": "Poland"
+          },
+          {
+            "fieldId": "5b28be666d8bc50530ca3988",
+            "fieldLabel": "Project",
+            "valueId": "3fed1aa4-f917-48ea-aa64-e7a7abb9d100",
+            "valueLabel": "The Witcher 4"
+          },
+          {
+            "fieldId": "5b28d0cbb60a5e2582f3268b",
+            "fieldLabel": "Location",
+            "valueId": "934c353f-2cc9-4c07-b8c7-c328e9789408",
+            "valueLabel": "Poland"
+          },
+          {
+            "fieldId": "5b34e85b6d8bc50530ca3b82",
+            "fieldLabel": "Polish website only",
+            "valueId": "daa89b64-06b4-4902-a3c6-7da4c7bee7dc",
+            "valueLabel": "NO"
+          },
+          {
+            "fieldId": "6ab1aa911644ddb897be8355",
+            "fieldLabel": "Source candidates",
+            "valueId": "325f1c3b-b7bc-445f-8923-d3f4ca29f005",
+            "valueLabel": "US + EU"
+          },
+          {
+            "fieldId": "5b2367b7b60a5e2582f325f7",
+            "fieldLabel": "Brands",
+            "valueId": "default",
+            "valueLabel": "CD PROJEKT RED"
+          }
+        ],
+        "visibility": "PUBLIC",
+        "ref": "https://api.smartrecruiters.com/v1/companies/CDPROJEKTRED/postings/744000163886379",
+        "creator": {
+          "name": "Agnieszka Kopiasz"
+        },
+        "language": {
+          "code": "en",
+          "label": "English",
+          "labelNative": "English (US)"
+        }
+      },
+      {
+        "id": "744000163862569",
+        "name": "Commercial Finance Manager",
+        "uuid": "3d0c633c-f125-476f-9078-b757fbaa6558",
+        "jobAdId": "e77e13ce-5df4-4bec-8888-5818cfa8853f",
+        "defaultJobAd": true,
+        "refNumber": "REF2112D",
+        "company": {
+          "identifier": "CDPROJEKTRED",
+          "name": "CD PROJEKT RED"
+        },
+        "releasedDate": "2026-11-26T12:14:54.832Z",
+        "location": {
+          "city": "Warsaw",
+          "region": "Masovian Voivodeship",
+          "country": "pl",
+          "remote": false,
+          "hybrid": false,
+          "latitude": "52.2296756",
+          "longitude": "21.0122287",
+          "fullLocation": "Warsaw, Masovian Voivodeship, Poland"
+        },
+        "industry": {
+          "id": "entertainment",
+          "label": "Entertainment"
+        },
+        "department": {
+          "id": "1097357",
+          "label": "Studio Operations"
+        },
+        "function": {
+          "id": "human_resources",
+          "label": "Human Resources"
+        },
+        "typeOfEmployment": {
+          "id": "permanent",
+          "label": "Full-time"
+        },
+        "experienceLevel": {
+          "id": "director",
+          "label": "Director"
+        },
+        "customField": [
+          {
+            "fieldId": "5b2367b7b60a5e2582f325f8",
+            "fieldLabel": "Department",
+            "valueId": "1097357",
+            "valueLabel": "Studio Operations"
+          },
+          {
+            "fieldId": "COUNTRY",
+            "fieldLabel": "Country/Region",
+            "valueId": "pl",
+            "valueLabel": "Poland"
+          },
+          {
+            "fieldId": "5b28be666d8bc50530ca3988",
+            "fieldLabel": "Project",
+            "valueId": "7e5d50d0-b989-409d-8de6-cb9ea10c11c3",
+            "valueLabel": "Studio"
+          },
+          {
+            "fieldId": "5b28d0cbb60a5e2582f3268b",
+            "fieldLabel": "Location",
+            "valueId": "934c353f-2cc9-4c07-b8c7-c328e9789408",
+            "valueLabel": "Poland"
+          },
+          {
+            "fieldId": "5b34e85b6d8bc50530ca3b82",
+            "fieldLabel": "Polish website only",
+            "valueId": "daa89b64-06b4-4902-a3c6-7da4c7bee7dc",
+            "valueLabel": "NO"
+          },
+          {
+            "fieldId": "5b2367b7b60a5e2582f325f7",
+            "fieldLabel": "Brands",
+            "valueId": "default",
+            "valueLabel": "CD PROJEKT RED"
+          }
+        ],
+        "visibility": "PUBLIC",
+        "ref": "https://api.smartrecruiters.com/v1/companies/CDPROJEKTRED/postings/744000163862569",
+        "creator": {
+          "name": "Przemysław Rozalski"
+        },
+        "language": {
+          "code": "en",
+          "label": "English",
+          "labelNative": "English (US)"
+        }
+      }
+    ]
+  },
+  "details": {
+    "744000163994309": {
+      "id": "744000163994309",
+      "name": "Senior Engagement/Internal Events Coordinator ",
+      "uuid": "bf2d0ada-1554-4aa9-9b9a-f3f317213092",
+      "jobId": "be560cb6-dd37-4a36-9be3-643e6cdd7684",
+      "jobAdId": "758af272-f907-41e8-80d0-0c5f9c0224ef",
+      "defaultJobAd": true,
+      "refNumber": "REF2113Q",
+      "company": {
+        "name": "CD PROJEKT RED",
+        "identifier": "CDPROJEKTRED"
+      },
+      "location": {
+        "city": "Warsaw",
+        "region": "Masovian Voivodeship",
+        "country": "pl",
+        "remote": false,
+        "hybrid": true,
+        "latitude": "52.2296756",
+        "longitude": "21.0122287",
+        "fullLocation": "Warsaw, Masovian Voivodeship, Poland"
+      },
+      "customField": [
+        {
+          "fieldId": "5b2367b7b60a5e2582f325f8",
+          "fieldLabel": "Department",
+          "valueId": "1097357",
+          "valueLabel": "Studio Operations"
+        },
+        {
+          "fieldId": "COUNTRY",
+          "fieldLabel": "Country/Region",
+          "valueId": "pl",
+          "valueLabel": "Poland"
+        },
+        {
+          "fieldId": "5b28be666d8bc50530ca3988",
+          "fieldLabel": "Project",
+          "valueId": "7e5d50d0-b989-409d-8de6-cb9ea10c11c3",
+          "valueLabel": "Studio"
+        },
+        {
+          "fieldId": "5b28d0cbb60a5e2582f3268b",
+          "fieldLabel": "Location",
+          "valueId": "934c353f-2cc9-4c07-b8c7-c328e9789408",
+          "valueLabel": "Poland"
+        },
+        {
+          "fieldId": "5b34e85b6d8bc50530ca3b82",
+          "fieldLabel": "Polish website only",
+          "valueId": "daa89b64-06b4-4902-a3c6-7da4c7bee7dc",
+          "valueLabel": "NO"
+        },
+        {
+          "fieldId": "6ab1aa911644ddb897be8355",
+          "fieldLabel": "Source candidates",
+          "valueId": "27bba89f-4021-440b-9b2a-d2195240f4cb",
+          "valueLabel": "Poland only"
+        },
+        {
+          "fieldId": "5b2367b7b60a5e2582f325f7",
+          "fieldLabel": "Brands",
+          "valueId": "default",
+          "valueLabel": "CD PROJEKT RED"
+        }
+      ],
+      "releasedDate": "2026-11-27T09:23:01.070Z",
+      "creator": {
+        "name": "Karolina Należyty",
+        "avatarUrl": "https://c.smartrecruiters.com/sr-employee-image-prod-aws-dc5/5b32172ee4b05222375231da?r=s3-eu-central-1&_1773241276632"
+      },
+      "postingUrl": "https://jobs.smartrecruiters.com/CDPROJEKTRED/744000163994309-senior-engagement-internal-events-coordinator-",
+      "applyUrl": "https://jobs.smartrecruiters.com/CDPROJEKTRED/744000163994309-senior-engagement-internal-events-coordinator-?oga=true",
+      "referralUrl": "https://jobs.smartrecruiters.com/external-referrals/company/CDPROJEKTRED/publication/bf2d0ada-1554-4aa9-9b9a-f3f317213092?dcr_ci=CDPROJEKTRED",
+      "jobAd": {
+        "sections": {
+          "companyDescription": {
+            "title": "Company Description",
+            "text": "<p>To create revolutionary, story-driven RPGs which go straight to the hearts of gamers — this is our mission. Want to dive deeper into our company’s culture? Explore our social media and check out our&#xa0;<a href=\"https://www.youtube.com/CDPRED\" rel=\"noopener noreferrer\">YouTube channel</a>&#xa0;and&#xa0;<a href=\"https://www.cdprojektred.com/en/blog\" rel=\"noopener noreferrer\">Beyond the Game Blog</a>&#xa0;where we share behind-the-scenes insights and stories direct from our team members!</p>"
+          },
+          "jobDescription": {
+            "title": "Job Description",
+            "text": "<p>At CD PROJEKT RED, games bring us together — but so do the people, shared experiences, and traditions we've built along the way.</p><p>We're looking for a <strong>Senior Engagement/Internal Events Coordinator</strong> to join our Engagement Team and help us keep that spirit alive.</p><p>You'll organize events and activities that bring REDs together, celebrate our games and achievements, and make our studios great places to be. From studio celebrations to smaller community events and everyday initiatives, you'll help create moments that people genuinely enjoy being part of.</p><p>We're looking for someone who has experience organizing events, enjoys working with people, and knows how to turn ideas into reality. Someone who's just as comfortable coming up with a creative concept as they are managing a budget, coordinating vendors, or solving last-minute problems.</p><p><strong>Daily Responsibilities</strong></p><ul><li>Plan and organize internal events, studio celebrations, and community-building activities.</li><li>Come up with ideas that bring REDs together, encourage people to connect, and keep our gaming culture alive.</li><li>Take care of the entire event process — planning, budgets, logistics, vendors, on-site coordination, and follow-up.</li><li>Work with teams across CD PROJEKT RED to organize events that meet their needs and bring value to our community.</li><li>Find new ways to engage REDs, including people working remotely or across different locations.</li><li>Collect feedback after events and use it to make the next ones even better.</li><li>Keep track of budgets, timelines, and all the details needed to make things run smoothly.</li></ul>"
+          },
+          "qualifications": {
+            "title": "Qualifications",
+            "text": "<ul><li>Hands-on experience organizing and coordinating events.</li><li>Ability to plan and deliver events independently, from the first idea to the final details.</li><li>Good organizational skills and the ability to manage several projects at once.</li><li>Experience working with vendors, managing budgets, and handling event logistics.</li><li>A practical approach to problem-solving — especially when things don't go according to plan.</li><li>Good communication skills and confidence working with different people and teams.</li><li>Creativity, initiative, and a willingness to try new things.</li><li>Fluency in both Polish and English (C1 level or higher).</li></ul><p>Nice to have</p><ul><li>Experience organizing gaming events, tournaments, or community activities.</li><li>Interest in video games and gaming culture.</li><li>Experience working in an international company.</li><li>Experience with internal communication or employee engagement activities.</li></ul>"
+          },
+          "additionalInformation": {
+            "title": "Additional Information",
+            "text": "<p><strong>Working Mode</strong></p><ul><li>Office-First —&#xa0;Working primarily from Warsaw office for a minimum of 10&#xa0;days per month.</li></ul><p><strong>Health &amp; Well-Being</strong></p><ul><li>Private medical healthcare — a selection of medical plans with dental care and unlimited rehabilitation to choose from, which are also accessible for your partner and relatives.</li><li>Life insurance — comprehensive pension and insurance plans to protect you and your loved ones.</li><li>Annual screenings for cancer prevention covered by the company.</li><li>Psychological and psychiatrist care — free mental health support and various well-being initiatives.</li><li>Sports card — gain access to a wide number of sporting and fitness facilities across the city.</li><li>Menstrual leave — employees who menstruate can take one extra day off when experiencing period pain.</li><li>RED Parents Network — support for working parents, including childcare benefits, and family-friendly events.</li><li>RED Summer Camp for Kids — a fun summer program for children aged 5–12, majoritively paid by the company.</li></ul><p><strong>Perks &amp; Professional Growth</strong></p><ul><li>A welcome pack filled with goodies — to help you feel right at home once you join the team.</li><li>Trainings, lectures, and courses — workshops and trainings for each employee, knowledge-sharing initiatives, online tutorials, and e-learning classes are all available. There’s always something to learn!</li><li>REDs have access to the cafeteria platform through which they can receive subscription benefits, additional medical packages or vouchers and codes to shops, cinemas, and public transport reimbursement.</li><li>Gifts for newborn rebels and regular chances to nab some cool swag!</li></ul><p><strong>Social Activities &amp; Life in the Office</strong></p><ul><li>Dog-friendly office — dog owner? Bring your pooch with you and look after them while working! There’s always a furry friend or two to meet at the studio.</li><li>Social events — we host regular gatherings at the studio where we can all unwind, play games, and just have some fun together.</li><li>Healthy selections — ​​canteens.</li><li>Truly international working environment — a chance to meet and work with a diverse selection of people from all around the world.</li><li>Sustainability is an ongoing commitment for us, and our campus has&#xa0; electric car charging points, green zones, and much more. <a href=\"https://cdpred.ly/headquarters\" rel=\"noopener noreferrer\">Read all about it on our Beyond the Game Blog</a>.</li><li>A designated space for your bicycle, as well as bicycle repair equipment and showers available whenever you need them.</li><li>An onsite, well-equipped gym with a climbing wall, daily Gym Assistant support, and yoga and boxing classes.</li><li>No dress-code — we like to keep it casual.</li></ul><p><strong>Estimated pay range</strong>&#xa0;for this position:&#xa0;12 200 - 16 800 PLN gross monthly. Final offers are dependent on job-related factors like experience and qualifications.</p><p><strong>Contract type in Poland: Employment contract (umowa o pracę).</strong></p><p><em>If you've observed any irregularities (i.e. legal or ethical violations) in our recruitment process, please click&#xa0;</em><em><a href=\"https://www.cdprojekt.com/en/esg/share-your-opinion/\" rel=\"noopener noreferrer\">here</a></em><em>&#xa0;to report them anonymously.</em></p><p>#LI_in-office<br>\n#LI_hybrid</p>"
+          },
+          "videos": {
+            "title": "Videos To Watch",
+            "urls": [
+              "https://www.youtube.com/watch?v=2NA6Jt92QGI",
+              "https://www.youtube.com/watch?v=2NA6Jt92QGI&t=1s"
+            ]
+          }
+        }
+      },
+      "active": true,
+      "visibility": "PUBLIC",
+      "industry": {
+        "id": "entertainment",
+        "label": "Entertainment"
+      },
+      "function": {
+        "id": "art_creative",
+        "label": "Art/Creative"
+      },
+      "department": {
+        "id": 1097357,
+        "label": "Studio Operations"
+      },
+      "experienceLevel": {
+        "id": "mid_senior_level",
+        "label": "Mid-Senior Level"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "language": {
+        "code": "en",
+        "label": "English",
+        "labelNative": "English (US)"
+      }
+    },
+    "744000163886379": {
+      "id": "744000163886379",
+      "name": "Senior Engineer, Gameplay",
+      "uuid": "83b058a5-2cf1-4765-b324-fbf613fa118b",
+      "jobId": "589bc1d2-b1f5-465b-8d88-ade00cbc2621",
+      "jobAdId": "dc585a08-18ab-4f02-a0e1-6d829a341898",
+      "defaultJobAd": true,
+      "refNumber": "REF2084R",
+      "company": {
+        "name": "CD PROJEKT RED",
+        "identifier": "CDPROJEKTRED"
+      },
+      "location": {
+        "city": "Warsaw",
+        "region": "Masovian Voivodeship",
+        "country": "pl",
+        "remote": false,
+        "hybrid": false,
+        "latitude": "52.2296756",
+        "longitude": "21.0122287",
+        "fullLocation": "Warsaw, Masovian Voivodeship, Poland"
+      },
+      "customField": [
+        {
+          "fieldId": "5b2367b7b60a5e2582f325f8",
+          "fieldLabel": "Department",
+          "valueId": "1097408",
+          "valueLabel": "Engineering"
+        },
+        {
+          "fieldId": "COUNTRY",
+          "fieldLabel": "Country/Region",
+          "valueId": "pl",
+          "valueLabel": "Poland"
+        },
+        {
+          "fieldId": "5b28be666d8bc50530ca3988",
+          "fieldLabel": "Project",
+          "valueId": "3fed1aa4-f917-48ea-aa64-e7a7abb9d100",
+          "valueLabel": "The Witcher 4"
+        },
+        {
+          "fieldId": "5b28d0cbb60a5e2582f3268b",
+          "fieldLabel": "Location",
+          "valueId": "934c353f-2cc9-4c07-b8c7-c328e9789408",
+          "valueLabel": "Poland"
+        },
+        {
+          "fieldId": "5b34e85b6d8bc50530ca3b82",
+          "fieldLabel": "Polish website only",
+          "valueId": "daa89b64-06b4-4902-a3c6-7da4c7bee7dc",
+          "valueLabel": "NO"
+        },
+        {
+          "fieldId": "6ab1aa911644ddb897be8355",
+          "fieldLabel": "Source candidates",
+          "valueId": "325f1c3b-b7bc-445f-8923-d3f4ca29f005",
+          "valueLabel": "US + EU"
+        },
+        {
+          "fieldId": "5b2367b7b60a5e2582f325f7",
+          "fieldLabel": "Brands",
+          "valueId": "default",
+          "valueLabel": "CD PROJEKT RED"
+        }
+      ],
+      "releasedDate": "2026-11-26T14:43:43.115Z",
+      "creator": {
+        "name": "Agnieszka Kopiasz",
+        "avatarUrl": "https://c.smartrecruiters.com/sr-employee-image-prod-aws-dc5/6718c15b9027bd4bad85e522?r=s3-eu-central-1&_1776237780724"
+      },
+      "postingUrl": "https://jobs.smartrecruiters.com/CDPROJEKTRED/744000163886379-senior-engineer-gameplay",
+      "applyUrl": "https://jobs.smartrecruiters.com/CDPROJEKTRED/744000163886379-senior-engineer-gameplay?oga=true",
+      "referralUrl": "https://jobs.smartrecruiters.com/external-referrals/company/CDPROJEKTRED/publication/83b058a5-2cf1-4765-b324-fbf613fa118b?dcr_ci=CDPROJEKTRED",
+      "jobAd": {
+        "sections": {
+          "companyDescription": {
+            "title": "Company Description",
+            "text": "<p>To create revolutionary, story-driven RPGs which go straight to the hearts of gamers — this is our mission. Want to dive deeper into our company’s culture? Explore our social media and check out our&#xa0;<a href=\"https://www.youtube.com/CDPRED\" rel=\"noopener noreferrer\">YouTube channel</a>&#xa0;and&#xa0;<a href=\"https://www.cdprojektred.com/en/blog\" rel=\"noopener noreferrer\">Beyond the Game Blog</a>&#xa0;where we share behind-the-scenes insights and stories direct from our team members!</p>"
+          },
+          "jobDescription": {
+            "title": "Job Description",
+            "text": "<p>CD PROJEKT RED is looking for a <strong>Senior Engineer, Gameplay</strong> to join the NPC team working on The Witcher 4. In this role, you'll design, develop, and improve gameplay systems focused on NPC animation, locomotion, and navigation, helping bring the world and its characters to life. You'll work closely with designers, animators, and other engineers to create responsive, believable NPC behaviors and interactions.</p><p>This is a unique opportunity to contribute to the next chapter of one of the most beloved RPG series in the world. We're looking for someone with strong technical expertise, hands-on gameplay programming experience, and a passion for creating memorable experiences for players.</p><p><em>(This position requires working in our Warsaw Hub. Hybrid working mode available.)</em></p><p><strong>Daily Responsibilities</strong></p><ul><li>Design, implement, maintain, and extend gameplay and engine systems focused on NPC animation, locomotion, and navigation.</li><li>Develop and improve systems that support responsive, believable NPC movement and interactions within the game world.</li><li>Create tools and debugging utilities that support efficient development and iteration of NPC gameplay systems.</li><li>Collaborate with game designers, animators, and other disciplines to develop and refine NPC movement, behaviors, and gameplay mechanics.</li><li>Write, improve, and maintain automated and gameplay-focused tests.</li><li>Debug, profile, optimize, and resolve technical issues in collaboration with QA and other teams.</li><li>Write clean, maintainable, and well-tested C++ code.</li><li>Take ownership of gameplay features, from technical design through implementation, testing, and iteration.</li><li>Share technical knowledge, provide constructive feedback, and support the growth of other engineers.</li><li>Collaborate with the engineering team and Producer to identify technical priorities, address challenges, and support project goals.</li></ul>"
+          },
+          "qualifications": {
+            "title": "Qualifications",
+            "text": "<ul><li>At least 5 years of professional experience in gameplay programming.</li><li>Strong proficiency in C++.</li><li>Experience contributing to the development of a commercial game, ideally at AAA scale, through significant production milestones or release.</li><li>Strong understanding of game engine architecture, algorithms, and multithreaded systems.</li><li>Strong proficiency in 3D vector mathematics, matrices, and linear algebra.</li><li>Advanced experience designing and implementing gameplay systems, such as animation, locomotion, navigation, combat, or physics.</li><li>Ability to debug, profile, and optimize complex gameplay systems.</li><li>Experience collaborating with designers, animators, QA, and other disciplines throughout game development.</li><li>Strong problem-solving skills and the ability to approach technical challenges collaboratively.</li><li>Working proficiency in English, both spoken and written.</li><li>Values open, constructive feedback and respectful dialogue.</li><li>Brings their own perspective while remaining open to different ideas and approaches.</li><li>Willingness to share knowledge and support other engineers.</li></ul><p><strong>Nice to Have</strong></p><ul><li>Hands-on experience working with Unreal Engine, particularly Unreal Engine 5.</li><li>Experience developing NPC animation, locomotion, navigation, or NPC-related gameplay systems.</li><li>Experience developing or optimizing animation and locomotion systems for third-person games.</li><li>Experience or interest in mentoring other engineers, coordinating technical tasks, and supporting effective team communication.</li><li>Interest in developing technical leadership skills and taking on broader responsibilities within the engineering team.</li></ul>"
+          },
+          "additionalInformation": {
+            "title": "Additional Information",
+            "text": "<p><strong>Working mode</strong></p><ul><li>In-office in a hybrid or full-time capacity in Warsaw, Poland. Relocation is required.</li></ul><p><strong>Relocation Support</strong></p><ul><li>Relocation package — flight ticket, company apartment for your first month, relocating your pet and family, shipping your belongings.</li><li>Relocation assistance — processing your legalization operations for you and&#xa0; tax settlements — all you need to feel right at home is taken care of.</li><li>Polish lessons for foreign employees — and for your spouse or partner, too.</li></ul><p><strong>Health &amp; Well-Being</strong></p><ul><li>Private medical healthcare — a selection of medical plans with dental care and unlimited rehabilitation to choose from, which are also accessible for your partner and relatives.</li><li>Life insurance — comprehensive pension and insurance plans to protect you and your loved ones.</li><li>Annual screenings for cancer prevention covered by the company.</li><li>Psychological and psychiatrist care — free mental health support and various well-being initiatives.</li><li>Sports card — gain access to a wide number of sporting and fitness facilities across the city.</li><li>Menstrual leave — employees who menstruate can take one extra day off when experiencing period pain.</li><li>RED Parents Network — support for working parents, including childcare benefits, and family-friendly events.</li><li>RED Summer Camp for Kids — a fun summer program for children aged 5–12, majoritively paid by the company.</li><li>Paid Leave — from 20 to 26 days of holiday per year, and paid sick leave.</li></ul><p><strong>Perks &amp; Professional Growth</strong></p><ul><li>A welcome pack filled with goodies — to help you feel right at home once you join the team.</li><li>Trainings, lectures, and courses — workshops and trainings for each employee, knowledge-sharing initiatives, online tutorials, and e-learning classes are all available. There’s always something to learn!</li><li>REDs have access to the cafeteria platform through which they can receive subscription benefits, additional medical packages or vouchers and codes to shops, cinemas, and public transport reimbursement.</li><li>Gifts for newborn rebels and regular chances to nab some cool swag!</li></ul><p><strong>Social Activities &amp; Life in the Office</strong></p><ul><li>Dog-friendly office — dog owner? Bring your pooch with you and look after them while working! There’s always a furry friend or two to meet at the studio.</li><li>Social events — we host regular gatherings at the studio where we can all unwind, play games, and just have some fun together.</li><li>Healthy selections — ​​canteens.</li><li>Truly international working environment — a chance to meet and work with a diverse selection of people from all around the world.</li><li>Sustainability is an ongoing commitment for us, and our campus has&#xa0; electric car charging points, green zones, and much more.&#xa0;<a href=\"https://cdpred.ly/headquarters\" rel=\"noopener noreferrer\">Read all about it on our Beyond the Game Blog</a>.</li><li>A designated space for your bicycle, as well as bicycle repair equipment and showers available whenever you need them.</li><li>An onsite, well-equipped gym with a climbing wall, daily Gym Assistant support, and yoga and boxing classes.</li><li>No dress-code — we like to keep it casual.</li></ul><p><strong>Estimated pay range&#xa0;for this position: </strong>23 700 – 37 455&#xa0;PLN gross monthly. Final offers are dependent on job-related factors like experience and qualifications.&#xa0;<br>\n<strong>Type of contract:</strong>&#xa0;Employment Contract (\"Umowa o pracę\").</p><p><em>If you've observed any irregularities (i.e. legal or ethical violations) in our recruitment process, please click&#xa0;</em><em><a href=\"https://www.cdprojekt.com/en/esg/share-your-opinion/\" rel=\"noopener noreferrer\">here</a></em><em>&#xa0;to report them anonymously.</em></p><p>#LI-onsite</p>"
+          },
+          "videos": {
+            "title": "Videos To Watch",
+            "urls": [
+              "https://www.youtube.com/watch?v=Nthv4xF_zHU",
+              "https://www.youtube.com/watch?v=rKjiPLNs0nU"
+            ]
+          }
+        }
+      },
+      "active": true,
+      "visibility": "PUBLIC",
+      "industry": {
+        "id": "computer_games",
+        "label": "Computer Games"
+      },
+      "function": {
+        "id": "engineering",
+        "label": "Engineering"
+      },
+      "department": {
+        "id": 1097408,
+        "label": "Engineering"
+      },
+      "experienceLevel": {
+        "id": "mid_senior_level",
+        "label": "Mid-Senior Level"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "language": {
+        "code": "en",
+        "label": "English",
+        "labelNative": "English (US)"
+      }
+    },
+    "744000163862569": {
+      "id": "744000163862569",
+      "name": "Commercial Finance Manager",
+      "uuid": "3d0c633c-f125-476f-9078-b757fbaa6558",
+      "jobId": "8973cbbf-f52c-4221-96d3-00124e514fdb",
+      "jobAdId": "e77e13ce-5df4-4bec-8888-5818cfa8853f",
+      "defaultJobAd": true,
+      "refNumber": "REF2112D",
+      "company": {
+        "name": "CD PROJEKT RED",
+        "identifier": "CDPROJEKTRED"
+      },
+      "location": {
+        "city": "Warsaw",
+        "region": "Masovian Voivodeship",
+        "country": "pl",
+        "remote": false,
+        "hybrid": false,
+        "latitude": "52.2296756",
+        "longitude": "21.0122287",
+        "fullLocation": "Warsaw, Masovian Voivodeship, Poland"
+      },
+      "customField": [
+        {
+          "fieldId": "5b2367b7b60a5e2582f325f8",
+          "fieldLabel": "Department",
+          "valueId": "1097357",
+          "valueLabel": "Studio Operations"
+        },
+        {
+          "fieldId": "COUNTRY",
+          "fieldLabel": "Country/Region",
+          "valueId": "pl",
+          "valueLabel": "Poland"
+        },
+        {
+          "fieldId": "5b28be666d8bc50530ca3988",
+          "fieldLabel": "Project",
+          "valueId": "7e5d50d0-b989-409d-8de6-cb9ea10c11c3",
+          "valueLabel": "Studio"
+        },
+        {
+          "fieldId": "5b28d0cbb60a5e2582f3268b",
+          "fieldLabel": "Location",
+          "valueId": "934c353f-2cc9-4c07-b8c7-c328e9789408",
+          "valueLabel": "Poland"
+        },
+        {
+          "fieldId": "5b34e85b6d8bc50530ca3b82",
+          "fieldLabel": "Polish website only",
+          "valueId": "daa89b64-06b4-4902-a3c6-7da4c7bee7dc",
+          "valueLabel": "NO"
+        },
+        {
+          "fieldId": "5b2367b7b60a5e2582f325f7",
+          "fieldLabel": "Brands",
+          "valueId": "default",
+          "valueLabel": "CD PROJEKT RED"
+        }
+      ],
+      "releasedDate": "2026-11-26T12:14:54.832Z",
+      "creator": {
+        "name": "Przemysław Rozalski",
+        "avatarUrl": "https://c.smartrecruiters.com/sr-employee-image-prod-aws-dc5/6729dbbaf55a5012f1f15d3c?r=s3-eu-central-1&_1738676735958"
+      },
+      "postingUrl": "https://jobs.smartrecruiters.com/CDPROJEKTRED/744000163862569-commercial-finance-manager",
+      "applyUrl": "https://jobs.smartrecruiters.com/CDPROJEKTRED/744000163862569-commercial-finance-manager?oga=true",
+      "referralUrl": "https://jobs.smartrecruiters.com/external-referrals/company/CDPROJEKTRED/publication/3d0c633c-f125-476f-9078-b757fbaa6558?dcr_ci=CDPROJEKTRED",
+      "jobAd": {
+        "sections": {
+          "companyDescription": {
+            "title": "Company Description",
+            "text": "<p>To create revolutionary, story-driven RPGs which go straight to the hearts of gamers — this is our mission. Want to dive deeper into our company’s culture? Explore our social media and check out our <a href=\"https://www.youtube.com/CDPRED\" rel=\"noopener noreferrer\">YouTube channel</a> and <a href=\"https://www.cdprojektred.com/en/blog\" rel=\"noopener noreferrer\">Beyond the Game Blog</a> where we share behind-the-scenes insights and stories direct from our team members!</p>"
+          },
+          "jobDescription": {
+            "title": "Job Description",
+            "text": "<p>We are looking for a Commercial Finance Manager to partner directly with Business Development and Marketing leaders. In this role, your primary focus won’t be just tracking budgets or cutting costs - you’ll support commercial decision-making and global revenue growth across The Witcher and Cyberpunk universes, including new titles in our game portfolio.</p><p>We need someone with a sales-oriented mindset who understands growth drivers, market dynamics, and will help optimize our marketing budgets. As a trusted partner you will also help shape how we plan, forecast, report and turn data into actionable strategies that move our business forward.</p><p>Sounds interesting? Great! We’d love to meet you :)</p><p><strong>Responsibilities:</strong></p><ul><li>Act as a key financial &amp; commercial partner for Business Development and Marketing leaders, providing insights and recommendations to support revenue decisions, planning and performance analysis.</li><li>Lead revenue planning, scenario modeling and forecasting, as well as marketing budget planning, across multiple products, markets, distribution channels &amp; monetization models.&#xa0;</li><li>Deliver sales performance reporting for the company’s Management Team, highlighting key trends and variances.</li><li>Partner with Business Development, Marketing, Procurement, Legal and other relevant stakeholders on the financial aspects of contracts and transactions.</li><li>Challenge commercial assumptions constructively, proposing alternative growth paths rather than reporting historical data.</li><li>Lead and mentor a team of finance professionals aligning their output with commercial and strategic business goals.</li><li>Drive financial transparency across Business Development and Marketing, building cost awareness and accountability within teams.</li><li>Improve and standardize financial processes, reporting frameworks, and planning tools across the area.</li><li>Contribute to the development of financial systems (ERP, CPM, BI) and ensure effective use of data and analytics.</li></ul>"
+          },
+          "qualifications": {
+            "title": "Qualifications",
+            "text": "<ul><li>At least 5–7 years of experience in Commercial Finance, Revenue Controlling, Sales Analytics, or FP&amp;A – ideally within gaming, tech, e-commerce, or digital media.</li><li>At least 3 years of experience in leading and developing teams.</li><li>Strong commercial acumen and a growth mindset – you prioritize business expansion and revenue optimization over cost-cutting.</li><li>Proven track record of partnering directly with Sales Directors, Chief Revenue Officers, or Commercial Teams to drive business growth.</li><li>Expertise in revenue forecasting, financial modeling, pricing analysis, cost planning and reporting.</li><li>Ability to translate complex financial and sales data into strategic recommendations and influence senior decision-makers.</li><li>Solid understanding of financial systems and tools (e.g. ERP, BI, planning tools).</li><li>Working knowledge of IFRS.</li><li>Advanced Excel skills.</li><li>Fluent English (written and spoken).</li></ul><p><strong>Nice-to-haves</strong></p><ul><li>Genuine interest in gaming — as a gamer and/or an industry follower.</li><li>Knowledge of Power BI and Power Query.</li><li>Hands-on experience with Corporate Performance Management (CPM) systems.</li></ul>"
+          },
+          "additionalInformation": {
+            "title": "Additional Information",
+            "text": "<p><strong>Work mode: </strong></p><ul><li>Office-First —&#xa0;Working primarily from the Warsaw for a minimum of 10 days per month.</li></ul><p><strong>Health &amp; Well-Being</strong></p><ul><li>Private medical healthcare — a selection of medical plans with dental care and unlimited rehabilitation to choose from, which are also accessible for your partner and relatives or annual budget for medical expenses (for those working outside Poland).</li><li>Life insurance — comprehensive pension and insurance plans to protect you and your loved ones.</li><li>Psychological and psychiatrist care — free mental health support and various well-being initiatives.</li><li>Paid Leave — from 20 to 26 days of holiday per year, and paid sick leave.</li><li>Sports card — gain access to a wide number of sporting and fitness facilities across the city.</li><li>Menstrual leave — employees who menstruate can take one extra day off when experiencing period pain.</li><li>RED Parents Network — support for working parents, including childcare benefits, and family-friendly events.</li><li>RED Summer Camp for Kids — a fun summer program for children aged 5–12, majoritively paid by the company.</li><li>Annual screenings for cancer prevention covered by the company (accessible in our offices in Poland).</li></ul><p><strong>Perks &amp; Professional Growth</strong></p><ul><li>A welcome pack filled with goodies — to help you feel right at home once you join the team.</li><li>Trainings, lectures, and courses — workshops and trainings for each employee, knowledge-sharing initiatives, online tutorials, and e-learning classes are all available. There’s always something to learn!</li><li>REDs have access to the cafeteria platform through which they can receive subscription benefits, additional medical packages or vouchers and codes to shops, cinemas, and public transport reimbursement.</li><li>Gifts for newborn rebels and regular chances to nab some cool swag!</li></ul><p><strong>Social Activities &amp; Life in the Office</strong></p><ul><li>Dog-friendly office — dog owner? Bring your pooch with you and look after them while working! There’s always a furry friend or two to meet at the studio.</li><li>Social events — we host regular gatherings at the studio where we can all unwind, play games, and just have some fun together.</li><li>Healthy selections — ​​canteens.</li><li>Truly international working environment — a chance to meet and work with a diverse selection of people from all around the world.</li><li>Sustainability is an ongoing commitment for us, and our campus has&#xa0; electric car charging points, green zones, and much more. <a href=\"https://cdpred.ly/headquarters\" rel=\"noopener noreferrer\">Read all about it on our Beyond the Game Blog</a>.</li><li>A designated space for your bicycle, as well as bicycle repair equipment and showers available whenever you need them.</li><li>An onsite, well-equipped gym with a climbing wall, daily Gym Assistant support, and yoga and boxing classes.</li><li>No dress-code — we like to keep it casual.</li></ul><p><strong>Estimated pay range for this position:</strong>&#xa0;24 500 – 33 600 PLN&#xa0;gross monthly.&#xa0;This role may be eligible for a long term incentive program (option to purchase CDPR stock after the vesting period). Final offers are dependent on job-related factors like experience and qualifications.</p><p><strong>Contract type in Poland:</strong>&#xa0;Employment Contract (\"Umowa o pracę\") for employees in Poland.</p><p><em>If you've observed any irregularities (i.e. legal or ethical violations) in our recruitment process, please click&#xa0;<a href=\"https://www.cdprojekt.com/en/esg/share-your-opinion/\" rel=\"noopener noreferrer\">here</a></em><em>&#xa0;to report them anonymously.</em></p>"
+          },
+          "videos": {
+            "title": "Videos To Watch",
+            "urls": [
+              "https://www.youtube.com/watch?v=A5alL6_Kc_k"
+            ]
+          }
+        }
+      },
+      "active": true,
+      "visibility": "PUBLIC",
+      "industry": {
+        "id": "entertainment",
+        "label": "Entertainment"
+      },
+      "function": {
+        "id": "human_resources",
+        "label": "Human Resources"
+      },
+      "department": {
+        "id": 1097357,
+        "label": "Studio Operations"
+      },
+      "experienceLevel": {
+        "id": "director",
+        "label": "Director"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "language": {
+        "code": "en",
+        "label": "English",
+        "labelNative": "English (US)"
+      }
+    }
+  }
+}
