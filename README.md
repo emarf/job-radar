@@ -1,12 +1,21 @@
 # Job Radar
 
 Postings reach LinkedIn and job boards late. Job Radar reads them straight from the public job-board APIs of
-company hiring systems (Greenhouse, Lever, Ashby, Recruitee, Workable), keeps them in Postgres, and tells you
-what is new, what changed and what closed. Each posting gets a location verdict (`ok` / `unclear` / `drop`)
-from simple rules, and you can search them by keywords and by meaning (hybrid search: Postgres full-text +
-pgvector, merged with reciprocal rank fusion). Embeddings are computed locally; nothing is sent to an LLM.
+company hiring systems (Greenhouse, Lever, Ashby, Recruitee, Workable, SmartRecruiters, Personio, Teamtailor),
+keeps them in Postgres, and tells you what is new, what changed and what closed. Each posting gets a verdict
+(`ok` / `unclear` / `drop`) from simple rules, and you can search them by keywords and by meaning (hybrid search:
+Postgres full-text + pgvector, merged with reciprocal rank fusion). Postings are scored against your target role,
+the ranking is measured on your own labels, and Claude Code reads it all through an MCP server. Embeddings are
+computed locally; nothing is sent to an LLM.
 
-Work in progress: matching against a candidate profile, evaluation and an MCP server for Claude Code come next.
+The verdict checks the role first, then the location. The role rule reads the title: not an engineering job
+(manager, sales, designer…), too junior, or an engineering job off the candidate's stack (Android, backend,
+Rust…) is `drop`, unless the title also names the own stack ("Full-Stack Engineer, Python" stays). The location
+rule keeps Warsaw, remote in Poland and remote in the EU, and drops the US, a required language the candidate does
+not speak, on-site elsewhere and remote in a named country other than Poland. Both are keyword lists in
+`src/enrich/role.ts` and `src/enrich/location.ts`; `radar new --all` shows every drop with its reason. Both run
+on every fetch, so a changed rule applies after the next `radar fetch`. Embedding similarity alone ranked PM and
+sales roles at the same company close to frontend ones (0.66 against 0.86), so the title rule runs before scoring.
 
 ## Setup
 
@@ -34,6 +43,7 @@ pnpm radar companies probe Spacelift # which ATS does a company use? prints a co
 pnpm radar fetch                    # fetch all boards, store new/changed/closed, embed new postings
 pnpm radar new --since 2d           # postings first seen in the last 2 days (drop hidden, --all to show)
 pnpm radar search "frontend react"  # hybrid search over open postings
+pnpm radar show 6628                # one posting with its full text
 pnpm radar facts                    # read your fact files, store the facts with vectors, list them
 pnpm radar match                    # score open postings against the target role in profile.yaml
 pnpm radar new --sort score         # new postings, best match first

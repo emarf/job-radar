@@ -3,6 +3,7 @@ import {
   classifyLocation,
   DEFAULT_SPOKEN_LANGUAGES,
 } from '../enrich/location.ts';
+import { roleMismatch } from '../enrich/role.ts';
 import { contentHash, type Posting } from './posting.ts';
 
 export type SyncResult = { new: number; changed: number; closed: number };
@@ -70,12 +71,17 @@ function rowParams(
   now: Date,
   spokenLanguages: string[],
 ) {
-  const { verdict, reason } = classifyLocation(
-    p.location,
-    p.remote,
-    p.descriptionText,
-    spokenLanguages,
-  );
+  // One verdict for "can and would the candidate take this job": the role first, then the location.
+  // Stored in location_verdict/location_reason, so every filter on drop also hides wrong roles.
+  const role = roleMismatch(p.title);
+  const { verdict, reason } = role
+    ? { verdict: 'drop', reason: role }
+    : classifyLocation(
+        p.location,
+        p.remote,
+        p.descriptionText,
+        spokenLanguages,
+      );
   return [
     companyId,
     p.atsJobId,

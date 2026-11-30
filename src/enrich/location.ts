@@ -20,6 +20,21 @@ const POLAND = word(
 );
 const EU = /\b(eu|europe|european union|emea|cet|cest)\b/;
 const REMOTE_WORD = /\bremote\b/;
+// Countries, regions and big cities that are not Poland. "Remote, Germany" usually means living in Germany.
+// shortcut: a list, not a geocoder; add names when `radar new --all` shows "no country or time zone" for one.
+const FOREIGN = word(
+  'united kingdom|uk|england|scotland|wales|ireland|germany|deutschland|france|spain|portugal|italy|netherlands|' +
+    'belgium|luxembourg|austria|switzerland|sweden|norway|denmark|finland|iceland|estonia|latvia|lithuania|' +
+    'czech republic|czechia|slovakia|hungary|romania|bulgaria|greece|croatia|serbia|slovenia|ukraine|belarus|' +
+    'moldova|georgia|armenia|macedonia|kosovo|albania|bosnia|montenegro|cyprus|malta|dubai|turkey|t[uü]rkiye|israel|uae|united arab emirates|saudi arabia|egypt|south africa|' +
+    'nigeria|kenya|india|pakistan|bangladesh|sri lanka|singapore|malaysia|indonesia|philippines|vietnam|' +
+    'thailand|japan|korea|china|hong kong|taiwan|australia|new zealand|canada|mexico|brazil|argentina|chile|' +
+    'colombia|peru|uruguay|costa rica|amer|americas|north america|latam|latin america|apac|asia|anz|mena|' +
+    'middle east|africa|london|berlin|munich|hamburg|paris|amsterdam|dublin|stockholm|copenhagen|oslo|helsinki|' +
+    'barcelona|madrid|lisbon|zurich|vienna|prague|budapest|bucharest|toronto|vancouver|montreal|new york|' +
+    'san francisco|seattle|austin|boston|chicago|denver|los angeles|tel aviv|bangalore|bengaluru|sydney|' +
+    'melbourne|tokyo',
+);
 const HYBRID_OR_ONSITE = /\b(hybrid|on-?site|in office|office-based)\b/;
 
 // \b after a dot only matches before a letter, so u.s. sits outside the \b…\b group
@@ -106,6 +121,13 @@ const RULES: Rule[] = [
         remote === false ||
         // a plain foreign city with no remote mention; a Polish city alone stays unclear below
         (!isRemote(l, remote) && !POLAND.test(l))),
+  },
+  // remote, but in a named place that is not Poland
+  {
+    verdict: 'drop',
+    reason: ({ location }) =>
+      `remote outside Poland (${location.match(FOREIGN)![1]})`,
+    test: ({ location }) => FOREIGN.test(location) && !POLAND.test(location),
   },
   {
     verdict: 'unclear',

@@ -8,6 +8,7 @@ import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
 import { probe, slugCandidates } from '../collect/probe.ts';
 import { listNewPostings, parseSince } from '../query/new-postings.ts';
 import { listMatches } from '../query/matches.ts';
+import { getPosting } from '../query/postings.ts';
 import { matchAll } from '../match/match.ts';
 import { evaluate, setLabel } from '../match/evaluate.ts';
 import { search } from '../query/search.ts';
@@ -214,6 +215,42 @@ program
       console.log(
         `\n${scored} postings scored for profile version ${profile.version} against "${profile.target}"`,
       );
+    } finally {
+      await db.end();
+    }
+  });
+
+program
+  .command('show')
+  .description('print one posting with its full text')
+  .argument('<id>', 'posting id, the #number in radar new, search and match')
+  .action(async (id: string) => {
+    const postingId = Number(id);
+    // ids are Postgres integers: a bigger number would be a query error, not "not found"
+    if (
+      !Number.isInteger(postingId) ||
+      postingId < 1 ||
+      postingId > 2 ** 31 - 1
+    ) {
+      console.error(`id must be a posting number, got "${id}"`);
+      process.exit(1);
+    }
+    const db = await connect();
+    try {
+      const p = await getPosting(db, postingId);
+      if (!p) {
+        console.error(`no posting #${id}`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`#${p.id} ${p.company} — ${p.title}`);
+      console.log(
+        `${p.location || 'no location'} · [${p.verdict}] ${p.reason}`,
+      );
+      console.log(
+        `first seen ${p.firstSeenAt.toISOString().slice(0, 10)}${p.closedAt ? `, closed ${p.closedAt.toISOString().slice(0, 10)}` : ''}`,
+      );
+      console.log(`${p.url}\n\n${p.description}`);
     } finally {
       await db.end();
     }
