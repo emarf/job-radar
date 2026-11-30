@@ -63,6 +63,22 @@ describe('syncCompany', () => {
     expect(result).toEqual({ new: 2, changed: 0, closed: 0 });
   });
 
+  it('stores a posting listed twice in one fetch once', async () => {
+    const result = await syncCompany(
+      db,
+      companyId,
+      [makePosting('a'), makePosting('a', { title: 'Engineer a, edited' })],
+      DAY1,
+    );
+
+    expect(result).toEqual({ new: 1, changed: 0, closed: 0 });
+    const { rows } = await db.query(
+      'SELECT title FROM postings WHERE company_id = $1',
+      [companyId],
+    );
+    expect(rows).toEqual([{ title: 'Engineer a, edited' }]);
+  });
+
   it('changes nothing on a resync with the same data, but updates last_seen_at', async () => {
     await syncCompany(db, companyId, [makePosting('a')], DAY1);
 

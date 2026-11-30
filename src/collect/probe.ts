@@ -9,7 +9,7 @@ export function slugCandidates(name: string): string[] {
   const words = name
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '') // "Żabka" → "zabka"
+    .replace(/[\u0300-\u036f]/g, '') // "Żabka" → "zabka"
     .replace(/ł/g, 'l') // ł has no combining form
     .split(/[^a-z0-9]+/)
     .filter(Boolean);

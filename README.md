@@ -41,6 +41,7 @@ The first search or fetch downloads the embedding model (`Xenova/bge-small-en-v1
 pnpm radar companies check          # does every board in companies.yaml answer?
 pnpm radar companies probe Spacelift # which ATS does a company use? prints a companies.yaml entry
 pnpm radar fetch                    # fetch all boards, store new/changed/closed, embed new postings
+pnpm radar embed                    # vectors for postings that have none (after a failed embed or a model change)
 pnpm radar new --since 2d           # postings first seen in the last 2 days (drop hidden, --all to show)
 pnpm radar search "frontend react"  # hybrid search over open postings
 pnpm radar show 6628                # one posting with its full text
@@ -66,7 +67,7 @@ A company's first fetch is stored as a baseline: those postings were open before
 
 `profile.yaml` (gitignored, see `profile.example.yaml`) holds your target role in one line, your languages, and the
 markdown files your facts come from (one fact per `###` entry). `radar facts` stores the facts with vectors; facts
-that mention pay, contract or residence terms are skipped. `radar match` scores each open posting by how close it is
+with a private word (salary, pay, compensation, PLN, zł, EUR, ZUS, UoP, visa, residence, permit…) are skipped. `radar match` scores each open posting by how close it is
 to the target role and keeps the three facts it is unusually close to as evidence.
 
 Why the target role and not the facts: measured on 5,819 real postings grouped by title, a random frontend posting

@@ -49,6 +49,21 @@ describe('classifyLocation', () => {
     ],
     ['Remote', true, 'You must be based in the US', 'drop', 'US only'],
     ['Remote', true, 'Overlap with PST hours', 'drop', 'US time zone'],
+    // Linear's European posting has a US pay sentence: the location wins
+    [
+      'Europe',
+      true,
+      'For US-based candidates, the range is…',
+      'ok',
+      'remote in EU',
+    ],
+    [
+      'Wroclaw',
+      null,
+      'Overlap with EST hours',
+      'unclear',
+      'Poland, remote not stated',
+    ],
     ['Remote, EU', true, 'Fluent Polish required', 'drop', 'Polish required'],
     ['Remote, EU', true, 'German C1 required', 'drop', 'German required'],
     ['Remote, EU', true, 'Spanish is required', 'drop', 'Spanish required'],

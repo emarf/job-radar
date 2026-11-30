@@ -1,7 +1,7 @@
+import type { Db } from '../db.ts';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type pg from 'pg';
 import { parse } from 'yaml';
 import { EMBED_MODEL, embedTexts } from '../enrich/embed.ts';
 
@@ -40,17 +40,32 @@ export type SkippedFact = {
 
 // Words that mark private notes (pay, contract terms, residence status). A fact containing one is never
 // stored. Whole words only: "payments" or "B2B SaaS" in an achievement are not private.
+// "contract" is not a marker: in an engineer's evidence it is usually an API contract. Contract notes are caught
+// by their money and form words (PLN, zł, ZUS, UoP, paid). shortcut: a word list; `radar facts` lists what it
+// skipped, so add a word when a private note gets through.
 export const PRIVATE_MARKERS = [
   'salary',
+  'salaries',
   'pay',
+  'paid',
+  'wage',
+  'wages',
+  'compensation',
   'pln',
+  'zł',
+  'eur',
   'zus',
   'uop',
   'residence',
   'permit',
+  'visa',
   'karta',
 ];
-const PRIVATE = new RegExp(`\\b(${PRIVATE_MARKERS.join('|')})\\b`, 'i');
+// \b only knows ASCII letters and never matches after "ł", so word edges are Unicode lookarounds (as in location.ts)
+const PRIVATE = new RegExp(
+  `(?<!\\p{L})(${PRIVATE_MARKERS.join('|')})(?!\\p{L})`,
+  'iu',
+);
 
 export function privateMarker(text: string): string | null {
   return PRIVATE.exec(text)?.[1].toLowerCase() ?? null;
@@ -183,7 +198,7 @@ function sectionBody(markdown: string, name: string): string {
 // Replaces the facts of this profile version with the given ones and stores their vectors.
 // The version's scores go too: they point at the old fact ids (radar match makes new ones).
 export async function storeFacts(
-  db: pg.Client,
+  db: Db,
   facts: Fact[],
   version: string,
 ): Promise<{ id: number; heading: string; kind: FactKind }[]> {

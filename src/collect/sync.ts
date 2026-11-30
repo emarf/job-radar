@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 import {
   classifyLocation,
   DEFAULT_SPOKEN_LANGUAGES,
@@ -17,12 +17,15 @@ type ExistingRow = {
 // Call only after a successful fetch, inside the caller's transaction:
 // a failed fetch must not close the company's postings.
 export const syncCompany = async (
-  db: pg.Client,
+  db: Db,
   companyId: number,
-  postings: Posting[],
+  fetched: Posting[],
   now: Date,
   spokenLanguages: string[] = DEFAULT_SPOKEN_LANGUAGES,
 ): Promise<SyncResult> => {
+  // An id listed twice would break the unique key on the second insert and fail the company on every run.
+  // It happens when a paged list (SmartRecruiters) changes mid-fetch; the last copy wins.
+  const postings = [...new Map(fetched.map((p) => [p.atsJobId, p])).values()];
   const params = (posting: Posting, hash: string) =>
     rowParams(companyId, posting, hash, now, spokenLanguages);
   const result: SyncResult = { new: 0, changed: 0, closed: 0 };

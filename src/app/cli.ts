@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { Command } from 'commander';
+import { Command, InvalidArgumentError } from 'commander';
 import { ADAPTERS } from '../collect/adapters/index.ts';
 import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
 import { connect } from '../db.ts';
@@ -18,6 +18,18 @@ import {
   storeFacts,
   type Profile,
 } from '../match/profile.ts';
+
+// "2026-11-29": a day is enough for posting dates
+const day = (date: Date) => date.toISOString().slice(0, 10);
+
+// For --limit, --k and posting ids: a whole number from 1 to the Postgres integer limit. Otherwise commander
+// prints the error and exits, instead of "0 results" or a stack trace from Postgres.
+function positiveInt(value: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 2 ** 31 - 1)
+    throw new InvalidArgumentError('must be a whole number from 1');
+  return n;
+}
 
 const program = new Command('radar').description(
   'Find new job postings straight from company hiring systems',
@@ -137,7 +149,7 @@ program
           `${score}[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}`,
         );
         console.log(
-          `    #${p.id} ${p.url}${p.verdict === 'ok' ? '' : `  (${p.reason})`}`,
+          `    #${p.id} ${p.url}${p.publishedAt ? `  published ${day(p.publishedAt)}` : ''}${p.verdict === 'ok' ? '' : `  (${p.reason})`}`,
         );
       }
       console.log(
@@ -157,7 +169,7 @@ program
     'only postings first seen in this window: 12h, 2d, 1w',
   )
   .option('--all', 'also show postings whose location verdict is drop', false)
-  .option('--limit <n>', 'how many results', '20')
+  .option('--limit <n>', 'how many results', positiveInt, 20)
   .action(async (query: string, { since, all, limit }) => {
     const db = await connect();
     try {
@@ -168,7 +180,7 @@ program
           since: since ? parseSince(since, new Date()) : undefined,
           includeDropped: all,
         },
-        Number(limit),
+        limit,
       );
       for (const h of hits) {
         console.log(
@@ -190,7 +202,7 @@ program
     'score open postings against the target role in the profile and list the best ones',
   )
   .option('--since <window>', 'only score postings first seen in this window')
-  .option('--limit <n>', 'how many to list', '20')
+  .option('--limit <n>', 'how many to list', positiveInt, 20)
   .option('--profile <path>', 'profile file', 'profile.yaml')
   .action(async ({ since, limit, profile: profilePath }) => {
     const profile = readProfile(profilePath);
@@ -201,13 +213,15 @@ program
       const items = await listMatches(db, {
         version: profile.version,
         since: sinceDate,
-        limit: Number(limit),
+        limit,
       });
       for (const m of items) {
         console.log(
           `${m.score.toFixed(3)} [${m.verdict}] ${m.company} — ${m.title} — ${m.location || 'no location'}`,
         );
-        console.log(`    #${m.postingId} ${m.url}`);
+        console.log(
+          `    #${m.postingId} ${m.url}${m.publishedAt ? `  published ${day(m.publishedAt)}` : ''}`,
+        );
         console.log(
           `    evidence: ${m.topFacts.map((f) => `#${f.id} ${f.heading}`).join('; ')}`,
         );
@@ -223,23 +237,17 @@ program
 program
   .command('show')
   .description('print one posting with its full text')
-  .argument('<id>', 'posting id, the #number in radar new, search and match')
-  .action(async (id: string) => {
-    const postingId = Number(id);
-    // ids are Postgres integers: a bigger number would be a query error, not "not found"
-    if (
-      !Number.isInteger(postingId) ||
-      postingId < 1 ||
-      postingId > 2 ** 31 - 1
-    ) {
-      console.error(`id must be a posting number, got "${id}"`);
-      process.exit(1);
-    }
+  .argument(
+    '<id>',
+    'posting id, the #number in radar new, search and match',
+    positiveInt,
+  )
+  .action(async (postingId: number) => {
     const db = await connect();
     try {
       const p = await getPosting(db, postingId);
       if (!p) {
-        console.error(`no posting #${id}`);
+        console.error(`no posting #${postingId}`);
         process.exitCode = 1;
         return;
       }
@@ -247,8 +255,16 @@ program
       console.log(
         `${p.location || 'no location'} · [${p.verdict}] ${p.reason}`,
       );
+      if (p.department || p.salary)
+        console.log([p.department, p.salary].filter(Boolean).join(' · '));
       console.log(
-        `first seen ${p.firstSeenAt.toISOString().slice(0, 10)}${p.closedAt ? `, closed ${p.closedAt.toISOString().slice(0, 10)}` : ''}`,
+        [
+          p.publishedAt && `published ${day(p.publishedAt)}`,
+          `first seen ${day(p.firstSeenAt)}`,
+          p.closedAt && `closed ${day(p.closedAt)}`,
+        ]
+          .filter(Boolean)
+          .join(', '),
       );
       console.log(`${p.url}\n\n${p.description}`);
     } finally {
@@ -259,17 +275,21 @@ program
 program
   .command('label')
   .description('mark a posting as a fit or not, for radar eval')
-  .argument('<id>', 'posting id, the #number in radar new, search and match')
+  .argument(
+    '<id>',
+    'posting id, the #number in radar new, search and match',
+    positiveInt,
+  )
   .argument('<label>', 'fit or no')
   .option('--note <text>', 'why, in a few words')
-  .action(async (id: string, label: string, { note }) => {
+  .action(async (id: number, label: string, { note }) => {
     if (label !== 'fit' && label !== 'no') {
       console.error(`label must be fit or no, got "${label}"`);
       process.exit(1);
     }
     const db = await connect();
     try {
-      await setLabel(db, Number(id), label, note ?? null);
+      await setLabel(db, id, label, note ?? null);
       console.log(`#${id} labeled ${label}`);
     } catch (error) {
       // 23503: the posting id does not exist (foreign key)
@@ -284,13 +304,18 @@ program
 program
   .command('eval')
   .description('measure how well radar match ranks your labeled postings')
-  .option('--k <n>', 'how many top labeled postings to look at', '10')
+  .option(
+    '--k <n>',
+    'how many top labeled postings to look at',
+    positiveInt,
+    10,
+  )
   .option('--profile <path>', 'profile file', 'profile.yaml')
   .action(async ({ k, profile: profilePath }) => {
     const { version, target } = readProfile(profilePath);
     const db = await connect();
     try {
-      const e = await evaluate(db, version, Number(k));
+      const e = await evaluate(db, version, k);
       const pct = (x: number) => `${Math.round(x * 100)}%`;
       console.log(`profile ${version}, target "${target}"`);
       console.log(

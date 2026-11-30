@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { connect } from '../db.ts';
+import { connectPool } from '../db.ts';
 import { loadProfile } from '../match/profile.ts';
 import { buildMcpServer } from './mcp.ts';
 
@@ -8,7 +8,7 @@ import { buildMcpServer } from './mcp.ts';
 // print there; messages go to stderr. profile.yaml is read from the repo root, wherever the client starts us.
 const root = path.resolve(import.meta.dirname, '../..');
 const profile = loadProfile(path.join(root, 'profile.yaml'));
-const db = await connect();
+const db = connectPool();
 const server = buildMcpServer(db, profile);
 await server.connect(new StdioServerTransport());
 console.error(`radar MCP server ready (profile ${profile.version})`);

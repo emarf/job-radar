@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 
 export type NewPosting = {
   id: number;
@@ -9,6 +9,8 @@ export type NewPosting = {
   reason: string;
   url: string;
   firstSeenAt: Date;
+  // when the company published it; much older than firstSeenAt means a relisted or long-open posting
+  publishedAt: Date | null;
   score: number | null; // only with sortByScoreOf; null when the posting has no score yet
 };
 
@@ -32,7 +34,7 @@ export function parseSince(value: string, now: Date): Date {
 // Open, non-baseline postings of active companies first seen after `since`; ok before unclear, newest first.
 // `drop` only with includeDropped. With sortByScoreOf (a profile version): best score first, unscored last.
 export async function listNewPostings(
-  db: pg.Client,
+  db: Db,
   since: Date,
   includeDropped: boolean,
   sortByScoreOf?: string,
@@ -40,7 +42,7 @@ export async function listNewPostings(
   const { rows } = await db.query<NewPosting>(
     `SELECT p.id, c.name AS company, p.title, p.location,
             p.location_verdict AS verdict, p.location_reason AS reason,
-            p.url, p.first_seen_at AS "firstSeenAt", m.score
+            p.url, p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", m.score
      FROM postings p JOIN companies c ON c.id = p.company_id
      LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $3
      WHERE p.first_seen_at >= $1 AND p.closed_at IS NULL AND NOT p.baseline AND c.active

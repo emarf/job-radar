@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 
 export type Label = 'fit' | 'no';
 
@@ -28,7 +28,7 @@ export function recallOfFits(
 
 // Stores or replaces the candidate's label for a posting.
 export async function setLabel(
-  db: pg.Client,
+  db: Db,
   postingId: number,
   label: Label,
   note: string | null,
@@ -53,7 +53,7 @@ export type Evaluation = {
 // Measures one profile version's ranking against the labels. Only labeled postings that have a score
 // count: a fit that was never scored cannot be ranked, so it is reported as unscored instead.
 export async function evaluate(
-  db: pg.Client,
+  db: Db,
   version: string,
   k = 10,
 ): Promise<Evaluation> {

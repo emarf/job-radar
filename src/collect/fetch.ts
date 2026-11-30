@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 import { ADAPTERS } from './adapters/index.ts';
 import type { CompanyConfig } from './companies.ts';
 import { syncCompany, type SyncResult } from './sync.ts';
@@ -15,7 +15,7 @@ export type FetchOutcome = {
 // Fetches and syncs one company. Must run inside a transaction: the CLI opens one per company.
 // A failed fetch or sync does not throw: it is recorded in fetch_runs and returned as ok: false.
 export async function runFetch(
-  db: pg.Client,
+  db: Db,
   company: CompanyConfig,
   fetchFn: typeof fetch,
   now: Date,
@@ -89,7 +89,7 @@ export async function runFetch(
 // Companies dropped from the file stay in the database (their history is kept) but go inactive,
 // which hides their postings from new, search and the API. Listed ones become active again.
 export async function markActiveCompanies(
-  db: pg.Client,
+  db: Db,
   companies: CompanyConfig[],
 ): Promise<void> {
   await db.query(
@@ -99,7 +99,7 @@ export async function markActiveCompanies(
   );
 }
 
-async function upsertCompany(db: pg.Client, c: CompanyConfig): Promise<number> {
+async function upsertCompany(db: Db, c: CompanyConfig): Promise<number> {
   const { rows } = await db.query<{ id: number }>(
     `INSERT INTO companies (name, ats, board) VALUES ($1, $2, $3)
      ON CONFLICT (ats, board) DO UPDATE SET name = EXCLUDED.name, active = true
@@ -109,10 +109,7 @@ async function upsertCompany(db: pg.Client, c: CompanyConfig): Promise<number> {
   return rows[0].id;
 }
 
-async function hasSuccessfulRun(
-  db: pg.Client,
-  companyId: number,
-): Promise<boolean> {
+async function hasSuccessfulRun(db: Db, companyId: number): Promise<boolean> {
   const { rows } = await db.query<{ exists: boolean }>(
     "SELECT EXISTS (SELECT 1 FROM fetch_runs WHERE company_id = $1 AND status = 'ok')",
     [companyId],

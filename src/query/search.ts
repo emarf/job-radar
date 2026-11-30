@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 import { embedQuery } from '../enrich/embed.ts';
 
 export type SearchFilters = { since?: Date; includeDropped?: boolean };
@@ -40,7 +40,7 @@ const VECTOR_SQL = `
   LIMIT ${CANDIDATES}`;
 
 export async function search(
-  db: pg.Client,
+  db: Db,
   query: string,
   filters: SearchFilters = {},
   limit = 20,

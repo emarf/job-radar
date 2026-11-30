@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 import { embedQuery } from '../enrich/embed.ts';
 import type { Profile } from './profile.ts';
 
@@ -15,7 +15,7 @@ export const UNCLEAR_PENALTY = 0.02;
 // 5,819 real postings, adding them separated frontend from backend roles worse.
 // Returns how many postings were scored.
 export async function matchAll(
-  db: pg.Client,
+  db: Db,
   profile: Profile,
   since?: Date,
 ): Promise<number> {

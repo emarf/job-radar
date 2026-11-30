@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 
 export type PostingSummary = {
   id: number;
@@ -20,7 +20,7 @@ export type ListFilters = { since?: Date; includeDropped?: boolean };
 // "rows after the last one I saw", not OFFSET, so postings arriving between pages never cause
 // repeats or gaps.
 export async function listPostings(
-  db: pg.Client,
+  db: Db,
   filters: ListFilters,
   limit: number,
   after?: PageEnd,
@@ -57,18 +57,21 @@ export async function listPostings(
 }
 
 // One posting with its full text, open or closed; undefined if the id does not exist.
-export async function getPosting(db: pg.Client, id: number) {
+export async function getPosting(db: Db, id: number) {
   const { rows } = await db.query<
     PostingSummary & {
       reason: string;
       description: string;
+      salary: string | null;
+      department: string | null;
+      publishedAt: Date | null;
       closedAt: Date | null;
     }
   >(
     `SELECT p.id, c.name AS company, p.title, p.location,
             p.location_verdict AS verdict, p.location_reason AS reason, p.url,
-            p.description_text AS description, p.first_seen_at AS "firstSeenAt",
-            p.closed_at AS "closedAt"
+            p.description_text AS description, p.salary_text AS salary, p.department,
+            p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", p.closed_at AS "closedAt"
      FROM postings p JOIN companies c ON c.id = p.company_id
      WHERE p.id = $1`,
     [id],

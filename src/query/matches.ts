@@ -1,4 +1,4 @@
-import type pg from 'pg';
+import type { Db } from '../db.ts';
 
 export type MatchItem = {
   postingId: number;
@@ -7,6 +7,7 @@ export type MatchItem = {
   location: string;
   verdict: string;
   url: string;
+  publishedAt: Date | null;
   score: number;
   topFacts: { id: number; heading: string }[];
 };
@@ -16,14 +17,14 @@ export type MatchItem = {
 // The same role posted once per city is listed once, its best-scored copy (as in search).
 // newOnly leaves out baseline postings (open before the radar first saw the company), as radar new does.
 export async function listMatches(
-  db: pg.Client,
+  db: Db,
   options: { version?: string; since?: Date; limit: number; newOnly?: boolean },
 ): Promise<MatchItem[]> {
   const { rows } = await db.query<MatchItem>(
     `SELECT * FROM (
      SELECT DISTINCT ON (c.name, lower(p.title))
             p.id AS "postingId", c.name AS company, p.title, p.location,
-            p.location_verdict AS verdict, p.url, m.score,
+            p.location_verdict AS verdict, p.url, p.published_at AS "publishedAt", m.score,
             ARRAY(SELECT json_build_object('id', f.id, 'heading', f.heading)
                   FROM unnest(m.top_fact_ids) WITH ORDINALITY AS t(id, n)
                   JOIN profile_facts f ON f.id = t.id
@@ -55,7 +56,7 @@ type FactText = { id: number; heading: string; text: string };
 // What an explanation of one posting's fit may use: its stored top strengths and every gap of the version.
 // undefined if the posting does not exist; facts empty if it has no score for this version.
 export async function matchContext(
-  db: pg.Client,
+  db: Db,
   version: string,
   postingId: number,
 ): Promise<

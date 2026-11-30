@@ -56,8 +56,19 @@ describe('privateMarker', () => {
     ['Previous pay: 23,500 PLN/month', 'pay'],
     ['Waiting for the residence permit', 'residence'],
     ['Salary expectations', 'salary'],
+    ['Expected salaries: 25k net', 'salaries'],
+    ['Paid 30k zł per month on B2B', 'paid'],
+    ['Rate: 30k zł per month', 'zł'],
+    ['Compensation: 120k EUR', 'compensation'],
+    ['Need visa sponsorship', 'visa'],
   ])('finds a marker in %j', (text, marker) => {
     expect(privateMarker(text)).toBe(marker);
+  });
+
+  it('does not treat an API contract as a contract note', () => {
+    expect(privateMarker('Agreed the API contract with the backend team')).toBe(
+      null,
+    );
   });
 
   it('ignores markers inside other words and B2B as a product type', () => {

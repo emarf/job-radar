@@ -1,7 +1,7 @@
 import { buildApp } from './api.ts';
-import { connect } from '../db.ts';
+import { connectPool } from '../db.ts';
 
-const db = await connect();
+const db = connectPool();
 const app = buildApp(db);
 app.addHook('onClose', () => db.end());
 

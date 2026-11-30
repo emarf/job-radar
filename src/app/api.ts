@@ -1,5 +1,5 @@
+import type { Db } from '../db.ts';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type pg from 'pg';
 import { parseSince } from '../query/new-postings.ts';
 import { getPosting, listPostings, type PageEnd } from '../query/postings.ts';
 import { listMatches } from '../query/matches.ts';
@@ -50,8 +50,9 @@ const ID_SCHEMA = {
   },
 } as const;
 
-// shortcut: one pg.Client serves every request one query at a time; switch to pg.Pool if the API gets real traffic.
-export function buildApp(db: pg.Client): FastifyInstance {
+// shortcut: the server passes a pool of one connection, so requests run one query at a time; raise max if the
+// API gets real traffic (search's SET then needs a client checked out per request).
+export function buildApp(db: Db): FastifyInstance {
   const app = Fastify();
 
   app.get<{ Querystring: ListQuery }>(

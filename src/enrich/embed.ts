@@ -1,8 +1,8 @@
+import type { Db } from '../db.ts';
 import {
   pipeline,
   type FeatureExtractionPipeline,
 } from '@huggingface/transformers';
-import type pg from 'pg';
 
 export const EMBED_MODEL = 'Xenova/bge-small-en-v1.5';
 export const EMBED_DIM = 384;
@@ -85,7 +85,7 @@ export function textForEmbedding(
 // Embeds open postings that have no vector yet or whose text changed since. Returns how many.
 // shortcut: a vector is not redone when only the company's boilerplate set changes; fine while
 // boilerplate is stable, re-embed everything (DELETE FROM posting_embeddings) if it drifts.
-export async function embedPending(db: pg.Client): Promise<number> {
+export async function embedPending(db: Db): Promise<number> {
   const boilerplateByCompany = new Map<number, Set<string>>();
   let total = 0;
   for (;;) {

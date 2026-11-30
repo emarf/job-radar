@@ -72,7 +72,8 @@ type Rule = {
 
 // Order matters: the first matching rule wins. Hard "no" first, then the "yes" rules, then on-site elsewhere.
 const RULES: Rule[] = [
-  // a multi-location posting that also lists Poland or the EU is not US-only
+  // a posting that also lists Poland or the EU is not US-only, whatever its text says: one sentence like
+  // "for US-based candidates, the range is…" would otherwise hide a European job
   {
     verdict: 'drop',
     reason: 'US location',
@@ -82,13 +83,16 @@ const RULES: Rule[] = [
   {
     verdict: 'drop',
     reason: 'US only',
-    test: ({ text }) => US_ONLY_TEXT.test(text),
+    test: ({ location: l, text }) =>
+      US_ONLY_TEXT.test(text) && !POLAND.test(l) && !EU.test(l),
   },
   {
     verdict: 'drop',
     reason: 'US time zone',
-    test: ({ text, rawText }) =>
-      US_TIME_ZONE_ABBR.test(rawText) || US_TIME_ZONE_NAMES.test(text),
+    test: ({ location: l, text, rawText }) =>
+      (US_TIME_ZONE_ABBR.test(rawText) || US_TIME_ZONE_NAMES.test(text)) &&
+      !POLAND.test(l) &&
+      !EU.test(l),
   },
   {
     verdict: 'drop',
