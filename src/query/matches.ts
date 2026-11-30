@@ -24,7 +24,7 @@ export async function listMatches(
     `SELECT * FROM (
      SELECT DISTINCT ON (c.name, lower(p.title))
             p.id AS "postingId", c.name AS company, p.title, p.location,
-            p.location_verdict AS verdict, p.url, p.published_at AS "publishedAt", m.score,
+            p.verdict, p.url, p.published_at AS "publishedAt", m.score,
             ARRAY(SELECT json_build_object('id', f.id, 'heading', f.heading)
                   FROM unnest(m.top_fact_ids) WITH ORDINALITY AS t(id, n)
                   JOIN profile_facts f ON f.id = t.id
@@ -34,7 +34,7 @@ export async function listMatches(
      JOIN companies c ON c.id = p.company_id
      WHERE m.profile_version = COALESCE($1,
              (SELECT profile_version FROM matches ORDER BY created_at DESC LIMIT 1))
-       AND p.closed_at IS NULL AND c.active AND p.location_verdict <> 'drop'
+       AND p.closed_at IS NULL AND c.active AND p.verdict <> 'drop'
        AND ($2::timestamptz IS NULL OR p.first_seen_at >= $2)
        AND NOT ($4 AND p.baseline)
      ORDER BY c.name, lower(p.title), m.score DESC, p.id

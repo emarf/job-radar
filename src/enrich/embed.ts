@@ -82,12 +82,28 @@ export function textForEmbedding(
   return `${title}\n${(role || description).slice(0, 2000)}`;
 }
 
-// Embeds open postings that have no vector yet or whose text changed since. Returns how many.
+// Open postings with no vector yet, or one made from older text or another model
+const PENDING = `
+  FROM postings p
+  LEFT JOIN posting_embeddings e ON e.posting_id = p.id
+  WHERE p.closed_at IS NULL
+    AND (e.posting_id IS NULL OR e.content_hash <> p.content_hash OR e.model <> $1)`;
+
+// Embeds the pending postings in batches and returns how many. onBatch hears after each batch how many are
+// done out of how many were pending at the start: a first fetch of many companies takes minutes.
 // shortcut: a vector is not redone when only the company's boilerplate set changes; fine while
 // boilerplate is stable, re-embed everything (DELETE FROM posting_embeddings) if it drifts.
-export async function embedPending(db: Db): Promise<number> {
+export async function embedPending(
+  db: Db,
+  onBatch?: (done: number, pending: number) => void,
+): Promise<number> {
   const boilerplateByCompany = new Map<number, Set<string>>();
   let total = 0;
+  const { rows: counted } = await db.query<{ pending: number }>(
+    `SELECT count(*)::int AS pending ${PENDING}`,
+    [EMBED_MODEL],
+  );
+  const pending = counted[0].pending;
   for (;;) {
     const { rows } = await db.query<{
       id: number;
@@ -97,10 +113,7 @@ export async function embedPending(db: Db): Promise<number> {
       content_hash: string;
     }>(
       `SELECT p.id, p.company_id, p.title, p.description_text, p.content_hash
-       FROM postings p
-       LEFT JOIN posting_embeddings e ON e.posting_id = p.id
-       WHERE p.closed_at IS NULL
-         AND (e.posting_id IS NULL OR e.content_hash <> p.content_hash OR e.model <> $1)
+       ${PENDING}
        ORDER BY p.company_id, p.id
        LIMIT $2`,
       [EMBED_MODEL, BATCH],
@@ -141,5 +154,6 @@ export async function embedPending(db: Db): Promise<number> {
       );
     }
     total += rows.length;
+    onBatch?.(total, pending);
   }
 }

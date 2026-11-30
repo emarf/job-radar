@@ -27,12 +27,12 @@ export async function listPostings(
 ): Promise<{ items: PostingSummary[]; next: PageEnd | null }> {
   const { rows } = await db.query<PostingSummary & { pageTs: string }>(
     `SELECT p.id, c.name AS company, p.title, p.location,
-            p.location_verdict AS verdict, p.url, p.first_seen_at AS "firstSeenAt",
+            p.verdict, p.url, p.first_seen_at AS "firstSeenAt",
             p.first_seen_at::text AS "pageTs"
      FROM postings p JOIN companies c ON c.id = p.company_id
      WHERE p.closed_at IS NULL AND c.active
        AND ($1::timestamptz IS NULL OR p.first_seen_at >= $1)
-       AND ($2 OR p.location_verdict <> 'drop')
+       AND ($2 OR p.verdict <> 'drop')
        AND ($3::timestamptz IS NULL OR (p.first_seen_at, p.id) < ($3, $4))
      ORDER BY p.first_seen_at DESC, p.id DESC
      LIMIT $5`,
@@ -69,7 +69,7 @@ export async function getPosting(db: Db, id: number) {
     }
   >(
     `SELECT p.id, c.name AS company, p.title, p.location,
-            p.location_verdict AS verdict, p.location_reason AS reason, p.url,
+            p.verdict, p.verdict_reason AS reason, p.url,
             p.description_text AS description, p.salary_text AS salary, p.department,
             p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", p.closed_at AS "closedAt"
      FROM postings p JOIN companies c ON c.id = p.company_id

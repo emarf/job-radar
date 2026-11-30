@@ -8,12 +8,15 @@ Postgres full-text + pgvector, merged with reciprocal rank fusion). Postings are
 the ranking is measured on your own labels, and Claude Code reads it all through an MCP server. Embeddings are
 computed locally; nothing is sent to an LLM.
 
-The verdict checks the role first, then the location. The role rule reads the title: not an engineering job
+The verdict combines two rules, each stored in its own column. The role rule reads the title: not an engineering job
 (manager, sales, designer…), too junior, or an engineering job off the candidate's stack (Android, backend,
 Rust…) is `drop`, unless the title also names the own stack ("Full-Stack Engineer, Python" stays). The location
 rule keeps Warsaw, remote in Poland and remote in the EU, and drops the US, a required language the candidate does
 not speak, on-site elsewhere and remote in a named country other than Poland. Both are keyword lists in
-`src/enrich/role.ts` and `src/enrich/location.ts`; `radar new --all` shows every drop with its reason. Both run
+`src/enrich/role.ts` and `src/enrich/location.ts`. They land in `role_reason` and `location_verdict`, and
+Postgres computes `verdict` from both (a generated column: `drop` when the role does not fit, else the location
+verdict), so every query filters on that one column and none can forget a rule. `radar new --all` shows every drop
+with its reason. Both run
 on every fetch, so a changed rule applies after the next `radar fetch`. Embedding similarity alone ranked PM and
 sales roles at the same company close to frontend ones (0.66 against 0.86), so the title rule runs before scoring.
 

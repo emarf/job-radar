@@ -41,14 +41,14 @@ export async function listNewPostings(
 ): Promise<NewPosting[]> {
   const { rows } = await db.query<NewPosting>(
     `SELECT p.id, c.name AS company, p.title, p.location,
-            p.location_verdict AS verdict, p.location_reason AS reason,
+            p.verdict, p.verdict_reason AS reason,
             p.url, p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", m.score
      FROM postings p JOIN companies c ON c.id = p.company_id
      LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $3
      WHERE p.first_seen_at >= $1 AND p.closed_at IS NULL AND NOT p.baseline AND c.active
-       AND ($2 OR p.location_verdict <> 'drop')
+       AND ($2 OR p.verdict <> 'drop')
      ORDER BY m.score DESC NULLS LAST,
-              CASE p.location_verdict WHEN 'ok' THEN 0 WHEN 'unclear' THEN 1 ELSE 2 END,
+              CASE p.verdict WHEN 'ok' THEN 0 WHEN 'unclear' THEN 1 ELSE 2 END,
               p.first_seen_at DESC, p.id DESC`,
     [since, includeDropped, sortByScoreOf ?? null],
   );

@@ -31,7 +31,7 @@ export async function matchAll(
   const target = await embedQuery(profile.target);
   const result = await db.query(
     `WITH open_postings AS (
-       SELECT p.id, p.location_verdict, p.first_seen_at, e.embedding
+       SELECT p.id, p.verdict, p.first_seen_at, e.embedding
        FROM postings p
        JOIN companies c ON c.id = p.company_id
        JOIN posting_embeddings e ON e.posting_id = p.id
@@ -48,13 +48,13 @@ export async function matchAll(
      INSERT INTO matches (posting_id, profile_version, score, top_fact_ids)
      SELECT o.id, $2,
             1 - (o.embedding <=> $1)
-              - CASE WHEN o.location_verdict = 'unclear' THEN $3::float8 ELSE 0 END,
+              - CASE WHEN o.verdict = 'unclear' THEN $3::float8 ELSE 0 END,
             ARRAY(SELECT s.id FROM fact_stats s
                   ORDER BY (1 - (s.embedding <=> o.embedding) - s.mean) / NULLIF(s.sd, 0) DESC NULLS LAST,
                            s.embedding <=> o.embedding
                   LIMIT 3)
      FROM open_postings o
-     WHERE o.location_verdict <> 'drop'
+     WHERE o.verdict <> 'drop'
        AND ($4::timestamptz IS NULL OR o.first_seen_at >= $4)
      ON CONFLICT (posting_id, profile_version) DO UPDATE
        SET score = EXCLUDED.score, top_fact_ids = EXCLUDED.top_fact_ids,

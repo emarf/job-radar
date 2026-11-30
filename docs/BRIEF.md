@@ -228,8 +228,8 @@ Change detection: `content_hash` of the normalized text; a posting missing from 
 
 **Filters after the first real use (2026-11-30).** A review of the first week found PM, sales and Android roles
 scored 0.6+ and 645 postings `unclear` because their country was not on any list. Added: `src/enrich/role.ts`
-(`roleMismatch(title)`, run in sync before `classifyLocation`, stored as a `drop` with reason `role: …` in the same
-verdict columns), a country/region/city list in `location.ts` (remote in a named place that is not Poland is
+(`roleMismatch(title)`; since migration 0008 stored in its own `role_reason` column, with generated `verdict` and
+`verdict_reason` columns combining role and location that every query filters on), a country/region/city list in `location.ts` (remote in a named place that is not Poland is
 `drop`), and `radar show <id>`. On Raman's data: 994 open non-drop postings → 99 (65 ok, 34 unclear), none of the
 15 `fit` labels dropped. Next from the same review: `radar applied` with repost detection, then more labels and
 several target roles.

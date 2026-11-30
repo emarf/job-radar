@@ -22,7 +22,7 @@ const RRF_K = 60; // standard RRF constant: damps the gap between rank 1 and ran
 const FILTERS = `p.closed_at IS NULL
   AND p.company_id IN (SELECT id FROM companies WHERE active)
   AND ($2::timestamptz IS NULL OR p.first_seen_at >= $2)
-  AND ($3 OR p.location_verdict <> 'drop')`;
+  AND ($3 OR p.verdict <> 'drop')`;
 
 // Keyword search. Any query word may match (OR); more matches and title matches rank higher.
 const KEYWORD_SQL = `
@@ -68,7 +68,7 @@ export async function search(
 
   const { rows } = await db.query<Omit<SearchHit, 'score'>>(
     `SELECT p.id AS "postingId", p.title, c.name AS company, p.location,
-            p.location_verdict AS verdict, p.url
+            p.verdict, p.url
      FROM postings p JOIN companies c ON c.id = p.company_id
      WHERE p.id = ANY($1)`,
     [[...scores.keys()]],

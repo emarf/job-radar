@@ -66,7 +66,7 @@ export const syncCompany = async (
   return result;
 };
 
-// The same 14 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
+// The same 15 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
 function rowParams(
   companyId: number,
   p: Posting,
@@ -74,17 +74,13 @@ function rowParams(
   now: Date,
   spokenLanguages: string[],
 ) {
-  // One verdict for "can and would the candidate take this job": the role first, then the location.
-  // Stored in location_verdict/location_reason, so every filter on drop also hides wrong roles.
-  const role = roleMismatch(p.title);
-  const { verdict, reason } = role
-    ? { verdict: 'drop', reason: role }
-    : classifyLocation(
-        p.location,
-        p.remote,
-        p.descriptionText,
-        spokenLanguages,
-      );
+  // Both are stored apart; Postgres combines them into the verdict column every filter reads.
+  const { verdict, reason } = classifyLocation(
+    p.location,
+    p.remote,
+    p.descriptionText,
+    spokenLanguages,
+  );
   return [
     companyId,
     p.atsJobId,
@@ -100,6 +96,7 @@ function rowParams(
     now,
     verdict,
     reason,
+    roleMismatch(p.title),
   ];
 }
 
@@ -107,8 +104,8 @@ const INSERT_SQL = `
   INSERT INTO postings (
     company_id, ats_job_id, title, location, remote, department, url,
     description_text, salary_text, content_hash, published_at,
-    first_seen_at, last_seen_at, location_verdict, location_reason
-  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14)
+    first_seen_at, last_seen_at, location_verdict, location_reason, role_reason
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15)
 `;
 
 // SET expressions all see the row as it was before the update, so CASE reads the old closed_at
@@ -126,6 +123,7 @@ const UPDATE_SQL = `
     last_seen_at = $12,
     location_verdict = $13,
     location_reason = $14,
+    role_reason = $15,
     first_seen_at = CASE WHEN closed_at IS NOT NULL THEN $12 ELSE first_seen_at END,
     -- a baseline posting that closed and came back is new, so radar new must show it
     baseline = baseline AND closed_at IS NULL,

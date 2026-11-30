@@ -90,7 +90,11 @@ describe('embedPending', () => {
   });
 
   it('embeds open postings once and again after their text changes', async () => {
-    expect(await embedPending(db)).toBe(1); // the closed one is skipped
+    const progress: [number, number][] = [];
+    expect(
+      await embedPending(db, (done, pending) => progress.push([done, pending])),
+    ).toBe(1); // the closed one is skipped
+    expect(progress).toEqual([[1, 1]]);
     expect(await embedPending(db)).toBe(0);
 
     await db.query(

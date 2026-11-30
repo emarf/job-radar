@@ -113,6 +113,29 @@ describe('syncCompany', () => {
     expect((await postingRow('b')).closed_at).toEqual(DAY2);
   });
 
+  it('stores the role apart from the location, and drops by either', async () => {
+    await syncCompany(
+      db,
+      companyId,
+      [makePosting('pm', { title: 'Senior Product Manager' })],
+      DAY1,
+    );
+
+    const { rows } = await db.query(
+      `SELECT location_verdict, role_reason, verdict, verdict_reason FROM postings
+       WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(rows).toEqual([
+      {
+        location_verdict: 'ok', // Warsaw: the location is still judged on its own
+        role_reason: 'manager',
+        verdict: 'drop',
+        verdict_reason: 'role: manager',
+      },
+    ]);
+  });
+
   it('stores the location verdict and reason', async () => {
     await syncCompany(
       db,

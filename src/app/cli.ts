@@ -31,6 +31,13 @@ function positiveInt(value: string): number {
   return n;
 }
 
+// "embedding 1200/9303 postings", rewritten in place on one line; nothing when the output goes to a file or pipe
+function showProgress(done: number, pending: number) {
+  if (!process.stdout.isTTY) return;
+  process.stdout.write(`\rembedding ${done}/${pending} postings`);
+  if (done >= pending) process.stdout.write('\n');
+}
+
 const program = new Command('radar').description(
   'Find new job postings straight from company hiring systems',
 );
@@ -95,7 +102,7 @@ program
         `\n${companies.length} companies: ${totals.new} new, ${totals.changed} changed, ` +
           `${totals.closed} closed, ${totals.failed} failed`,
       );
-      console.log(`${await embedPending(db)} postings embedded`);
+      console.log(`${await embedPending(db, showProgress)} postings embedded`);
     } finally {
       await db.end();
     }
@@ -110,7 +117,7 @@ program
     const db = await connect();
     try {
       const started = Date.now();
-      const count = await embedPending(db);
+      const count = await embedPending(db, showProgress);
       console.log(
         `${count} postings embedded in ${Math.round((Date.now() - started) / 1000)} s`,
       );
