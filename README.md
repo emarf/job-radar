@@ -20,6 +20,11 @@ with its reason. Both run
 on every fetch, so a changed rule applies after the next `radar fetch`. Embedding similarity alone ranked PM and
 sales roles at the same company close to frontend ones (0.66 against 0.86), so the title rule runs before scoring.
 
+A third rule only adds a hint: `needs` lists technologies outside the candidate's stack (Angular, Python, React
+Native…) that the title names or the text mentions at least twice, and `radar new`, `match` and `show` print it
+as `needs: Angular`. It does not change the score: on 72 labels a 0.02 penalty per tag moved only two postings in
+the top 20, too few to trust.
+
 ## Setup
 
 Needs Node 24+, pnpm and Docker.

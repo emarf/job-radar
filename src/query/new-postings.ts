@@ -11,6 +11,7 @@ export type NewPosting = {
   firstSeenAt: Date;
   // when the company published it; much older than firstSeenAt means a relisted or long-open posting
   publishedAt: Date | null;
+  needs: string[]; // technologies outside the candidate's stack it asks for, a hint
   score: number | null; // only with sortByScoreOf; null when the posting has no score yet
 };
 
@@ -42,7 +43,7 @@ export async function listNewPostings(
   const { rows } = await db.query<NewPosting>(
     `SELECT p.id, c.name AS company, p.title, p.location,
             p.verdict, p.verdict_reason AS reason,
-            p.url, p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", m.score
+            p.url, p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", p.needs, m.score
      FROM postings p JOIN companies c ON c.id = p.company_id
      LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $3
      WHERE p.first_seen_at >= $1 AND p.closed_at IS NULL AND NOT p.baseline AND c.active

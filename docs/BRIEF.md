@@ -234,6 +234,12 @@ scored 0.6+ and 645 postings `unclear` because their country was not on any list
 15 `fit` labels dropped. Next from the same review: `radar applied` with repost detection, then more labels and
 several target roles.
 
+**Labels round two (2026-12-03).** 72 labels (29 fit, 43 no). The role list gained the words every one of them
+was a no for (analytics, business systems, GTM, legal, enablement, trust & safety, incident, infra, platform,
+pipelines, observability, distributed systems): open non-drop postings 129 → 96, no fit dropped. Migration 0009
+adds `needs text[]` from `src/enrich/needs.ts` (title, or 2+ mentions in the text), shown as a hint only.
+precision@10 70% against a 40% base rate.
+
 v2 ideas, not designed here: React UI + dashboard; scheduler; HN source; company discovery; Claude API path for
 explanations; Notion read for applications.
 

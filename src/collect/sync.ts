@@ -3,6 +3,7 @@ import {
   classifyLocation,
   DEFAULT_SPOKEN_LANGUAGES,
 } from '../enrich/location.ts';
+import { offStackNeeds } from '../enrich/needs.ts';
 import { roleMismatch } from '../enrich/role.ts';
 import { contentHash, type Posting } from './posting.ts';
 
@@ -66,7 +67,7 @@ export const syncCompany = async (
   return result;
 };
 
-// The same 15 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
+// The same 16 values for INSERT_SQL and UPDATE_SQL: $1 and $2 find the row, the rest are its fields
 function rowParams(
   companyId: number,
   p: Posting,
@@ -97,6 +98,7 @@ function rowParams(
     verdict,
     reason,
     roleMismatch(p.title),
+    offStackNeeds(p.title, p.descriptionText),
   ];
 }
 
@@ -104,8 +106,8 @@ const INSERT_SQL = `
   INSERT INTO postings (
     company_id, ats_job_id, title, location, remote, department, url,
     description_text, salary_text, content_hash, published_at,
-    first_seen_at, last_seen_at, location_verdict, location_reason, role_reason
-  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15)
+    first_seen_at, last_seen_at, location_verdict, location_reason, role_reason, needs
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15, $16)
 `;
 
 // SET expressions all see the row as it was before the update, so CASE reads the old closed_at
@@ -124,6 +126,7 @@ const UPDATE_SQL = `
     location_verdict = $13,
     location_reason = $14,
     role_reason = $15,
+    needs = $16,
     first_seen_at = CASE WHEN closed_at IS NOT NULL THEN $12 ELSE first_seen_at END,
     -- a baseline posting that closed and came back is new, so radar new must show it
     baseline = baseline AND closed_at IS NULL,

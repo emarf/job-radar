@@ -8,6 +8,7 @@ export type MatchItem = {
   verdict: string;
   url: string;
   publishedAt: Date | null;
+  needs: string[];
   score: number;
   topFacts: { id: number; heading: string }[];
 };
@@ -24,7 +25,7 @@ export async function listMatches(
     `SELECT * FROM (
      SELECT DISTINCT ON (c.name, lower(p.title))
             p.id AS "postingId", c.name AS company, p.title, p.location,
-            p.verdict, p.url, p.published_at AS "publishedAt", m.score,
+            p.verdict, p.url, p.published_at AS "publishedAt", p.needs, m.score,
             ARRAY(SELECT json_build_object('id', f.id, 'heading', f.heading)
                   FROM unnest(m.top_fact_ids) WITH ORDINALITY AS t(id, n)
                   JOIN profile_facts f ON f.id = t.id

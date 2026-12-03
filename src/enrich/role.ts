@@ -17,14 +17,16 @@ const ENGINEERING = any(
 const NOT_IC = any(
   'manager|director|head|vp|vice president|chief|cto|recruiter|recruiting|talent|designer|analyst|scientist|' +
     'sales|account|marketing|product owner|support|solutions|consultant|consulting|customer|value|advocate|relations|' +
-    'partner|field|forward deployed|demo|people|it',
+    'partner|field|forward deployed|demo|people|it|analytics|business systems|gtm|legal|enablement|' +
+    'trust (?:&|and) safety|incident',
 );
 const TOO_JUNIOR = any(
   'junior|intern|internship|graduate|trainee|apprentice|working student|werkstudent',
 );
 const OFF_STACK = any(
   'android|ios|mobile|machine learning|ml|data|security|embedded|firmware|hardware|devops|sre|' +
-    'site reliability|reliability|sysadmin|gameplay|game|audio|research|infrastructure|cloud|network|qa|test|salesforce|sap|\\.net|java|golang|go|python|' +
+    'site reliability|reliability|sysadmin|gameplay|game|audio|research|infrastructure|infra|platform|' +
+    'pipelines|observability|distributed systems|cloud|network|qa|test|salesforce|sap|\\.net|java|golang|go|python|' +
     'ruby|php|c\\+\\+|c#|rust|scala|kotlin|elixir|vue|angular|backend|back[- ]end',
 );
 

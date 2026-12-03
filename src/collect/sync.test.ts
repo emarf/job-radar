@@ -113,6 +113,21 @@ describe('syncCompany', () => {
     expect((await postingRow('b')).closed_at).toEqual(DAY2);
   });
 
+  it('stores the off-stack technologies a posting asks for', async () => {
+    await syncCompany(
+      db,
+      companyId,
+      [makePosting('ng', { descriptionText: 'Angular apps. Strong Angular.' })],
+      DAY1,
+    );
+
+    const { rows } = await db.query(
+      'SELECT needs FROM postings WHERE company_id = $1',
+      [companyId],
+    );
+    expect(rows).toEqual([{ needs: ['Angular'] }]);
+  });
+
   it('stores the role apart from the location, and drops by either', async () => {
     await syncCompany(
       db,

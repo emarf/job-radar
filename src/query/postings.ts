@@ -65,13 +65,14 @@ export async function getPosting(db: Db, id: number) {
       salary: string | null;
       department: string | null;
       publishedAt: Date | null;
+      needs: string[];
       closedAt: Date | null;
     }
   >(
     `SELECT p.id, c.name AS company, p.title, p.location,
             p.verdict, p.verdict_reason AS reason, p.url,
             p.description_text AS description, p.salary_text AS salary, p.department,
-            p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", p.closed_at AS "closedAt"
+            p.first_seen_at AS "firstSeenAt", p.published_at AS "publishedAt", p.needs, p.closed_at AS "closedAt"
      FROM postings p JOIN companies c ON c.id = p.company_id
      WHERE p.id = $1`,
     [id],

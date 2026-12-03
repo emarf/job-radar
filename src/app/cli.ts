@@ -21,6 +21,9 @@ import {
 
 // "2026-11-29": a day is enough for posting dates
 const day = (date: Date) => date.toISOString().slice(0, 10);
+// "  needs: Angular, Python": technologies outside the candidate's stack, so the catch shows before opening it
+const needsHint = (needs: string[]) =>
+  needs.length ? `  needs: ${needs.join(', ')}` : '';
 
 // For --limit, --k and posting ids: a whole number from 1 to the Postgres integer limit. Otherwise commander
 // prints the error and exits, instead of "0 results" or a stack trace from Postgres.
@@ -156,7 +159,7 @@ program
           `${score}[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}`,
         );
         console.log(
-          `    #${p.id} ${p.url}${p.publishedAt ? `  published ${day(p.publishedAt)}` : ''}${p.verdict === 'ok' ? '' : `  (${p.reason})`}`,
+          `    #${p.id} ${p.url}${p.publishedAt ? `  published ${day(p.publishedAt)}` : ''}${p.verdict === 'ok' ? '' : `  (${p.reason})`}${needsHint(p.needs)}`,
         );
       }
       console.log(
@@ -227,7 +230,7 @@ program
           `${m.score.toFixed(3)} [${m.verdict}] ${m.company} — ${m.title} — ${m.location || 'no location'}`,
         );
         console.log(
-          `    #${m.postingId} ${m.url}${m.publishedAt ? `  published ${day(m.publishedAt)}` : ''}`,
+          `    #${m.postingId} ${m.url}${m.publishedAt ? `  published ${day(m.publishedAt)}` : ''}${needsHint(m.needs)}`,
         );
         console.log(
           `    evidence: ${m.topFacts.map((f) => `#${f.id} ${f.heading}`).join('; ')}`,
@@ -260,7 +263,7 @@ program
       }
       console.log(`#${p.id} ${p.company} — ${p.title}`);
       console.log(
-        `${p.location || 'no location'} · [${p.verdict}] ${p.reason}`,
+        `${p.location || 'no location'} · [${p.verdict}] ${p.reason}${needsHint(p.needs)}`,
       );
       if (p.department || p.salary)
         console.log([p.department, p.salary].filter(Boolean).join(' · '));
