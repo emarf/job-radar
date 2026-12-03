@@ -13,6 +13,9 @@ describe('roleMismatch', () => {
     'Senior Full Stack Product Software Engineer, Application Platform', // labeled fit
     'Staff Engineer, Design Systems',
     'Senior / Staff Product Engineer, Applied AI', // AI product work is often full-stack TypeScript
+    'Senior Frontend Engineer, Web Performance', // own stack keeps an off-stack word
+    'Senior Developer (Contentful)', // labeled fit
+    'Senior Software Engineer, Content Creation', // labeled fit: only "content engineer" is off-stack
   ])('keeps %s', (title) => {
     expect(roleMismatch(title)).toBeNull();
   });
@@ -52,6 +55,18 @@ describe('roleMismatch', () => {
     ['Senior Platform Engineer', 'platform'],
     ['Software Engineer - Pipelines', 'pipelines'],
     ['Senior Software Engineer, Distributed Systems', 'distributed systems'],
+    // from the second round of labels
+    ['Success Engineer (EU)', 'success'],
+    ['Developer Success Engineer', 'success'],
+    ['Solution Architect (APAC)', 'solution'],
+    ['GRC Controls Automation Engineer', 'grc'],
+    ['FinOps Engineer', 'finops'],
+    ['Integration Engineer, Metronome', 'integration'],
+    ['Content Engineer', 'content engineer'],
+    ['CI Engineer', 'ci'],
+    ['Container Engineer', 'container'],
+    ['Performance Engineer - Benchmarking', 'performance'],
+    ['Software Engineer - Storage', 'storage'],
   ])('drops %s', (title, reason) => {
     expect(roleMismatch(title)).toBe(reason);
   });

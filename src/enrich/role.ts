@@ -16,7 +16,7 @@ const ENGINEERING = any(
 // not an engineering IC job, even when the title says "engineering" ("Engineering Manager", "Sales Engineer")
 const NOT_IC = any(
   'manager|director|head|vp|vice president|chief|cto|recruiter|recruiting|talent|designer|analyst|scientist|' +
-    'sales|account|marketing|product owner|support|solutions|consultant|consulting|customer|value|advocate|relations|' +
+    'sales|account|marketing|product owner|support|solutions?|success|grc|compliance|finops|consultant|consulting|customer|value|advocate|relations|' +
     'partner|field|forward deployed|demo|people|it|analytics|business systems|gtm|legal|enablement|' +
     'trust (?:&|and) safety|incident',
 );
@@ -27,7 +27,8 @@ const OFF_STACK = any(
   'android|ios|mobile|machine learning|ml|data|security|embedded|firmware|hardware|devops|sre|' +
     'site reliability|reliability|sysadmin|gameplay|game|audio|research|infrastructure|infra|platform|' +
     'pipelines|observability|distributed systems|cloud|network|qa|test|salesforce|sap|\\.net|java|golang|go|python|' +
-    'ruby|php|c\\+\\+|c#|rust|scala|kotlin|elixir|vue|angular|backend|back[- ]end',
+    'ruby|php|c\\+\\+|c#|rust|scala|kotlin|elixir|vue|angular|backend|back[- ]end|' +
+    'integrations?|content engineer|ci|containers?|performance|storage',
 );
 
 // The word that decided ("manager", "not engineering"), or null when the title is a role the candidate does.
