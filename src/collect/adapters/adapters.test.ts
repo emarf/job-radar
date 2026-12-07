@@ -11,11 +11,13 @@ const ATS: AtsName[] = [
   'smartrecruiters',
   'personio',
   'teamtailor',
+  'bamboohr',
+  'traffit',
 ];
 
 // What the board's URLs answered when the fixture was saved, as a fetch stand-in.
 // Personio is XML in two versions, English and each posting's own language;
-// SmartRecruiters needs a list and one detail per posting, saved as { list, details }.
+// SmartRecruiters and BambooHR need a list and one detail per posting, saved as { list, details }.
 function fixtureFetch(ats: AtsName): typeof fetch {
   if (ats === 'personio') {
     return (async (url: string) => {
@@ -27,9 +29,15 @@ function fixtureFetch(ats: AtsName): typeof fetch {
   }
   const saved = JSON.parse(readFileSync(`test/fixtures/${ats}.json`, 'utf8'));
   return (async (url: string) => {
-    if (ats !== 'smartrecruiters') return Response.json(saved);
-    const id = url.split('/postings/')[1];
-    return Response.json(id ? saved.details[id] : saved.list);
+    if (ats === 'smartrecruiters') {
+      const id = url.split('/postings/')[1];
+      return Response.json(id ? saved.details[id] : saved.list);
+    }
+    if (ats === 'bamboohr') {
+      const id = url.match(/careers\/(\d+)\/detail$/)?.[1];
+      return Response.json(id ? saved.details[id] : saved.list);
+    }
+    return Response.json(saved);
   }) as unknown as typeof fetch;
 }
 
@@ -80,5 +88,65 @@ describe('personio adapter', () => {
       expect(p.descriptionText).not.toBe('');
       expect(p.publishedAt).not.toBeNull();
     }
+  });
+});
+
+describe('traffit adapter', () => {
+  it('reads pages until one is not full', async () => {
+    const [post] = JSON.parse(
+      readFileSync('test/fixtures/traffit.json', 'utf8'),
+    );
+    const pages: string[] = [];
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      const page = (init.headers as Record<string, string>)[
+        'X-Request-Current-Page'
+      ];
+      pages.push(page);
+      const size = page === '1' ? 100 : 1;
+      return Response.json(
+        Array.from({ length: size }, (_, i) => ({
+          ...post,
+          id: `${page}-${i}`,
+        })),
+      );
+    }) as unknown as typeof fetch;
+
+    const postings = await ADAPTERS.traffit('some-board', fetchFn);
+
+    expect(pages).toEqual(['1', '2']);
+    expect(postings).toHaveLength(101);
+  });
+});
+
+describe('bamboohr adapter', () => {
+  it('keeps the country of an opening that has no city', async () => {
+    const { parse } = await import('./bamboohr.ts');
+    const none = { city: null, state: null };
+    const [posting] = parse(
+      [
+        {
+          id: '1',
+          jobOpeningName: 'Senior Frontend Engineer',
+          departmentLabel: null,
+          location: none,
+          atsLocation: { ...none, country: 'Poland' },
+          isRemote: true,
+        },
+      ],
+      [
+        {
+          result: {
+            jobOpening: {
+              jobOpeningShareUrl: 'https://x.bamboohr.com/careers/1',
+              description: '<p>React</p>',
+              datePosted: null,
+            },
+          },
+        },
+      ],
+    );
+
+    expect(posting.location).toBe('Poland');
+    expect(posting.remote).toBe(true);
   });
 });

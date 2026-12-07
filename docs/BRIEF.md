@@ -251,8 +251,12 @@ scraping, same rule as LinkedIn), recorded in the README.
 - **SmartRecruiters** (done): list + one detail request per posting. Allegro has left it for SAP SuccessFactors.
 - **Personio** (done): XML feed, read twice (English and each posting's own language).
 - **Teamtailor** (done): JSON Feed at `{host}/jobs.json`; the board is the career site host.
-- **Workday**: not done. Its JSON is unauthenticated but undocumented (the career page's own API); check the
-  endpoint shape on 2–3 companies before deciding it counts as public.
+- **BambooHR** (done 2026-12-07): career-site JSON, list + one detail request per posting.
+- **Traffit** (done 2026-12-07): public job-posts API, paged by headers. Its `options` hold company-defined
+  fields, some of them internal recruiter notes with names: never read or stored.
+- **Workday**: dropped 2026-12-07. The career-site JSON answers `curl` but gives HTTP 429 to Node's fetch with any
+  User-Agent, which reads as bot protection; working around it is out.
+- **eRecruiter**: not done; no public feed URL found.
 - `radar companies probe <names...>` (done) tries each name as a board on every ATS and prints `companies.yaml`
   entries, biggest board first.
 

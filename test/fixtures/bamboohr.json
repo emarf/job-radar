@@ -1,0 +1,227 @@
+{
+ "list": {
+  "meta": {
+   "totalCount": 4
+  },
+  "result": [
+   {
+    "id": "162",
+    "jobOpeningName": "Miquido Careers",
+    "departmentId": null,
+    "departmentLabel": null,
+    "employmentStatusLabel": "Full-Time",
+    "employmentType": null,
+    "location": {
+     "city": null,
+     "state": null
+    },
+    "atsLocation": {
+     "country": null,
+     "state": null,
+     "province": null,
+     "city": null
+    },
+    "isRemote": null,
+    "locationType": "1"
+   },
+   {
+    "id": "331",
+    "jobOpeningName": "Product Manager",
+    "departmentId": "18694",
+    "departmentLabel": "Product & Strategy",
+    "employmentStatusLabel": "Full-Time",
+    "employmentType": null,
+    "location": {
+     "city": null,
+     "state": null
+    },
+    "atsLocation": {
+     "country": null,
+     "state": null,
+     "province": null,
+     "city": null
+    },
+    "isRemote": null,
+    "locationType": "1"
+   },
+   {
+    "id": "333",
+    "jobOpeningName": "Senior Product Manager",
+    "departmentId": "18694",
+    "departmentLabel": "Product & Strategy",
+    "employmentStatusLabel": "Full-Time",
+    "employmentType": null,
+    "location": {
+     "city": null,
+     "state": null
+    },
+    "atsLocation": {
+     "country": null,
+     "state": null,
+     "province": null,
+     "city": null
+    },
+    "isRemote": null,
+    "locationType": "1"
+   },
+   {
+    "id": "334",
+    "jobOpeningName": "Product Manager",
+    "departmentId": "18798",
+    "departmentLabel": "Prod Core",
+    "employmentStatusLabel": "Full-Time",
+    "employmentType": null,
+    "location": {
+     "city": null,
+     "state": null
+    },
+    "atsLocation": {
+     "country": null,
+     "state": null,
+     "province": null,
+     "city": null
+    },
+    "isRemote": null,
+    "locationType": "1"
+   }
+  ]
+ },
+ "details": {
+  "162": {
+   "meta": {},
+   "result": {
+    "jobOpening": {
+     "jobOpeningShareUrl": "https://miquido.bamboohr.com/careers/162",
+     "jobOpeningName": "Miquido Careers",
+     "jobOpeningStatus": "Open",
+     "jobCategoryId": null,
+     "departmentId": null,
+     "departmentLabel": "",
+     "employmentStatusLabel": "Full-Time",
+     "employmentType": null,
+     "location": {
+      "city": null,
+      "state": null,
+      "postalCode": null,
+      "addressCountry": null
+     },
+     "atsLocation": {
+      "country": null,
+      "countryId": null,
+      "state": null,
+      "city": null
+     },
+     "description": "<p><span style=\"font-weight: bold;\">Just one more click away. Ready to join Miquido Services team? Click the 'apply' button!</span></p>\n<p><br></p>\n<p><span>We value your trust in providing us your data, thus we are striving to use commercially acceptable means of protecting it. Below you will find the necessary information about the data we collect and process when you send us your CV.</span></p>\n<p><br></p>\n<p><span>The controller of your personal data is Miquido Services Spółka z ograniczoną odpowiedzialnością with its seat in Krakow, Zabłocie 43a, 30-701 Kraków, Poland (“Miquido”, “We”, “Our” or “Us”). <a rel=\"noopener noreferrer\" href=\"https://miquido.com/information-clause-candidates\">See more</a><br><br></span></p>\n<p><span>We inform you that, based on the Whistleblower Protection Act, our company has an Internal Reporting Procedure, which is available <a rel=\"noopener noreferrer\" href=\"https://www.miquido.com/whistleblowing-procedure/\">here.</a></span></p>\n<p><br></p>",
+     "compensation": null,
+     "datePosted": "2024-02-01",
+     "minimumExperience": null,
+     "locationType": "1",
+     "seekPromoted": false,
+     "aiProcessingDisclosureEnabled": false
+    }
+   }
+  },
+  "331": {
+   "meta": {},
+   "result": {
+    "jobOpening": {
+     "jobOpeningShareUrl": "https://miquido.bamboohr.com/careers/331",
+     "jobOpeningName": "Product Manager",
+     "jobOpeningStatus": "Open",
+     "jobCategoryId": null,
+     "departmentId": "18694",
+     "departmentLabel": "Product & Strategy",
+     "employmentStatusLabel": "Full-Time",
+     "employmentType": null,
+     "location": {
+      "city": null,
+      "state": null,
+      "postalCode": null,
+      "addressCountry": null
+     },
+     "atsLocation": {
+      "country": null,
+      "countryId": null,
+      "state": null,
+      "city": null
+     },
+     "description": "<p><span>Just one more click away. Ready to join Miquido team? Click the 'apply' button!</span></p>\n<p><br></p>\n<p>We value your trust in providing us your data, thus we are striving to use commercially acceptable means of protecting it. Below you will find the necessary information about the data we collect and process when you send us your CV.<br></p>\n<p><br></p>\n<p><span>The controller of your personal data is Miquido Spółka z ograniczoną odpowiedzialnością sp. k. with its seat in Krakow, Zabłocie 43a, 30-701 Kraków, Poland (“Miquido”, “We”, “Our” or “Us”). <a href=\"https://miquido.com/information-clause-candidates\" target=\"_blank\" rel=\"noopener noreferrer\">See more</a> <br><br>We inform you that, based on the Whistleblower Protection Act, our company has an Internal Reporting Procedure, which is available <a href=\"https://www.miquido.com/whistleblowing-procedure/\" target=\"_blank\" rel=\"noopener noreferrer\">here.</a></span></p>",
+     "compensation": null,
+     "datePosted": "2026-10-28",
+     "minimumExperience": "Mid-level",
+     "locationType": "1",
+     "seekPromoted": false,
+     "aiProcessingDisclosureEnabled": false
+    }
+   }
+  },
+  "333": {
+   "meta": {},
+   "result": {
+    "jobOpening": {
+     "jobOpeningShareUrl": "https://miquido.bamboohr.com/careers/333",
+     "jobOpeningName": "Senior Product Manager",
+     "jobOpeningStatus": "Open",
+     "jobCategoryId": null,
+     "departmentId": "18694",
+     "departmentLabel": "Product & Strategy",
+     "employmentStatusLabel": "Full-Time",
+     "employmentType": null,
+     "location": {
+      "city": null,
+      "state": null,
+      "postalCode": null,
+      "addressCountry": null
+     },
+     "atsLocation": {
+      "country": null,
+      "countryId": null,
+      "state": null,
+      "city": null
+     },
+     "description": "<p><span>Just one more click away. Ready to join Miquido team? Click the 'apply' button!</span></p>\n<p><br></p>\n<p>We value your trust in providing us your data, thus we are striving to use commercially acceptable means of protecting it. Below you will find the necessary information about the data we collect and process when you send us your CV.<br></p>\n<p><br></p>\n<p><span>The controller of your personal data is Miquido Spółka z ograniczoną odpowiedzialnością sp. k. with its seat in Krakow, Zabłocie 43a, 30-701 Kraków, Poland (“Miquido”, “We”, “Our” or “Us”). <a href=\"https://miquido.com/information-clause-candidates\" target=\"_blank\" rel=\"noopener noreferrer\">See more</a> <br><br>We inform you that, based on the Whistleblower Protection Act, our company has an Internal Reporting Procedure, which is available <a href=\"https://www.miquido.com/whistleblowing-procedure/\" target=\"_blank\" rel=\"noopener noreferrer\">here.</a></span></p>",
+     "compensation": null,
+     "datePosted": "2026-11-17",
+     "minimumExperience": "Experienced",
+     "locationType": "1",
+     "seekPromoted": false,
+     "aiProcessingDisclosureEnabled": false
+    }
+   }
+  },
+  "334": {
+   "meta": {},
+   "result": {
+    "jobOpening": {
+     "jobOpeningShareUrl": "https://miquido.bamboohr.com/careers/334",
+     "jobOpeningName": "Product Manager",
+     "jobOpeningStatus": "Open",
+     "jobCategoryId": null,
+     "departmentId": "18798",
+     "departmentLabel": "Prod Core",
+     "employmentStatusLabel": "Full-Time",
+     "employmentType": null,
+     "location": {
+      "city": null,
+      "state": null,
+      "postalCode": null,
+      "addressCountry": null
+     },
+     "atsLocation": {
+      "country": null,
+      "countryId": null,
+      "state": null,
+      "city": null
+     },
+     "description": "<p><span>Just one more click away. Ready to join Miquido team? Click the 'apply' button!</span></p>\n<p><br></p>\n<p>We value your trust in providing us your data, thus we are striving to use commercially acceptable means of protecting it. Below you will find the necessary information about the data we collect and process when you send us your CV.<br></p>\n<p><br></p>\n<p><span>The controller of your personal data is Miquido Spółka z ograniczoną odpowiedzialnością sp. k. with its seat in Krakow, Zabłocie 43a, 30-701 Kraków, Poland (“Miquido”, “We”, “Our” or “Us”). <a href=\"https://miquido.com/information-clause-candidates\" target=\"_blank\" rel=\"noopener noreferrer\">See more</a> <br><br>We inform you that, based on the Whistleblower Protection Act, our company has an Internal Reporting Procedure, which is available <a href=\"https://www.miquido.com/whistleblowing-procedure/\" target=\"_blank\" rel=\"noopener noreferrer\">here.</a></span></p>",
+     "compensation": null,
+     "datePosted": "2026-11-24",
+     "minimumExperience": "Mid-level",
+     "locationType": "1",
+     "seekPromoted": false,
+     "aiProcessingDisclosureEnabled": false
+    }
+   }
+  }
+ }
+}

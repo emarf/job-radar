@@ -1,7 +1,8 @@
 # Job Radar
 
 Postings reach LinkedIn and job boards late. Job Radar reads them straight from the public job-board APIs of
-company hiring systems (Greenhouse, Lever, Ashby, Recruitee, Workable, SmartRecruiters, Personio, Teamtailor),
+company hiring systems (Greenhouse, Lever, Ashby, Recruitee, Workable, SmartRecruiters, Personio, Teamtailor, BambooHR,
+Traffit),
 keeps them in Postgres, and tells you what is new, what changed and what closed. Each posting gets a verdict
 (`ok` / `unclear` / `drop`) from simple rules, and you can search them by keywords and by meaning (hybrid search:
 Postgres full-text + pgvector, merged with reciprocal rank fusion). Postings are scored against your target role,
@@ -122,11 +123,16 @@ Only public, unauthenticated job-board endpoints; no scraping.
 | SmartRecruiters | `api.smartrecruiters.com/v1/companies/{board}/postings`, then `…/postings/{id}` per posting               |
 | Personio        | `{board}.jobs.personio.de/xml?language=en` and `{board}.jobs.personio.de/xml`                             |
 | Teamtailor      | `{board}/jobs.json`, where the board is the career site host (`{slug}.teamtailor.com` or a custom domain) |
+| BambooHR        | `{board}.bamboohr.com/careers/list`, then `…/careers/{id}/detail` per posting                             |
+| Traffit         | `{board}.traffit.com/public/job_posts/published`, paged by request headers                                |
 
 Workable returns no description without `details=true`. SmartRecruiters lists postings without descriptions, so
 each posting costs one more request. Personio's English feed has empty descriptions for postings with no English
-version, so the radar reads both feeds and falls back to the posting's own language.
+version, so the radar reads both feeds and falls back to the posting's own language. BambooHR, like SmartRecruiters, lists
+postings without descriptions. Traffit's `options` also carry company-defined fields, some of them internal
+recruiter notes; the adapter never reads them.
 
 To find a company's board, `pnpm radar companies probe "CD Projekt RED" Spacelift` tries the name as a board on
-every ATS and prints ready `companies.yaml` entries. A company on another system (Workday, SAP SuccessFactors, its
-own site) is not found; check its careers page.
+every ATS and prints ready `companies.yaml` entries. A company on another system (Workday, SAP SuccessFactors, eRecruiter, its
+own site) is not found; check its careers page. Workday is left out on purpose: its career-site JSON answers `curl`
+but returns HTTP 429 to scripted clients, a sign it does not want them.
