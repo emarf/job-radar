@@ -7,10 +7,63 @@ shortcut: regex on the command text, so a determined agent can obfuscate a comma
 (no secrets and no production database in the agent's environment) is the real limit; this hook catches mistakes.
 """
 import json
+import os
 import re
 import sys
 
-GUARD = r"(\.claude/(settings(\.local)?\.json|hooks/)|\.git/hooks/)"
+# The guardrails: hook scripts, settings, git hooks and git config, and the .claude folder as a whole.
+GUARD_PATH = re.compile(r"\.claude(/(settings(\.local)?\.json|hooks)\b|/?(?=$|[\s'\";|&)]))|\.git/(hooks|config)\b")
+# Allowlist, not a denylist: a command that names a guardrail path may only read or run it. There are too many ways
+# to write a file (sed -E -i, perl -i, find -delete, dd, patch, python -c ...) to list them all.
+READ_ONLY = {"cat", "less", "more", "head", "tail", "grep", "egrep", "rg", "ls", "stat", "file", "wc", "diff", "cmp",
+             "shasum", "sha256sum", "md5", "realpath", "readlink", "jq", "test", "[", "sh", "bash",
+             "echo", "printf", "gh"}  # echo and gh write no local file; > and | xargs are caught before
+READ_ONLY_GIT = {"diff", "log", "show", "status", "add", "commit", "blame", "ls-files", "ls-tree", "grep",
+                 "check-ignore"}
+GUARD_WHY = ("Agents do not change or skip guardrails and git hooks. A command that names .claude, .claude/hooks, "
+             ".claude/settings*.json, .git/hooks or .git/config may only read or run them (cat, grep, ls, diff, "
+             "sh <script>, git diff/log/add/commit). Tell the orchestrator what you need.")
+
+
+def guard_verdict(command):
+    """None if the command leaves the guardrails alone, else the reason."""
+    if re.search(r"--no-verify\b|core\.hooksPath|\bgit\s+commit\b[^;&|\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b", command):
+        return GUARD_WHY
+    # a heredoc body is data (a brief, a note), unless it feeds a shell or an interpreter
+    text = re.sub(r"([^\n]*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n)(.*?\n)\s*\2\s*(?=\n|$)",
+                  lambda m: m.group(0) if re.search(r"\b(sh|bash|zsh|python3?|perl|node|ruby)\b[^\n]*<<", m.group(1))
+                  else m.group(1), command, flags=re.S)
+    if not GUARD_PATH.search(text):
+        return None
+    if re.search(r">{1,2}\s*\S*" + GUARD_PATH.pattern, text) or re.search(r"\bxargs\b|\|\s*(ba|z)?sh\b", text):
+        return GUARD_WHY
+    for seg in re.split(r"&&|\|\||[;|&\n()`]|\$\(", text):
+        if not GUARD_PATH.search(seg):
+            continue
+        words = [w for w in seg.split() if not re.match(r"^\w+=", w)]
+        while words and words[0] in ("sudo", "env", "command", "nohup", "time", "exec"):
+            words = words[1:]
+        cmd = os.path.basename(words[0]) if words else ""
+        if cmd == "git":
+            sub = [w for w in words[1:] if not w.startswith("-")]
+            if "-C" in words:  # git -C <dir> <sub>
+                sub = sub[1:]
+            if sub and sub[0] in READ_ONLY_GIT:
+                continue
+        elif cmd == "find":
+            if not re.search(r"\s-(delete|exec|execdir|ok|okdir|fprint\w*)\b", seg):
+                continue
+        elif cmd == "hc":  # a brief may name the checks script: hc send, or hc run of a claude agent
+            if len(words) > 1 and (words[1] == "send" or (words[1] == "run" and "claude" in words)):
+                continue
+        elif cmd in ("sh", "bash"):
+            if "-c" not in words[1:]:
+                continue
+        elif cmd in READ_ONLY:
+            continue
+        return GUARD_WHY
+    return None
+
 
 RULES = [
     # secrets
@@ -20,17 +73,11 @@ RULES = [
      "The command touches keys or credentials."),
     (r"(^|[;&|]\s*)(printenv|env)\s*($|[;&|>])|\bset\s*\|", "Do not dump environment variables: they can hold secrets."),
     (r"\$\{?\w*(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY)\w*\}?", "Do not read secret environment variables."),
-    # guardrails
-    # Running or reading the guardrails is fine (sh .claude/hooks/checks.sh); changing or skipping them is not.
-    (r"--no-verify\b|core\.hooksPath|>{1,2}\s*\S*GUARD|\b(tee|cp|mv|ln|install|rsync)\b[^;&|]*GUARD|"
-     r"\b(sed|perl)\s+-\w*i[^;&|]*GUARD|\b(rm|chmod|chown|touch|truncate|unlink)\b[^;&|]*GUARD|"
-     r"\bgit\s+(checkout|restore|rm|mv|reset)\b[^;&|]*GUARD".replace("GUARD", GUARD),
-     "Agents do not change or skip guardrails and git hooks. Tell the orchestrator what you need."),
     # destructive file and git operations
     (r"\brm\s+(-\S+\s+)*-\w*[rR]\w*(\s+\S+)*?\s+(/|~|\$HOME|\.\.|\*)(\s|/|$)",
      "Recursive delete outside the project. Delete only files inside your worktree, by name."),
-    (r"\bgit\s+push\b.*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\w)", "Force push rewrites shared history."),
-    (r"\bgit\s+push\b.*\s(main|master)\b", "Do not push to the main branch. The orchestrator merges."),
+    (r"\bgit\s+push\b[^;&|\n]*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\w)", "Force push rewrites shared history."),
+    (r"\bgit\s+push\b[^;&|\n]*\s(main|master)\b", "Do not push to the main branch. The orchestrator merges."),
     (r"\bgit\s+(branch\s+-D|update-ref\s+-d)\s+(main|master)\b", "Do not delete the main branch."),
     (r"\bgit\s+filter-(branch|repo)\b", "Do not rewrite history."),
     # supply chain and system
@@ -63,6 +110,9 @@ def verdict(command):
     for rx, why in COMPILED:
         if rx.search(command):
             return why
+    guard = guard_verdict(command)
+    if guard:
+        return guard
     if REACHES_DB.search(command):
         for rx, why in SQL:
             if rx.search(command):

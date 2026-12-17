@@ -17,9 +17,7 @@ Get these before you start. If one is missing, say so in the verdict.
 
 ## Procedure
 
-1. Run the project's check commands from the `## Fleet` section of its `CLAUDE.md` (for job-radar:
-   `pnpm run typecheck && pnpm run format:check && pnpm run test`). Do not call the checks script under
-   `.claude/hooks/` yourself: the guardrail blocks it. Record the result. A failure is a finding.
+1. Run `sh .claude/hooks/checks.sh`. Record the result. A failure is a finding.
 2. Read the full diff. For each changed file, also read the code around the change.
 3. Go through every checklist below. Write a finding for each problem, with `file:line`.
 4. Give the verdict.
