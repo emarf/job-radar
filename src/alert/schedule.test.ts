@@ -1,0 +1,101 @@
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  agentPlist,
+  plistPath,
+  scheduleOff,
+  scheduleOn,
+  statusText,
+} from './schedule.ts';
+
+const input = (d: string) => ({
+  execPath: '/usr/bin/node',
+  workingDirectory: '/work/a&b',
+  logDir: join(d, 'logs'),
+});
+function setup() {
+  const d = mkdtempSync(join(tmpdir(), 'radar-sched-'));
+  const calls: string[][] = [];
+  const env = {
+    agentDir: join(d, 'agents'),
+    uid: 501,
+    launchctl: async (a: string[]) => void calls.push(a),
+  };
+  return { d, calls, env };
+}
+
+describe('schedule', () => {
+  it('plist has calendar interval, escaped values, no RunAtLoad, StartInterval or token', () => {
+    const p = agentPlist(input('/x'));
+    expect(p).toContain('<key>StartCalendarInterval</key>');
+    expect(p).toContain('<key>Minute</key>\n    <integer>0</integer>');
+    expect(p).toContain('/work/a&amp;b');
+    for (const bad of ['RunAtLoad', 'StartInterval', 'TOKEN', 'TELEGRAM'])
+      expect(p).not.toContain(bad);
+  });
+  it('on: bootout then bootstrap; twice leaves one file; bootout error ignored', async () => {
+    const { d, calls, env } = setup();
+    await scheduleOn(input(d), env);
+    await scheduleOn(input(d), {
+      ...env,
+      launchctl: async (a) => {
+        calls.push(a);
+        if (a[0] === 'bootout') throw new Error('not loaded');
+      },
+    });
+    const file = plistPath(env.agentDir);
+    expect(calls.map((c) => c[0])).toEqual([
+      'bootout',
+      'bootstrap',
+      'bootout',
+      'bootstrap',
+    ]);
+    expect(calls[1]).toEqual(['bootstrap', 'gui/501', file]);
+    expect(readdirSync(env.agentDir)).toEqual(['com.job-radar.run.plist']);
+    expect(readFileSync(file, 'utf8')).toContain('StartCalendarInterval');
+  });
+  it('off removes the file and works when already off', async () => {
+    const { d, calls, env } = setup();
+    await scheduleOn(input(d), env);
+    await scheduleOff(env);
+    expect(existsSync(plistPath(env.agentDir))).toBe(false);
+    await scheduleOff(env);
+    expect(calls.at(-1)).toEqual(['bootout', 'gui/501/com.job-radar.run']);
+  });
+});
+
+describe('statusText', () => {
+  const now = new Date(2026, 11, 18, 17, 0);
+  const base = { on: true, state: {}, telegramMissing: [], lock: null, now };
+  const at = (h: number) => new Date(2026, 11, 18, h, 0).toISOString();
+  it('shows last error, delivery error and Telegram off with names', () => {
+    const t = statusText({
+      ...base,
+      telegramMissing: ['TELEGRAM_CHAT_ID'],
+      state: {
+        lastRunStartedAt: '2026-12-18T10:00:00Z',
+        lastResult: 'failed',
+        lastError: 'db down',
+        delivery: { mac: { at: 'x', error: 'no notifier' } },
+      },
+    });
+    expect(t).toContain('Schedule: on');
+    expect(t).toContain('failed: db down');
+    expect(t).toContain('Delivery error (mac): no notifier');
+    expect(t).toContain('Telegram off (missing TELEGRAM_CHAT_ID)');
+  });
+  it('in progress and stuck', () => {
+    expect(
+      statusText({ ...base, lock: { pid: 1, startedAt: at(16) } }),
+    ).toContain('Run in progress since 16:00');
+    const old = statusText({
+      ...base,
+      on: false,
+      lock: { pid: 1, startedAt: at(14) },
+    });
+    expect(old).toContain('Schedule: off');
+    expect(old).toContain('stuck since 14:00');
+  });
+});
