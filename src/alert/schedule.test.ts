@@ -75,13 +75,15 @@ describe('statusText', () => {
       ...base,
       telegramMissing: ['TELEGRAM_CHAT_ID'],
       state: {
-        lastRunStartedAt: '2026-12-18T10:00:00Z',
+        lastRunStartedAt: new Date(2026, 11, 18, 10, 5).toISOString(),
         lastResult: 'failed',
         lastError: 'db down',
         delivery: { mac: { at: 'x', error: 'no notifier' } },
       },
     });
     expect(t).toContain('Schedule: on');
+    expect(t).toContain('Last run: 2026-12-18 10:05, failed');
+    expect(t).not.toContain('T10:00');
     expect(t).toContain('failed: db down');
     expect(t).toContain('Delivery error (mac): no notifier');
     expect(t).toContain('Telegram off (missing TELEGRAM_CHAT_ID)');

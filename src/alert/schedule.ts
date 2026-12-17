@@ -71,6 +71,12 @@ export async function scheduleOff(env: AgentEnv): Promise<void> {
   rmSync(plistPath(env.agentDir), { force: true });
 }
 
+const ymdhm = (iso: string) => {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
 const hhmm = (iso: string) => {
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -90,7 +96,7 @@ export function statusText(i: StatusInput): string {
   if (state.lastRunStartedAt) {
     const err = state.lastError ? `: ${state.lastError}` : '';
     out.push(
-      `Last run: ${state.lastRunStartedAt}, ${state.lastResult ?? 'unknown'}${err}`,
+      `Last run: ${ymdhm(state.lastRunStartedAt)}, ${state.lastResult ?? 'unknown'}${err}`,
     );
   } else out.push('Last run: none');
   for (const ch of ['mac', 'telegram'] as const) {

@@ -30,6 +30,37 @@ describe('lock', () => {
       startedAt: T(10).toISOString(),
     });
   });
+  it('acquire leaves only run.lock, never empty', async () => {
+    await acquireLock(dir, T(10), () => true);
+    expect(readdirSync(dir)).toEqual(['run.lock']);
+    expect(readFileSync(join(dir, 'run.lock'), 'utf8')).not.toBe('');
+  });
+  it('empty run.lock counts as dead', async () => {
+    writeFileSync(join(dir, 'run.lock'), '');
+    expect((await acquireLock(dir, T(10), () => true)).status).toBe('acquired');
+    expect(readdirSync(dir)).toEqual(['run.lock']);
+  });
+  it('lock replaced between read and takeover: busy, no overlap', async () => {
+    lock(111, T(1));
+    const r = await acquireLock(dir, T(10), () => {
+      lock(222, T(9, 59)); // another run took over and wrote its own lock
+      return false;
+    });
+    expect(r).toEqual({
+      status: 'busy',
+      holder: { pid: 222, startedAt: T(9, 59).toISOString() },
+    });
+    expect(readdirSync(dir)).toEqual([]);
+  });
+  it('live holder with invalid or missing start: stuck', async () => {
+    writeFileSync(
+      join(dir, 'run.lock'),
+      JSON.stringify({ pid: 111, startedAt: 'garbage' }),
+    );
+    expect((await acquireLock(dir, T(10), () => true)).status).toBe('stuck');
+    writeFileSync(join(dir, 'run.lock'), JSON.stringify({ pid: 111 }));
+    expect((await acquireLock(dir, T(10), () => true)).status).toBe('stuck');
+  });
   it('live and young: busy', async () => {
     lock(111, T(9, 30));
     expect((await acquireLock(dir, T(10), () => true)).status).toBe('busy');

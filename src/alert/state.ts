@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process';
 import {
+  linkSync,
   mkdirSync,
   readFileSync,
   renameSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -58,8 +60,8 @@ function readLock(file: string): LockInfo | null {
     const v = JSON.parse(
       readFileSync(file, 'utf8'),
     ) as Partial<LockInfo> | null;
-    if (v && Number.isInteger(v.pid) && typeof v.startedAt === 'string')
-      return v as LockInfo;
+    if (v && Number.isInteger(v.pid))
+      return { pid: v.pid as number, startedAt: v.startedAt ?? '' } as LockInfo; // missing start: age is NaN, so stuck
   } catch {
     // unreadable: dead holder
   }
@@ -75,23 +77,40 @@ export async function acquireLock(
   mkdirSync(folder, { recursive: true });
   const file = join(folder, 'run.lock');
   const mine: LockInfo = { pid: process.pid, startedAt: now.toISOString() };
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // write a temp file, then link it: run.lock is never half-written (B8)
+  const tryLink = (): boolean => {
+    const tmp = join(folder, `run.lock.${randomUUID()}.tmp`);
+    writeFileSync(tmp, JSON.stringify(mine));
     try {
-      writeFileSync(file, JSON.stringify(mine), { flag: 'wx' });
-      return { status: 'acquired' };
+      linkSync(tmp, file);
+      return true;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      return false;
+    } finally {
+      unlinkSync(tmp);
     }
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (tryLink()) return { status: 'acquired' };
     const holder = readLock(file);
     if (holder && (await isAlive(holder.pid))) {
       const age = now.getTime() - Date.parse(holder.startedAt);
-      return { status: age > STUCK_AFTER_MS ? 'stuck' : 'busy', holder };
+      // NaN age (bad start time) counts as stuck (D16)
+      return { status: age <= STUCK_AFTER_MS ? 'busy' : 'stuck', holder };
     }
+    // takeover (R4): rename is atomic, so one taker wins; then check what we took
+    const stale = join(folder, `run.lock.${randomUUID()}.stale`);
     try {
-      unlinkSync(file); // takeover (R4)
+      renameSync(file, stale);
     } catch {
-      // another run removed it first; the retry decides
+      continue; // another run removed it first; the retry decides
     }
+    const taken = readLock(stale);
+    unlinkSync(stale);
+    const same =
+      taken?.pid === holder?.pid && taken?.startedAt === holder?.startedAt;
+    if (!same) return { status: 'busy', holder: taken ?? mine }; // changed under us; put nothing back
   }
   const holder = readLock(file);
   return holder ? { status: 'busy', holder } : { status: 'busy', holder: mine };
