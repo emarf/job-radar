@@ -1,0 +1,182 @@
+// Types are local on purpose: this file imports nothing from other lanes.
+export type DigestPosting = {
+  title: string;
+  company: string;
+  url: string;
+  score: number | null;
+  publishedAt: Date | null;
+  firstSeenAt: Date;
+};
+export type Digest = { postings: DigestPosting[]; now: Date };
+export type FailingCompany = { name: string; count: number };
+export type FailureKind =
+  'database' | 'config' | 'scoring' | 'all-fetches-failed' | 'stuck' | 'crash';
+
+const TELEGRAM_LIMIT = 4096;
+const FOOTER_MAX = 600; // keeps room for postings (FR-015)
+const FIELD_MAX = 120;
+
+// spec 001-apply-early D10: control chars, line breaks, tabs, direction marks → one space; cut to 120.
+// Covers C0/C1 controls, U+2028/2029, bidi marks (U+200E/F, U+202A-E, U+2066-9, U+061C).
+const UNSAFE =
+  /[\p{Cc}\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/gu;
+export function cleanField(text: string): string {
+  const one = text.replace(UNSAFE, ' ');
+  const chars = Array.from(one);
+  return chars.length > FIELD_MAX
+    ? chars.slice(0, FIELD_MAX - 1).join('') + '…'
+    : one;
+}
+
+// spec 001-apply-early D10: only http(s) links of at most 2048 chars; the rest shows "no link"
+const LINK_MAX = 2048;
+function safeUrl(url: string): string | null {
+  const u = url.trim();
+  return /^https?:\/\//i.test(u) && u.length <= LINK_MAX ? u : null;
+}
+
+// all five of & < > " ' in text and in attributes
+const esc = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ]!,
+  );
+
+const scoreText = (s: number | null) =>
+  s === null ? 'no score' : s.toFixed(3);
+
+// spec 001-apply-early FR-001: age from published_at, else "first seen"; never negative
+export function ageText(p: DigestPosting, now: Date): string {
+  const base = p.publishedAt ?? p.firstSeenAt;
+  const min = Math.max(
+    0,
+    Math.floor((now.getTime() - base.getTime()) / 60_000),
+  );
+  const age =
+    min < 60
+      ? `${min}m`
+      : min < 1440
+        ? `${Math.floor(min / 60)}h`
+        : `${Math.floor(min / 1440)}d`;
+  return p.publishedAt ? age : `first seen ${age}`;
+}
+
+const plural = (n: number) => `${n} new posting${n === 1 ? '' : 's'}`;
+
+function footerLine(items: string[], shown: number): string {
+  const rest = items.length - shown;
+  return `Failing: ${items.slice(0, shown).join(', ')}${rest ? `, and ${rest} more companies` : ''}`;
+}
+
+// spec 001-apply-early FR-015: most failures first (input order); always names at least one
+function footerText(failing: FailingCompany[]): string {
+  if (failing.length === 0) return '';
+  const items = failing.map((f) => `${cleanField(f.name)} (${f.count})`);
+  let shown = 1;
+  while (
+    shown < items.length &&
+    footerLine(items, shown + 1).length <= FOOTER_MAX
+  )
+    shown++;
+  return footerLine(items, shown);
+}
+
+// spec 001-apply-early D6, B6, FR-007, FR-015
+export function telegramText(
+  digest: Digest,
+  failing: FailingCompany[],
+): string {
+  const header = `job-radar: ${plural(digest.postings.length)}`;
+  const footer = footerText(failing);
+  const lines = digest.postings.map((p, i) => {
+    const link = safeUrl(p.url);
+    return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? link.replace(UNSAFE, ' ') : 'no link'}`;
+  });
+  const build = (n: number) => {
+    const parts = [header, ...lines.slice(0, n)];
+    if (n < lines.length) parts.push(`and ${lines.length - n} more`);
+    if (footer) parts.push(footer);
+    return parts.join('\n');
+  };
+  let n = lines.length;
+  while (n > 0 && build(n).length > TELEGRAM_LIMIT) n--;
+  return build(n);
+}
+
+// spec 001-apply-early B5: count and top posting; passed as data, never to a shell
+export function notificationText(digest: Digest): {
+  title: string;
+  body: string;
+} {
+  const top = digest.postings[0];
+  return {
+    title: `job-radar: ${plural(digest.postings.length)}`,
+    body: top
+      ? `${cleanField(top.title)} · ${cleanField(top.company)} · ${scoreText(top.score)}`
+      : '',
+  };
+}
+
+// spec 001-apply-early D10, B5: every field escaped; only http(s) hrefs; no script
+export function listFileHtml(
+  digest: Digest,
+  failing: FailingCompany[],
+): string {
+  const rows = digest.postings
+    .map((p) => {
+      const link = safeUrl(p.url);
+      const cell = link
+        ? `<a href="${esc(link)}" rel="noopener noreferrer">${esc(cleanField(link))}</a>`
+        : 'no link';
+      return `<tr><td>${esc(cleanField(p.title))}</td><td>${esc(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${esc(ageText(p, digest.now))}</td><td>${cell}</td></tr>`;
+    })
+    .join('\n');
+  const footer = footerText(failing);
+  const title = `job-radar: ${plural(digest.postings.length)}`;
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>
+<body><h1>${title}</h1>
+<table><tr><th>Title</th><th>Company</th><th>Score</th><th>Age</th><th>Link</th></tr>
+${rows}
+</table>
+${footer ? `<p>${esc(footer)}</p>` : ''}
+</body></html>
+`;
+}
+
+const hhmm = (at: Date) =>
+  `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+
+// spec 001-apply-early D7: fixed texts, no error text
+export function failureText(kind: FailureKind, at: Date): string {
+  const t = hhmm(at);
+  switch (kind) {
+    case 'database':
+      return `job-radar: the database is not reachable at ${t}. Start it with \`pnpm run db:up\`.`;
+    case 'config':
+      return `job-radar: companies.yaml or profile.yaml is missing or unusable (${t}). Fix the file.`;
+    case 'scoring':
+      return `job-radar: embedding or scoring failed (${t}). Run \`pnpm radar match\` by hand to see the error.`;
+    case 'all-fetches-failed':
+      return `job-radar: every company fetch failed (${t}). Check the network.`;
+    case 'stuck':
+      return `job-radar: a run has been stuck since ${t}`;
+    case 'crash':
+      return `job-radar: a run crashed (${t}). See \`radar schedule status\`.`;
+  }
+}
+
+// spec 001-apply-early FR-014: remove the secret and its URL-encoded form
+export function scrubToken(text: string, token: string): string {
+  if (!token) return text;
+  let out = text;
+  for (const form of new Set([token, encodeURIComponent(token)]))
+    out = out.replace(
+      new RegExp(form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+      '[removed]',
+    );
+  return out;
+}
