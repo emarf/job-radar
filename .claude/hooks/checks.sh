@@ -6,4 +6,8 @@ set -e
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgresql://radar:radar@localhost:5433/job_radar_test}"
 pnpm run typecheck
 pnpm run format:check
+# Secrets in any commit (lane commits too, before they are pushed). False positive: allowlist it in .gitleaks.toml.
+gitleaks git --no-banner --redact .
+# Known vulnerable dependencies; moderate and low do not fail the checks.
+pnpm audit --audit-level high
 pnpm run test
