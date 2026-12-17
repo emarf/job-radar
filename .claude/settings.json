@@ -50,5 +50,36 @@
       "Bash(sudo:*)",
       "Bash(git push --force:*)"
     ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "allowWrite": [
+        "~/Library/pnpm",
+        "~/.npm",
+        "~/.cache",
+        "~/Library/Caches",
+        "/tmp",
+        "/private/tmp"
+      ]
+    },
+    "network": {
+      "allowLocalBinding": true,
+      "allowUnixSockets": [
+        "~/.local/state/herdr-core/default/default.sock"
+      ],
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "*.npmjs.org",
+        "pypi.org",
+        "files.pythonhosted.org",
+        "github.com",
+        "api.github.com",
+        "codeload.github.com",
+        "objects.githubusercontent.com"
+      ]
+    }
   }
 }
