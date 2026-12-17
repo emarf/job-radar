@@ -107,10 +107,19 @@ export async function acquireLock(
       continue; // another run removed it first; the retry decides
     }
     const taken = readLock(stale);
-    unlinkSync(stale);
     const same =
       taken?.pid === holder?.pid && taken?.startedAt === holder?.startedAt;
-    if (!same) return { status: 'busy', holder: taken ?? mine }; // changed under us; put nothing back
+    if (!same) {
+      // shortcut: a third run may start in the gap before the link, after a crash plus two starts in the same instant; upgrade if that ever shows up
+      try {
+        linkSync(stale, file); // put the fresh lock back; never overwrites
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+      unlinkSync(stale);
+      return { status: 'busy', holder: taken ?? mine };
+    }
+    unlinkSync(stale);
   }
   const holder = readLock(file);
   return holder ? { status: 'busy', holder } : { status: 'busy', holder: mine };

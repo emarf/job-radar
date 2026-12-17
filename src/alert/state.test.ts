@@ -50,7 +50,10 @@ describe('lock', () => {
       status: 'busy',
       holder: { pid: 222, startedAt: T(9, 59).toISOString() },
     });
-    expect(readdirSync(dir)).toEqual([]);
+    expect(readdirSync(dir)).toEqual(['run.lock']); // fresh lock put back
+    expect(JSON.parse(readFileSync(join(dir, 'run.lock'), 'utf8')).pid).toBe(
+      222,
+    );
   });
   it('live holder with invalid or missing start: stuck', async () => {
     writeFileSync(
