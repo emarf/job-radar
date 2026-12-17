@@ -37,5 +37,5 @@
 - SC-001 to SC-004 and SC-006 name `radar lag` and the channels because they are the user's own measurement
   tools. No success criterion depends on a language, framework or database.
 - Open for Raman before the plan: the constitution principle IV amendment for the Telegram bot token and chat id
-  (see "Constitution Check"), the NEW decisions D9 to D15, open question Q1 (a hung run and B8), and where the
-  notifier, agent and run-state code lives under principle VII (see "Constitution Check").
+  (see "Constitution Check") and the NEW decisions D9 to D16. The run lock rule (D16) is decided. Code lives in
+  `src/alert/` (constitution 1.2.0).

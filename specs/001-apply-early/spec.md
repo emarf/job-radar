@@ -78,6 +78,10 @@ folder pointed at a temporary directory. Check the agent definition that `on` wr
    shows that the schedule is on, the last run time (14:02), its result with the error, and whether Telegram is on.
 4. **Given** a scheduled run is still running, **When** the next scheduled run starts, **Then** the second run
    finds the first one and exits at once without fetching, scoring or sending anything.
+   **And** when the first run started more than 2 hours ago and its process is still alive, **Then** the second
+   run counts as a whole-run failure and sends the failure alert "job-radar: a run has been stuck since 14:00" (D16).
+   **And** when the process of the first run no longer exists, **Then** the second run takes the lock over and
+   runs normally (D16).
 5. **Given** the Mac slept from 01:00 to 08:00, **When** it wakes up, **Then** exactly one run starts, not seven.
    (Tests check the agent definition. The real sleep and wake is a hand check, see Assumptions.)
 
@@ -159,10 +163,10 @@ database and check the median, the worst value and the adapter list that `radar 
   Telegram then shows the top postings and "and K more". `radar lag` shows the longer delay for those postings.
 - **Mac turned off**: no runs happen. After Raman logs in again, the first run starts at the latest at the next
   hourly time (D15).
-- **A run takes longer than one hour**: the next scheduled start finds the running run and exits (B8). The digest
-  of the long run still goes out.
+- **A run takes longer than one hour**: the next scheduled start finds the running run and exits (B8), as long as the
+  lock is 2 hours old or less (D16). The digest of the long run still goes out.
 - **The Mac sleeps in the middle of a run**: the run continues after wake. A run that died without a clean exit
-  does not block later runs (D13).
+  does not block later runs: the next run takes the lock over (D16).
 - **A posting closes before the next digest**: it is not open, so no digest lists it.
 - **A closed posting comes back**: sync treats it as new. If it was alerted before, it is not alerted again (B3).
   If it was never alerted and its verdict is `ok`, the next digest lists it.
@@ -189,9 +193,14 @@ database and check the median, the worst value and the adapter list that `radar 
   into the file, it is not a first fetch, so its unalerted open `ok` postings go into the next digest.
 - **`companies.yaml` is missing, cannot be read, or lists no company**: this is a whole-run failure (D11). A run
   with no company is not counted as "every company fetch fails".
-- **A run hangs** (for example, a database query that waits on a lock): later runs find the lock and exit without
-  sending anything (B8). `radar schedule status` shows the run in progress and its start time. No alert goes out,
-  so the schedule is silent until Raman looks (open question Q1).
+- **A run hangs** (for example, a database query that waits on a lock): for the first 2 hours, later runs find the
+  lock and exit without sending anything (B8). After that, each later run counts as a whole-run failure and sends
+  the stuck-run alert, at most once per 6 hours (D16, D7). The stuck process is not killed.
+  `radar schedule status` shows the run in progress, its start time and that it is stuck.
+- **The Mac restarts or the radar process crashes during a run**: the lock stays, but its process id is dead or
+  belongs to no run. The next run takes the lock over and runs normally (D16).
+- **The lock file is unreadable or has no process id or start time**: the run treats it as a lock with a dead
+  holder and takes it over (D16).
 - **The clock**: times are stored as `timestamptz` and shown in local time. A change to or from summer time can
   skip or repeat one hourly run, and the lock stops a repeated run from overlapping. If the clock moves back and
   the last failure alert time is in the future, the 6-hour rule treats it as expired (FR-004). A posting age is
@@ -207,7 +216,7 @@ database and check the median, the worst value and the adapter list that `radar 
 
 ## Decisions
 
-Raman approved D1 to D8 in the grill on 2026-12-17. D9 to D15 are **NEW**: the spec and review lanes added them to close gaps
+Raman approved D1 to D8 in the grill on 2026-12-17. D9 to D16 are **NEW**: the spec and review lanes added them to close gaps
 that the grill left open. Raman and the reviewer must check each NEW decision.
 
 **D1. Three features, one spec each, in this order: apply early → more companies → CV-driven matching.** This spec
@@ -235,7 +244,7 @@ Telegram message (every posting with title, company, score and link, sorted by s
 nothing new.**
 _When_: 2026-12-17. _Why_: one message per run keeps the alerts useful. A message per posting would be noise.
 
-**D7. Failures.** A whole-run failure (database or Docker down, network, crash) sends one alert to both channels.
+**D7. Failures.** A whole-run failure (database or Docker down, network, crash, a stuck run: D16) sends one alert to both channels.
 The alert repeats at most once per 6 hours while the failure continues. One company that fails sends no alert.
 After 3 failed fetches in a row, that company appears in a footer line of the next digest.
 _When_: 2026-12-17. _Why_: a silent schedule is the worst outcome.
@@ -276,7 +285,7 @@ is the only mode in which no character of a title can change the format of the m
 - A whole-run failure is one of these: the database is not reachable, the run crashes, `companies.yaml` is
   missing, cannot be read or lists no company, the embed or score step fails (this includes a missing
   `profile.yaml` or no facts for its version), every company fetch in the run fails (this is how a network outage
-  shows).
+  shows), a live run holds the lock for more than 2 hours (D16).
 - After a whole-run failure, the run sends no digest. Postings it stored stay unalerted and go into the next
   digest.
 - The Telegram failure alert holds a fixed text for the failure kind, the time, and the next step (for example
@@ -308,7 +317,10 @@ the send and the write.
 **D13 (NEW). The run lock also covers the manual `radar fetch`.** A scheduled run that finds a run or a manual
 fetch in progress exits without doing anything (B8). A manual `radar fetch` that finds a scheduled run in progress
 prints that a scheduled run is in progress and exits with a non-zero code. In every other case its output stays as
-today. A lock left by a process that no longer runs does not block later runs.
+today. The lock rules of D16 apply to the manual fetch too: it takes over a lock whose process is dead, and it
+refuses to run on a lock older than 2 hours with a live process. In that case it prints the reason (for example
+"a run has been stuck since 14:00") and exits with a non-zero code. It sends no alert: a manual fetch has Raman
+at the terminal.
 _When_: 2026-12-17 (spec lane). _Why_: a manual fetch and a scheduled run at the same time insert the same new
 postings. One of them then fails on the unique key `(company_id, ats_job_id)` and the scheduled run would send a
 crash alert.
@@ -327,6 +339,20 @@ Telegram values from `.env` each time.
 _When_: 2026-12-17 (review lane). _Why_: launchd joins runs missed during sleep only for jobs on a calendar
 interval, and Apple advises against a start at load (`man launchd.plist`, `StartCalendarInterval` and
 `RunAtLoad`). The agent file lives in `~/Library/LaunchAgents`, outside the repository and its `.gitignore`.
+
+**D16 (NEW). The run lock holds the process id and the start time, and a stuck run raises an alert.** Two runs
+never overlap. The lock holds the process id of its holder and the time the holder started.
+
+- If the holder process is dead (crash, reboot), the next run takes the lock over and runs normally.
+- If the holder is alive and the lock is 2 hours old or less, the run exits without doing anything (B8).
+- If the holder is alive and the lock is older than 2 hours, the run does not start. It counts as a whole-run
+  failure (D11) and sends the failure alert of D7, at most once per 6 hours. The text names the start time, for
+  example "job-radar: a run has been stuck since 14:00". The stuck process is not killed.
+- A manual `radar fetch` follows the same rules, but it prints the reason and sends no alert (D13).
+
+_When_: 2026-12-17 (Raman, after the spec review). _Why_: with the lock alone, a hung run blocked all later runs
+with no alert, and D7 calls a silent schedule the worst outcome. A lock check by process id also frees the lock
+after a crash or a reboot without a timer.
 
 ## Requirements _(mandatory)_
 
@@ -355,8 +381,12 @@ interval, and Apple advises against a start at load (`man launchd.plist`, `Start
   off. `radar notify test` MUST send a test alert to both channels and report the result for each.
 - **B7**: The run MUST NOT start Docker. If the database is not reachable, the failure alert MUST say to start it
   (`pnpm run db:up`), with the repeat rule of D7.
-- **B8**: Two scheduled runs MUST never overlap. A run that finds another run in progress MUST exit without
-  fetching, scoring or sending anything (D13 adds the manual fetch).
+- **B8**: Two runs MUST never overlap. The lock MUST hold the process id and the start time of its holder (D16).
+  A run that finds the lock held by a live process, 2 hours old or less, MUST exit without fetching, scoring or
+  sending anything. A run that finds a dead holder MUST take the lock over and run normally. A run that finds a live
+  holder and a lock older than 2 hours MUST NOT start. It MUST count as a whole-run failure and send the failure
+  alert of D7 ("job-radar: a run has been stuck since 14:00"), at most once per 6 hours, and MUST NOT kill the
+  holder. D13 adds the manual fetch.
 
 ### Functional Requirements
 
@@ -390,7 +420,7 @@ on|off|status`, `radar notify test` and `radar lag`.
   enters the repository (constitution VI).
 - **FR-013**: Tests MUST use fake channels and fake ATS responses. No test sends a real Telegram message, shows a
   real notification or installs a real launchd agent. To make this possible, the run and the commands get the
-  current time, the agent folder, the run state folder, the list file folder, the database connection, and the
+  current time, the process check (is this process id alive), the agent folder, the run state folder, the list file folder, the database connection, and the
   runner for `launchctl` and the notifier as inputs. Tests check the agent definition and the `launchctl` and
   notifier calls that the fakes receive. The behavior of the real OS (a run after wake, the click on a
   notification, a real Telegram message) is checked by hand once, and the PR records the result.
@@ -409,7 +439,7 @@ on|off|status`, `radar notify test` and `radar lag`.
   in a row" count.
 - **Score** (`matches`): unchanged. The digest reads the score for the current profile version.
 - **Run state** (outside the database): the last run start and end, its result and failure kind, the time of the
-  last failure alert, the last delivery error per channel, and the lock that stops overlapping runs. It lives
+  last failure alert, the last delivery error per channel, and the lock that stops overlapping runs (process id and start time). It lives
   outside the database because it must work when the database is down.
 - **Digest**: the set of postings one run alerts about, with the failing-company footer. The full list file of a
   digest is a local file on the Mac.
@@ -492,24 +522,13 @@ flowchart LR
   `alerted_at` write, the failing-company count and the `radar lag` query live in `src/query` or `src/collect`,
   take a `Db`, and run no `BEGIN` or `COMMIT`. The scheduled run owns the transactions, as `radar fetch` does now:
   one per company for the fetch, and one for the `alerted_at` write after the sends. New CLI commands only parse
-  input, call functions outside `src/app`, and shape the output. **Open for the plan**: principle VII lists the
-  folders that `src/app` may call (`src/collect`, `src/enrich`, `src/match`, `src/query`, `src/db.ts`). The
-  notifier, the launchd agent and the run state use no database and fit none of them. The plan puts them in a
-  listed folder, or Raman approves an amendment to VII that adds a folder.
+  input, call functions outside `src/app`, and shape the output. Code lives in `src/alert/` (constitution 1.2.0).
 - **XII (ATS adapters)**: no adapter changes. `radar lag` reads which adapters give no `published_at` from the
   stored postings.
 - **What Must Not Change**: item 1 (a failed fetch never closes postings) and item 2 (baseline) stay. Item 3 holds:
   the digest reads only open postings of active companies. Item 8 holds: existing commands keep their names and
-  inputs (FR-011). D13 adds one refusal to `radar fetch` while a scheduled run is in progress, and its inputs do
+  inputs (FR-011). D13 adds one refusal to `radar fetch` while a scheduled run is in progress or stuck, and its inputs do
   not change.
-
-## Open Questions for Raman
-
-- **Q1. A hung run makes the schedule silent.** B8 says that a run that finds another run in progress sends
-  nothing, so a run that hangs blocks every later run with no alert. Option A (the spec now): no alert, and
-  `radar schedule status` shows the run in progress. Option B: change B8 so that a run that finds the lock held by
-  a live run for more than 2 hours sends a failure alert (with the 6-hour rule) and then exits. The reviewer
-  recommends B, because D7 calls a silent schedule the worst outcome.
 
 ## Out of Scope
 
@@ -544,7 +563,7 @@ flowchart LR
   by hand once (FR-013).
 - A launchd agent in `~/Library/LaunchAgents` runs only while its user is logged in.
 - launchd does not start a second copy of a job that is still running. The run lock is still needed for the manual
-  `radar fetch` (D13).
+  `radar fetch` (D13) and for a hung run (D16).
 - A click action on a macOS notification needs a notifier that supports one. The plan picks it and records the
   hand check.
 - The Mac runs Docker with the database most of the time. When it does not, the failure alert covers it (B7).
