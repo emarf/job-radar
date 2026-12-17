@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Command } from 'commander';
@@ -7,6 +8,7 @@ import { connect } from '../db.ts';
 import {
   execRunner,
   guardFetch,
+  releaseLockOnSignal,
   registerAlertCommands,
   withTransaction,
   type AlertDeps,
@@ -257,7 +259,7 @@ describe('radar fetch lock guard', () => {
     const t = setup({ isAlive: () => true });
     lock(t, NOW);
     expect(await guardFetch(t.deps)).toBe(false);
-    expect(t.err).toEqual(['radar fetch: scheduled run in progress']);
+    expect(t.err).toEqual(['radar fetch: a scheduled run is in progress']);
     expect(t.code()).toBe(1);
   });
 
@@ -275,5 +277,28 @@ describe('radar fetch lock guard', () => {
     expect(await guardFetch(t.deps)).toBe(true);
     expect(existsSync(join(t.deps.folder, 'run.lock'))).toBe(true);
     expect(t.code()).toBe(0);
+  });
+});
+
+describe('releaseLockOnSignal', () => {
+  it('releases the lock and exits 130 or 143, and can be removed', () => {
+    const folder = tmp();
+    const file = join(folder, 'run.lock');
+    const proc = new EventEmitter();
+    const exit = vi.fn();
+    const off = releaseLockOnSignal(folder, exit, proc as never);
+    for (const [sig, code] of [
+      ['SIGINT', 130],
+      ['SIGTERM', 143],
+    ] as const) {
+      writeFileSync(file, '{}');
+      proc.emit(sig);
+      expect(existsSync(file)).toBe(false);
+      expect(exit).toHaveBeenLastCalledWith(code);
+    }
+    off();
+    expect(proc.listenerCount('SIGINT') + proc.listenerCount('SIGTERM')).toBe(
+      0,
+    );
   });
 });

@@ -20,7 +20,12 @@ import {
   statusText,
   type Launchctl,
 } from '../alert/schedule.ts';
-import { isAlive, readState, type LockInfo } from '../alert/state.ts';
+import {
+  isAlive,
+  readState,
+  releaseLock,
+  type LockInfo,
+} from '../alert/state.ts';
 import { lagStats } from '../query/lag.ts';
 import { parseSince } from '../query/new-postings.ts';
 
@@ -105,6 +110,25 @@ export async function guardFetch(d: AlertDeps): Promise<boolean> {
     d.setExitCode(1);
   }
   return g.proceed;
+}
+
+// Ctrl-C or SIGTERM skips the caller's finally: release the lock this process took, then exit 130 or 143.
+// Call it only after guardFetch returned true. It returns a function that removes the handlers.
+export function releaseLockOnSignal(
+  folder: string,
+  exit: (code: number) => void = (c) => process.exit(c),
+  proc: Pick<NodeJS.Process, 'on' | 'off'> = process,
+): () => void {
+  const codes = { SIGINT: 130, SIGTERM: 143 } as const;
+  const hs = (Object.keys(codes) as (keyof typeof codes)[]).map((sig) => {
+    const h = () => {
+      releaseLock(folder);
+      exit(codes[sig]);
+    };
+    proc.on(sig, h);
+    return [sig, h] as const;
+  });
+  return () => hs.forEach(([sig, h]) => proc.off(sig, h));
 }
 
 const hhmm = (d: Date) =>

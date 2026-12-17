@@ -74,7 +74,7 @@ export async function guardManualFetch(
   const lock = await acquireLock(folder, now, isAlive);
   if (lock.status === 'acquired') return { proceed: true };
   if (lock.status === 'busy')
-    return { proceed: false, reason: 'scheduled run in progress' };
+    return { proceed: false, reason: 'a scheduled run is in progress' };
   return {
     proceed: false,
     reason: `a run has been stuck since ${hhmm(startOf(lock.holder.startedAt, now))}`,
