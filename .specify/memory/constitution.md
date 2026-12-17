@@ -79,8 +79,8 @@ Why: the CLI, the HTTP API and the MCP server share one implementation of each r
 
 ### VIII. The Caller Owns the Transaction
 
-A function in `src/collect`, `src/enrich`, `src/match` or `src/query` that uses the database MUST take
-it as a `Db` argument and MUST NOT open a connection or run `BEGIN`, `COMMIT` or `ROLLBACK`. A
+A function in `src/alert`, `src/collect`, `src/enrich`, `src/match` or `src/query` that uses the
+database MUST take it as a `Db` argument and MUST NOT open a connection or run `BEGIN`, `COMMIT` or `ROLLBACK`. A
 function MAY use a `SAVEPOINT` inside the caller's transaction, as `runFetch` does.
 
 Why: tests wrap each case in `BEGIN … ROLLBACK`, and `radar fetch` commits one company at a time.
