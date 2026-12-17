@@ -1,0 +1,121 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { encodeXML } from 'entities';
+import type { LockInfo, RunState } from './state.ts';
+import { STUCK_AFTER_MS } from './state.ts';
+
+export const LABEL = 'com.job-radar.run';
+
+export type PlistInput = {
+  execPath: string;
+  workingDirectory: string;
+  logDir: string;
+};
+export type Launchctl = (args: string[]) => Promise<void>;
+export type AgentEnv = { agentDir: string; uid: number; launchctl: Launchctl };
+
+const s = (v: string) => `<string>${encodeXML(v)}</string>`;
+
+// spec 001-apply-early D15, R6: calendar interval only; no RunAtLoad, no StartInterval, no secret
+export function agentPlist(i: PlistInput): string {
+  const args = [
+    i.execPath,
+    '--env-file-if-exists=.env',
+    'src/app/cli.ts',
+    'schedule',
+    'run',
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  ${s(LABEL)}
+  <key>ProgramArguments</key>
+  <array>
+${args.map((a) => `    ${s(a)}`).join('\n')}
+  </array>
+  <key>WorkingDirectory</key>
+  ${s(i.workingDirectory)}
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  ${s(join(i.logDir, 'run.log'))}
+  <key>StandardErrorPath</key>
+  ${s(join(i.logDir, 'run.log'))}
+</dict>
+</plist>
+`;
+}
+
+export const plistPath = (agentDir: string) => join(agentDir, `${LABEL}.plist`);
+
+// spec 001-apply-early B1: bootout first (error ignored), so a second `on` leaves one agent
+export async function scheduleOn(
+  input: PlistInput,
+  env: AgentEnv,
+): Promise<void> {
+  mkdirSync(env.agentDir, { recursive: true });
+  mkdirSync(input.logDir, { recursive: true });
+  const file = plistPath(env.agentDir);
+  writeFileSync(file, agentPlist(input));
+  await env.launchctl(['bootout', `gui/${env.uid}/${LABEL}`]).catch(() => {});
+  await env.launchctl(['bootstrap', `gui/${env.uid}`, file]);
+}
+
+export async function scheduleOff(env: AgentEnv): Promise<void> {
+  await env.launchctl(['bootout', `gui/${env.uid}/${LABEL}`]).catch(() => {});
+  rmSync(plistPath(env.agentDir), { force: true });
+}
+
+const ymdhm = (iso: string) => {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+const hhmm = (iso: string) => {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+export type StatusInput = {
+  on: boolean;
+  state: RunState;
+  telegramMissing: string[]; // names of missing values; empty means Telegram on
+  lock: LockInfo | null; // live holder only
+  now: Date;
+};
+
+export function statusText(i: StatusInput): string {
+  const { state } = i;
+  const out = [`Schedule: ${i.on ? 'on' : 'off'}`];
+  if (state.lastRunStartedAt) {
+    const err = state.lastError ? `: ${state.lastError}` : '';
+    out.push(
+      `Last run: ${ymdhm(state.lastRunStartedAt)}, ${state.lastResult ?? 'unknown'}${err}`,
+    );
+  } else out.push('Last run: none');
+  for (const ch of ['mac', 'telegram'] as const) {
+    const d = state.delivery?.[ch];
+    if (d?.error) out.push(`Delivery error (${ch}): ${d.error}`);
+  }
+  out.push(
+    i.telegramMissing.length
+      ? `Telegram off (missing ${i.telegramMissing.join(', ')})`
+      : 'Telegram on',
+  );
+  if (i.lock) {
+    const stuck =
+      i.now.getTime() - Date.parse(i.lock.startedAt) > STUCK_AFTER_MS;
+    out.push(
+      stuck
+        ? `Run stuck since ${hhmm(i.lock.startedAt)}`
+        : `Run in progress since ${hhmm(i.lock.startedAt)}`,
+    );
+  }
+  return out.join('\n');
+}
