@@ -68,9 +68,12 @@ local.
 ### VII. The App Layer Holds No Data SQL
 
 Code in `src/app` (CLI, HTTP API, MCP server) MUST only parse input, call functions from
-`src/collect`, `src/enrich`, `src/match`, `src/query` or `src/db.ts` (`connect`, `connectPool`), and
-shape the output. The only SQL in `src/app` is `BEGIN`, `COMMIT` and `ROLLBACK`. No module outside
-`src/app` imports from `src/app`.
+`src/alert`, `src/collect`, `src/enrich`, `src/match`, `src/query` or `src/db.ts` (`connect`,
+`connectPool`), and shape the output. The only SQL in `src/app` is `BEGIN`, `COMMIT` and `ROLLBACK`.
+No module outside `src/app` imports from `src/app`.
+
+`src/alert` MAY hold the SQL for its own writes (`alerted_at`, run state), as `src/collect` does for
+sync. SQL that only reads goes in `src/query`. Principles VIII and IX apply to this SQL.
 
 Why: the CLI, the HTTP API and the MCP server share one implementation of each read and write.
 
@@ -178,6 +181,7 @@ The checks for each change, in this order:
 | `src/enrich/`           | Local embeddings, and the location, role and needs rules                 |
 | `src/match/`            | Profile facts, scoring against the target role, labels and evaluation   |
 | `src/query/`            | SQL that reads: new postings, postings list, search, matches            |
+| `src/alert/`            | Alert digest, notifiers (macOS, Telegram), run state and lock, launchd agent file |
 | `src/app/`              | CLI, HTTP API (`api.ts`, `server.ts`), MCP server (`mcp.ts`, `mcp-server.ts`) |
 | `src/db.ts`             | The `Db` type, `connect()` for short commands, `connectPool()` for servers |
 | `db/migrations/`        | SQL migrations `0001` to `0009`                                          |
@@ -228,4 +232,4 @@ say so by name, and the reviewer checks that the spec says so.
   - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
 - For day-to-day guidance, read `CLAUDE.md` and `README.md`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 1.2.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
