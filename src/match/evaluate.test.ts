@@ -133,4 +133,43 @@ describe('evaluate', () => {
     const { rows } = await db.query('SELECT label, note FROM labels');
     expect(rows).toEqual([{ label: 'fit', note: 'changed my mind' }]);
   });
+
+  it('keeps created_at on relabel', async () => {
+    await setLabel(db, ids[0], 'no', 'first');
+    await db.query(
+      `UPDATE labels SET created_at = now() - interval '30 days' WHERE posting_id = $1`,
+      [ids[0]],
+    );
+    const before = await db.query('SELECT created_at FROM labels');
+    await setLabel(db, ids[0], 'fit', 'second');
+
+    const { rows } = await db.query(
+      'SELECT label, note, created_at FROM labels',
+    );
+    expect(rows).toEqual([
+      { label: 'fit', note: 'second', created_at: before.rows[0].created_at },
+    ]);
+  });
+
+  it('with since counts only labels created at or after it', async () => {
+    await setLabel(db, ids[0], 'fit', null);
+    await setLabel(db, ids[1], 'no', null);
+    await setLabel(db, ids[2], 'fit', null);
+    await setLabel(db, ids[4], 'fit', null); // never scored
+    await db.query(
+      `UPDATE labels SET created_at = now() - interval '30 days' WHERE posting_id = ANY($1)`,
+      [[ids[1], ids[2]]],
+    );
+
+    const since = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+    expect(await evaluate(db, 'v1', 2, since)).toEqual({
+      labeled: 2,
+      unscored: 1,
+      fits: 1,
+      baseRate: 1,
+      precision: 1,
+      recall: 1,
+    });
+    expect((await evaluate(db, 'v1', 2)).labeled).toBe(4);
+  });
 });

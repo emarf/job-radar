@@ -26,7 +26,8 @@ export function recallOfFits(
   return top.filter((id) => labels.get(id) === 'fit').length / fits;
 }
 
-// Stores or replaces the candidate's label for a posting.
+// Stores or replaces the candidate's label for a posting. A relabel keeps the original created_at,
+// so the label age (radar eval --since) stays honest.
 export async function setLabel(
   db: Db,
   postingId: number,
@@ -36,7 +37,7 @@ export async function setLabel(
   await db.query(
     `INSERT INTO labels (posting_id, label, note) VALUES ($1, $2, $3)
      ON CONFLICT (posting_id) DO UPDATE
-       SET label = EXCLUDED.label, note = EXCLUDED.note, created_at = now()`,
+       SET label = EXCLUDED.label, note = EXCLUDED.note`,
     [postingId, label, note],
   );
 }
@@ -56,6 +57,7 @@ export async function evaluate(
   db: Db,
   version: string,
   k = 10,
+  since?: Date, // count only labels created at or after this
 ): Promise<Evaluation> {
   const { rows } = await db.query<{
     posting_id: number;
@@ -65,8 +67,9 @@ export async function evaluate(
     `SELECT l.posting_id, l.label, m.score
      FROM labels l
      LEFT JOIN matches m ON m.posting_id = l.posting_id AND m.profile_version = $1
+     WHERE $2::timestamptz IS NULL OR l.created_at >= $2
      ORDER BY m.score DESC NULLS LAST, l.posting_id`,
-    [version],
+    [version, since ?? null],
   );
   const scored = rows.filter((r) => r.score !== null);
   const labels = new Map(scored.map((r) => [r.posting_id, r.label]));

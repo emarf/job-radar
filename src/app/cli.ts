@@ -320,16 +320,18 @@ program
     positiveInt,
     10,
   )
+  .option('--since <window>', 'only labels set in this window: 12h, 2d, 1w')
   .option('--profile <path>', 'profile file', 'profile.yaml')
-  .action(async ({ k, profile: profilePath }) => {
+  .action(async ({ k, since, profile: profilePath }) => {
     const { version, target } = readProfile(profilePath);
+    const sinceDate = since ? parseSince(since, new Date()) : undefined;
     const db = await connect();
     try {
-      const e = await evaluate(db, version, k);
+      const e = await evaluate(db, version, k, sinceDate);
       const pct = (x: number) => `${Math.round(x * 100)}%`;
       console.log(`profile ${version}, target "${target}"`);
       console.log(
-        `${e.labeled} labels: ${e.labeled - e.unscored} scored (${e.fits} fit), ${e.unscored} not scored (closed, drop or run radar match)`,
+        `${e.labeled} labels${since ? ` since ${since}` : ''}: ${e.labeled - e.unscored} scored (${e.fits} fit), ${e.unscored} not scored (closed, drop or run radar match)`,
       );
       console.log(
         `precision@${k}: ${pct(e.precision)}  (random order would give ${pct(e.baseRate)})`,
