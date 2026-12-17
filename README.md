@@ -65,6 +65,42 @@ pnpm api                            # HTTP API on http://localhost:3000
 A company's first fetch is stored as a baseline: those postings were open before the radar saw them, so
 `radar new` does not list them. Companies removed from `companies.yaml` are hidden on the next fetch.
 
+## Apply early (alerts every hour)
+
+The radar can run in the background. Every full hour it fetches, scores and sends an alert when new postings
+fit. The alert goes to a macOS notification and, if you set it up, to Telegram. A click on the notification opens
+a list of the postings in your browser.
+
+```bash
+pnpm radar schedule on      # install the launchd agent (a run at every full hour)
+pnpm radar schedule status  # last run, delivery errors, Telegram on or off, a run in progress
+pnpm radar schedule off     # remove the agent
+pnpm radar notify test      # send a test alert to each channel
+pnpm radar lag --since 7d   # how late the alerts are (default 7d)
+```
+
+`radar lag` shows the median and worst time from publication to first seen, from first seen to alert, and from
+publication to alert. It also lists the adapters that give no publication date.
+
+**Mac alerts.** Install `terminal-notifier` (`brew install terminal-notifier`). Without it, the alert still comes
+through `osascript`, but a click does nothing.
+
+**Telegram (optional).** Write to `@BotFather`, send `/newbot`, and copy the bot token. Send your bot any message,
+then open `https://api.telegram.org/bot<token>/getUpdates` and copy `chat.id`. Put both in `.env`:
+
+```bash
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_CHAT_ID=...
+```
+
+If one value is empty, Telegram stays off and `radar schedule status` says which one is missing.
+
+A manual `radar fetch` and a scheduled run share one lock. If a scheduled run is in progress, `radar fetch` stops
+with a message and exit code 1. A manual fetch sends no alert.
+
+Checks by hand (they need a real Mac, so tests do not cover them): see
+[quickstart.md](specs/001-apply-early/quickstart.md).
+
 ## HTTP API
 
 - `GET /postings?q=&since=2d&includeDropped=false&limit=20&cursor=` — newest first with keyset (cursor)
