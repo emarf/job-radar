@@ -18,7 +18,10 @@ Why: a reviewer can run a test or an eval again, but cannot check a claim that s
 This principle covers a change to embeddings, scoring, search ranking, or the role, location or
 needs rules. Such a change is judged on labels made after its design, not on the 107 old labels. The
 PR MUST name that label set: its count and its `created_at` cutoff. Lanes have no real database, so
-the owner runs `pnpm radar eval`, and the PR MUST record the result.
+the owner runs the eval on that label set only. The PR MUST record the result and how the set was
+limited (`pnpm radar eval` has no label filter now). `setLabel` sets `created_at = now()` when a label
+changes (`evaluate.ts`), so a `created_at` cutoff counts relabeled old postings as fresh. The PR MUST
+name the relabeled postings or exclude them.
 
 Why: the current rule lists grew from the old labels, so a score on them shows a fit to old data.
 
@@ -38,7 +41,8 @@ An outbound request MUST NOT carry a secret or personal data (the owner's or ano
 the radar sends only GET requests to public ATS endpoints and downloads the embedding model. It calls
 no LLM and holds no API key.
 
-Why: the owner's profile and other people's data stay on this machine.
+Why: the radar itself sends the owner's profile and other people's data to no API. The MCP client
+gets profile facts: `match_context` passes their text, and `new_matches` passes their headings.
 
 ### V. One Idea per Change
 
@@ -60,8 +64,8 @@ local.
 
 Code in `src/app` (CLI, HTTP API, MCP server) MUST only parse input, call functions from
 `src/collect`, `src/enrich`, `src/match`, `src/query` or `src/db.ts` (`connect`, `connectPool`), and
-shape the output. The only SQL in
-`src/app` is `BEGIN`, `COMMIT` and `ROLLBACK`. No module outside `src/app` imports from `src/app`.
+shape the output. The only SQL in `src/app` is `BEGIN`, `COMMIT` and `ROLLBACK`. No module outside
+`src/app` imports from `src/app`.
 
 Why: the CLI, the HTTP API and the MCP server share one implementation of each read and write.
 
