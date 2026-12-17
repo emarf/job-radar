@@ -10,6 +10,8 @@ import json
 import re
 import sys
 
+GUARD = r"(\.claude/(settings(\.local)?\.json|hooks/)|\.git/hooks/)"
+
 RULES = [
     # secrets
     (r"(^|[\s/'\"=<])[\w.-]*\.env(\.(?!example\b|sample\b|template\b)[\w.-]+)?(?=$|[\s'\";|&)<>])",
@@ -19,7 +21,10 @@ RULES = [
     (r"(^|[;&|]\s*)(printenv|env)\s*($|[;&|>])|\bset\s*\|", "Do not dump environment variables: they can hold secrets."),
     (r"\$\{?\w*(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY)\w*\}?", "Do not read secret environment variables."),
     # guardrails
-    (r"\.claude/(settings(\.local)?\.json|hooks/)|\.git/hooks/|--no-verify\b|core\.hooksPath",
+    # Running or reading the guardrails is fine (sh .claude/hooks/checks.sh); changing or skipping them is not.
+    (r"--no-verify\b|core\.hooksPath|>{1,2}\s*\S*GUARD|\b(tee|cp|mv|ln|install|rsync)\b[^;&|]*GUARD|"
+     r"\b(sed|perl)\s+-\w*i[^;&|]*GUARD|\b(rm|chmod|chown|touch|truncate|unlink)\b[^;&|]*GUARD|"
+     r"\bgit\s+(checkout|restore|rm|mv|reset)\b[^;&|]*GUARD".replace("GUARD", GUARD),
      "Agents do not change or skip guardrails and git hooks. Tell the orchestrator what you need."),
     # destructive file and git operations
     (r"\brm\s+(-\S+\s+)*-\w*[rR]\w*(\s+\S+)*?\s+(/|~|\$HOME|\.\.|\*)(\s|/|$)",
