@@ -1,0 +1,51 @@
+import type { Db } from '../db.ts';
+
+export type DigestCandidate = {
+  id: number;
+  company: string;
+  title: string;
+  url: string;
+  score: number | null;
+  publishedAt: Date | null;
+  firstSeenAt: Date;
+};
+
+// Postings the next digest holds (spec 001-apply-early B3): open, non-baseline, active company, verdict ok,
+// never alerted. A changed hash or a close and return does not matter: alerted_at stays set.
+// Best score first; a posting without a score for this version comes last.
+export async function listDigestCandidates(
+  db: Db,
+  profileVersion: string,
+): Promise<DigestCandidate[]> {
+  const { rows } = await db.query<DigestCandidate>(
+    `SELECT p.id, c.name AS company, p.title, p.url, m.score,
+            p.published_at AS "publishedAt", p.first_seen_at AS "firstSeenAt"
+     FROM postings p
+     JOIN companies c ON c.id = p.company_id
+     LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $1
+     WHERE p.closed_at IS NULL AND NOT p.baseline AND c.active
+       AND p.verdict = 'ok' AND p.alerted_at IS NULL
+     ORDER BY m.score DESC NULLS LAST, p.first_seen_at DESC, p.id`,
+    [profileVersion],
+  );
+  return rows;
+}
+
+export type FailingCompany = { name: string; failures: number };
+
+// Active companies with 3 or more error fetch runs since their last ok run, manual runs included
+// (spec 001-apply-early D6, FR-015). Most failures first.
+export async function listFailingCompanies(db: Db): Promise<FailingCompany[]> {
+  const { rows } = await db.query<FailingCompany>(
+    `SELECT c.name, count(*)::int AS failures
+     FROM companies c
+     JOIN fetch_runs r ON r.company_id = c.id AND r.status = 'error'
+     WHERE c.active
+       AND r.id > COALESCE((SELECT max(o.id) FROM fetch_runs o
+                            WHERE o.company_id = c.id AND o.status = 'ok'), 0)
+     GROUP BY c.id, c.name
+     HAVING count(*) >= 3
+     ORDER BY failures DESC, c.name`,
+  );
+  return rows;
+}

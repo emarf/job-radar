@@ -1,0 +1,226 @@
+import { readFileSync } from 'node:fs';
+import type pg from 'pg';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { connect } from '../db.ts';
+import { listDigestCandidates, listFailingCompanies } from './digest.ts';
+
+let db: pg.Client;
+
+beforeEach(async () => {
+  db = await connect();
+  await db.query('BEGIN');
+});
+
+afterEach(async () => {
+  await db.query('ROLLBACK');
+  await db.end();
+});
+
+async function company(name: string, active = true): Promise<number> {
+  const { rows } = await db.query(
+    'INSERT INTO companies (name, ats, board, active) VALUES ($1, $2, $1, $3) RETURNING id',
+    [name, 'lever', active],
+  );
+  return rows[0].id;
+}
+
+async function posting(
+  companyId: number,
+  id: string,
+  o: {
+    verdict?: string;
+    closed?: boolean;
+    baseline?: boolean;
+    alerted?: boolean;
+    score?: number | null;
+    seen?: string;
+    hash?: string;
+  } = {},
+): Promise<number> {
+  const seen = new Date(o.seen ?? '2026-12-10T12:00:00Z');
+  const { rows } = await db.query(
+    `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash, location_verdict,
+       first_seen_at, last_seen_at, closed_at, baseline, alerted_at)
+     VALUES ($1, $2, $2, 'https://x/' || $2, $3, $4, $5, $5, $6, $7, $8) RETURNING id`,
+    [
+      companyId,
+      id,
+      o.hash ?? 'h',
+      o.verdict ?? 'ok',
+      seen,
+      o.closed ? seen : null,
+      o.baseline ?? false,
+      o.alerted ? seen : null,
+    ],
+  );
+  if (o.score != null)
+    await db.query(
+      "INSERT INTO matches (posting_id, profile_version, score, top_fact_ids) VALUES ($1, 'v1', $2, '{}')",
+      [rows[0].id, o.score],
+    );
+  return rows[0].id;
+}
+
+const titles = async () =>
+  (await listDigestCandidates(db, 'v1')).map((p) => p.title);
+
+describe('listDigestCandidates', () => {
+  it('holds an ok posting and returns its fields', async () => {
+    const c = await company('Acme');
+    const id = await posting(c, 'a', { score: 0.8 });
+
+    const [p] = await listDigestCandidates(db, 'v1');
+
+    expect(p).toMatchObject({
+      id,
+      company: 'Acme',
+      title: 'a',
+      url: 'https://x/a',
+      score: 0.8,
+      publishedAt: null,
+    });
+    expect(p.firstSeenAt).toEqual(new Date('2026-12-10T12:00:00Z'));
+  });
+
+  it('leaves out unclear, drop, baseline, closed and alerted postings', async () => {
+    const c = await company('Acme');
+    await posting(c, 'unclear', { verdict: 'unclear' });
+    await posting(c, 'drop', { verdict: 'drop' });
+    await posting(c, 'base', { baseline: true });
+    await posting(c, 'closed', { closed: true });
+    await posting(c, 'alerted', { alerted: true });
+    await posting(c, 'fine');
+
+    expect(await titles()).toEqual(['fine']);
+  });
+
+  it('leaves out postings of an inactive company', async () => {
+    await posting(await company('Off', false), 'a');
+
+    expect(await titles()).toEqual([]);
+  });
+
+  it('keeps an alerted posting out after its hash changes', async () => {
+    const id = await posting(await company('Acme'), 'a', { alerted: true });
+    await db.query("UPDATE postings SET content_hash = 'new' WHERE id = $1", [
+      id,
+    ]);
+
+    expect(await titles()).toEqual([]);
+  });
+
+  it('lists a posting without a score last', async () => {
+    const c = await company('Acme');
+    await posting(c, 'none', { seen: '2026-12-12T12:00:00Z' });
+    await posting(c, 'low', { score: 0.2 });
+    await posting(c, 'high', { score: 0.9 });
+
+    expect(await titles()).toEqual(['high', 'low', 'none']);
+  });
+
+  it('breaks score ties by newest first seen, then id', async () => {
+    const c = await company('Acme');
+    await posting(c, 'old', { score: 0.5, seen: '2026-12-09T00:00:00Z' });
+    await posting(c, 'new1', { score: 0.5, seen: '2026-12-11T00:00:00Z' });
+    await posting(c, 'new2', { score: 0.5, seen: '2026-12-11T00:00:00Z' });
+
+    expect(await titles()).toEqual(['new1', 'new2', 'old']);
+  });
+
+  it('ignores scores of another profile version', async () => {
+    const id = await posting(await company('Acme'), 'a');
+    await db.query(
+      "INSERT INTO matches (posting_id, profile_version, score, top_fact_ids) VALUES ($1, 'v0', 0.9, '{}')",
+      [id],
+    );
+
+    expect((await listDigestCandidates(db, 'v1'))[0].score).toBeNull();
+  });
+});
+
+describe('listFailingCompanies', () => {
+  let t = 0;
+  async function run(companyId: number, status: 'ok' | 'error') {
+    t += 1;
+    await db.query(
+      `INSERT INTO fetch_runs (company_id, started_at, finished_at, status)
+       VALUES ($1, $2, $2, $3)`,
+      [companyId, new Date(Date.UTC(2026, 11, 1, 0, t)), status],
+    );
+  }
+
+  it('is absent with 2 failures and present with 3', async () => {
+    const c = await company('Acme');
+    await run(c, 'error');
+    await run(c, 'error');
+    expect(await listFailingCompanies(db)).toEqual([]);
+
+    await run(c, 'error');
+    expect(await listFailingCompanies(db)).toEqual([
+      { name: 'Acme', failures: 3 },
+    ]);
+  });
+
+  it('resets on an ok run and counts only errors after it', async () => {
+    const c = await company('Acme');
+    for (let i = 0; i < 4; i++) await run(c, 'error');
+    await run(c, 'ok');
+    await run(c, 'error');
+    await run(c, 'error');
+    expect(await listFailingCompanies(db)).toEqual([]);
+
+    await run(c, 'error');
+    expect(await listFailingCompanies(db)).toEqual([
+      { name: 'Acme', failures: 3 },
+    ]);
+  });
+
+  it('leaves out an inactive company', async () => {
+    const c = await company('Off', false);
+    for (let i = 0; i < 3; i++) await run(c, 'error');
+
+    expect(await listFailingCompanies(db)).toEqual([]);
+  });
+
+  it('counts manual runs (same table, same rows) and sorts most failures first', async () => {
+    const a = await company('A');
+    const b = await company('B');
+    for (let i = 0; i < 3; i++) await run(a, 'error');
+    for (let i = 0; i < 5; i++) await run(b, 'error');
+
+    expect(await listFailingCompanies(db)).toEqual([
+      { name: 'B', failures: 5 },
+      { name: 'A', failures: 3 },
+    ]);
+  });
+});
+
+describe('migration 0010', () => {
+  it('marks every existing posting as alerted baseline', async () => {
+    const sql = readFileSync(
+      new URL('../../db/migrations/0010_alerted_at.sql', import.meta.url),
+      'utf8',
+    );
+    const [up, down] = sql
+      .split('-- Down Migration')
+      .map((s) => s.replace('-- Up Migration', ''));
+    await db.query(down);
+    const c = await company('Acme');
+    await db.query(
+      `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash,
+         first_seen_at, last_seen_at)
+       VALUES ($1, 'a', 'a', 'u', 'h', now(), now()), ($1, 'b', 'b', 'u', 'h', now(), now())`,
+      [c],
+    );
+
+    await db.query(up);
+
+    const { rows } = await db.query(
+      'SELECT alerted_at IS NOT NULL AS alerted, alert_baseline FROM postings',
+    );
+    expect(rows).toEqual([
+      { alerted: true, alert_baseline: true },
+      { alerted: true, alert_baseline: true },
+    ]);
+  });
+});
