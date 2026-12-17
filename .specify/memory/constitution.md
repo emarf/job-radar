@@ -215,8 +215,9 @@ say so by name, and the reviewer checks that the spec says so.
 - Spec and plan lanes check each feature against the principles (the "Constitution Check" gate in
   `plan-template.md`). Review lanes check each change against the principles and the "What Must Not
   Change" list. A violation gets `CHANGES`.
-- An amendment is a separate change to this file, with the same review as code. It updates the
-  version and the "Last Amended" date:
+- An amendment is a separate change to this file, with the same review as code. A reviewer lane may
+  check an amendment, but only Raman approves it. The amendment updates the version and the "Last
+  Amended" date:
   - MAJOR: the amendment removes a principle or a "must not change" item, or changes its meaning.
   - MINOR: the amendment adds a principle, an item or a section, or adds guidance of substance.
   - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
