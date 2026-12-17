@@ -29,7 +29,7 @@ Rules for fleet lanes only (the orchestrator and its agents); they override the 
 "commit after review" rule for fleet work.
 
 - Lanes are delegate mode: the agent writes the code and proves it with tests. No questions or exercises for me.
-- Main branch `main`. Test command: `npm run typecheck && npm test` (needs `npm run db:up`). Push after merge: no.
+- Main branch `main`. Test command: `pnpm run typecheck && pnpm run format:check && pnpm run test` (the same checks as the project check script; needs `pnpm run db:up`). Push after merge: no.
 - My touchpoints are grilling the feature and reviewing the spec. Once I gave a task or landed a spec, start the
   lanes without asking again.
 - After a separate reviewer agent says APPROVE and the tests pass, the orchestrator merges into `main` without asking.
