@@ -116,7 +116,7 @@ must be useful on its own.
 - His real profile, evidence base, company list or application history ends up in the public repo.
 - The fit explanation invents facts that are not in the profile (it must cite, or say "no evidence").
 - It never reaches a usable state because scope grew (the milestone order protects this).
-- It hammers the ATS APIs (fetch at most once per company per run; runs are manual or a few times a day).
+- It hammers the ATS APIs (one listing fetch per company per run, plus the detail and paging requests it needs; runs are manual or a few times a day).
 
 ### Constraints
 
