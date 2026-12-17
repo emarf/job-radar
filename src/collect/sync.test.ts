@@ -88,6 +88,23 @@ describe('syncCompany', () => {
     expect((await postingRow('a')).last_seen_at).toEqual(DAY2);
   });
 
+  it('leaves an unchanged posting alone: a rewrite would leave its old copy as dead space', async () => {
+    await syncCompany(db, companyId, [makePosting('a')], DAY1);
+    // this transaction's own count, so other tests do not affect it
+    const updates = async () =>
+      (
+        await db.query(
+          "SELECT n_tup_upd::int AS n FROM pg_stat_xact_user_tables WHERE relname = 'postings'",
+        )
+      ).rows[0].n;
+    const before = await updates();
+
+    // the same time too, so last_seen_at has nothing to move either
+    await syncCompany(db, companyId, [makePosting('a')], DAY1);
+
+    expect((await updates()) - before).toBe(0);
+  });
+
   it('counts an edited description as changed', async () => {
     await syncCompany(db, companyId, [makePosting('a')], DAY1);
 

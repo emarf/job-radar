@@ -83,11 +83,13 @@ export async function search(
 // Only ranks are used, so the two searches' very different score scales never have to be compared.
 export function rrf(lists: number[][]): Map<number, number> {
   const scores = new Map<number, number>();
+
   for (const list of lists) {
-    list.forEach((id, i) => {
-      scores.set(id, (scores.get(id) ?? 0) + 1 / (RRF_K + i + 1));
+    list.forEach((id, rank) => {
+      scores.set(id, (scores.get(id) ?? 0) + 1 / (RRF_K + rank + 1));
     });
   }
+
   return scores;
 }
 

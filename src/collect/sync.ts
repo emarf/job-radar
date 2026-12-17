@@ -47,7 +47,7 @@ export const syncCompany = async (
       await db.query(INSERT_SQL, params(posting, hash));
       result.new++;
     } else {
-      // Rewritten every time, not only when the hash changes: the verdict also depends on
+      // Compared field by field, not by the hash: the verdict also depends on
       // the remote flag, the rules and the spoken languages, none of which are hashed.
       await db.query(UPDATE_SQL, params(posting, hash));
       // a closed posting that came back counts as new, an edited one as changed
@@ -56,11 +56,20 @@ export const syncCompany = async (
     }
   }
 
-  // 3. Close open postings that were not in this fetch
+  // 3. Mark what this fetch saw; a row with only this change is rewritten cheaply,
+  // without a new copy of its description and search words
+  const ids = postings.map((p) => p.atsJobId);
+  await db.query(
+    `UPDATE postings SET last_seen_at = $1
+    WHERE company_id = $2 AND ats_job_id = ANY($3) AND last_seen_at < $1`,
+    [now, companyId, ids],
+  );
+
+  // 4. Close open postings that were not in this fetch
   const closed = await db.query(
     `UPDATE postings SET closed_at = $1
     WHERE company_id = $2 AND closed_at IS NULL AND ats_job_id <> ALL($3)`,
-    [now, companyId, postings.map((p) => p.atsJobId)],
+    [now, companyId, ids],
   );
   result.closed = closed.rowCount ?? 0;
 
@@ -122,7 +131,6 @@ const UPDATE_SQL = `
     salary_text = $9,
     content_hash = $10,
     published_at = $11,
-    last_seen_at = $12,
     location_verdict = $13,
     location_reason = $14,
     role_reason = $15,
@@ -132,4 +140,11 @@ const UPDATE_SQL = `
     baseline = baseline AND closed_at IS NULL,
     closed_at = NULL
   WHERE company_id = $1 AND ats_job_id = $2
+    -- skip a row nothing would change: every rewrite leaves its old copy behind as dead space
+    AND (
+      closed_at IS NOT NULL
+      OR (title, location, remote, department, url, description_text, salary_text, content_hash,
+          published_at, location_verdict, location_reason, role_reason, needs)
+        IS DISTINCT FROM ($3, $4, $5, $6, $7, $8, $9, $10, $11, $13, $14, $15, $16)
+    )
 `;
