@@ -1,12 +1,4 @@
-export type Interval = { median: number; worst: number } | null; // seconds; null: no data
-export type LagStats = {
-  count: number;
-  publishedToSeen: Interval;
-  seenToAlerted: Interval;
-  publishedToAlerted: Interval;
-  leftOut: number; // published_at later than first_seen_at
-  noPublishedAt: { ats: string; count: number }[];
-};
+import type { Interval, LagStats } from '../query/lag.ts';
 
 function dur(sec: number): string {
   const m = Math.round(sec / 60);
@@ -15,7 +7,7 @@ function dur(sec: number): string {
   return `${(m / 1440).toFixed(1)}d`;
 }
 const row = (label: string, i: Interval) =>
-  `${label}: ${i ? `median ${dur(i.median)}, worst ${dur(i.worst)}` : 'no data'}`;
+  `${label}: ${i ? `median ${dur(i.median)}, worst ${dur(i.max)}` : 'no data'}`;
 
 // spec 001-apply-early FR-009, FR-010
 export function lagReportText(s: LagStats): string {
@@ -24,7 +16,7 @@ export function lagReportText(s: LagStats): string {
     row('Published → first seen', s.publishedToSeen),
     row('First seen → alerted', s.seenToAlerted),
     row('Published → alerted', s.publishedToAlerted),
-    `Left out of the publication intervals (published after first seen): ${s.leftOut}`,
+    `Left out of the publication intervals (published after first seen): ${s.futurePublished}`,
     s.noPublishedAt.length
       ? `Adapters without published_at: ${s.noPublishedAt.map((a) => `${a.ats} (${a.count})`).join(', ')}`
       : 'Adapters without published_at: none',

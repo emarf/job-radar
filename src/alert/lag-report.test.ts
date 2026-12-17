@@ -5,10 +5,10 @@ describe('lagReportText', () => {
   it('prints count, three intervals, left-out and adapters', () => {
     const out = lagReportText({
       count: 12,
-      publishedToSeen: { median: 1800, worst: 7200 },
-      seenToAlerted: { median: 600, worst: 3600 },
-      publishedToAlerted: { median: 2400, worst: 90000 },
-      leftOut: 2,
+      publishedToSeen: { median: 1800, max: 7200 },
+      seenToAlerted: { median: 600, max: 3600 },
+      publishedToAlerted: { median: 2400, max: 90000 },
+      futurePublished: 2,
       noPublishedAt: [{ ats: 'personio', count: 4 }],
     });
     expect(out).toBe(
@@ -29,7 +29,7 @@ describe('lagReportText', () => {
       publishedToSeen: null,
       seenToAlerted: null,
       publishedToAlerted: null,
-      leftOut: 0,
+      futurePublished: 0,
       noPublishedAt: [],
     });
     expect(out).toContain('Published → first seen: no data');

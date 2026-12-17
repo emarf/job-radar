@@ -104,6 +104,41 @@ describe('telegramText', () => {
     expect(t).toMatch(/Failing: Company0 \(300\).*, and \d+ more companies$/);
   });
 
+  it('shows a link over 120 chars whole, over 2048 as "no link"', () => {
+    const ok = 'https://a.example/' + 'p'.repeat(300);
+    const t = telegramText(
+      digest([post({ url: ok }), post({ url: ok + 'p'.repeat(2000) })]),
+      [],
+    );
+    const [, l1, l2] = t.split('\n');
+    expect(l1.endsWith(' · ' + ok)).toBe(true);
+    expect(l2.endsWith(' · no link')).toBe(true);
+  });
+
+  it('keeps a newline in a URL from starting a new line', () => {
+    const t = telegramText(
+      digest([post({ url: 'https://a.example/a\nb' })]),
+      [],
+    );
+    expect(t.split('\n')).toHaveLength(2);
+  });
+
+  it('worst case (2048-char links, many postings, long footer) fits and K is exact', () => {
+    const url = 'https://a.example/' + 'p'.repeat(2048 - 18);
+    expect(url).toHaveLength(2048);
+    const many = Array.from({ length: 60 }, () => post({ url }));
+    const failing = Array.from({ length: 200 }, (_, i) => ({
+      name: 'Company' + i,
+      count: 1,
+    }));
+    const t = telegramText(digest(many), failing);
+    expect(t.length).toBeLessThanOrEqual(4096);
+    const shown = t.split('\n').filter((l) => /^\d+\. /.test(l)).length;
+    const k = Number(/\nand (\d+) more\n/.exec(t)![1]);
+    expect(k).toBe(60 - shown);
+    expect(k).toBeGreaterThan(0);
+  });
+
   it('holds only FR-007 fields (SC-005)', () => {
     const t = telegramText(digest([post()]), []);
     expect(t.split('\n')[1]).toMatch(
@@ -140,9 +175,34 @@ describe('listFileHtml', () => {
     expect(h).toContain('href="https://a.example/?q=&quot;x&quot;&amp;y=1"');
     expect(h.match(/<tr><td>/g)).toHaveLength(3);
   });
+
+  it('keeps the href whole, cuts only the label, escapes all five characters', () => {
+    const url = 'https://a.example/' + 'p'.repeat(200) + "?a='1'&b=<2>";
+    const h = listFileHtml(digest([post({ url, title: `O'Neil "x"` })]), []);
+    expect(h).toContain(
+      `href="${url.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;')}"`,
+    );
+    expect(h).toContain('…</a>');
+    expect(h).toContain('O&#39;Neil &quot;x&quot;');
+  });
 });
 
 describe('failureText', () => {
+  it('has a text with the time for all 6 kinds', () => {
+    const at = new Date(2026, 11, 18, 9, 5);
+    const kinds = [
+      'database',
+      'config',
+      'scoring',
+      'all-fetches-failed',
+      'stuck',
+      'crash',
+    ] as const;
+    const texts = kinds.map((k) => failureText(k, at));
+    for (const t of texts) expect(t).toMatch(/^job-radar: .*09:05/);
+    expect(new Set(texts).size).toBe(6);
+  });
+
   it('uses the fixed texts', () => {
     const at = new Date(2026, 11, 18, 9, 5);
     expect(failureText('database', at)).toBe(
@@ -162,6 +222,14 @@ describe('scrubToken', () => {
     const out = scrubToken(text, secret);
     expect(out).not.toContain(secret);
     expect(out).not.toContain(encodeURIComponent(secret));
+  });
+
+  it('removes the URL-encoded form with lowercase hex', () => {
+    const enc = encodeURIComponent(secret).replace(/%[0-9A-F]{2}/g, (m) =>
+      m.toLowerCase(),
+    );
+    expect(enc).toContain('%3a');
+    expect(scrubToken(`x ${enc} y`, secret)).toBe('x [removed] y');
   });
 
   it('leaves text alone for an empty secret', () => {

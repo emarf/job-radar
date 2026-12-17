@@ -1,5 +1,3 @@
-import { escapeAttribute, escapeText } from 'entities';
-
 // Types are local on purpose: this file imports nothing from other lanes.
 export type DigestPosting = {
   title: string;
@@ -30,10 +28,22 @@ export function cleanField(text: string): string {
     : one;
 }
 
-// spec 001-apply-early D10: only http(s) links; the rest shows "no link"
+// spec 001-apply-early D10: only http(s) links of at most 2048 chars; the rest shows "no link"
+const LINK_MAX = 2048;
 function safeUrl(url: string): string | null {
-  return /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
+  const u = url.trim();
+  return /^https?:\/\//i.test(u) && u.length <= LINK_MAX ? u : null;
 }
+
+// all five of & < > " ' in text and in attributes
+const esc = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ]!,
+  );
 
 const scoreText = (s: number | null) =>
   s === null ? 'no score' : s.toFixed(3);
@@ -83,7 +93,7 @@ export function telegramText(
   const footer = footerText(failing);
   const lines = digest.postings.map((p, i) => {
     const link = safeUrl(p.url);
-    return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? cleanField(link) : 'no link'}`;
+    return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? link.replace(UNSAFE, ' ') : 'no link'}`;
   });
   const build = (n: number) => {
     const parts = [header, ...lines.slice(0, n)];
@@ -119,9 +129,9 @@ export function listFileHtml(
     .map((p) => {
       const link = safeUrl(p.url);
       const cell = link
-        ? `<a href="${escapeAttribute(link)}" rel="noopener noreferrer">${escapeText(cleanField(link))}</a>`
+        ? `<a href="${esc(link)}" rel="noopener noreferrer">${esc(cleanField(link))}</a>`
         : 'no link';
-      return `<tr><td>${escapeText(cleanField(p.title))}</td><td>${escapeText(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${escapeText(ageText(p, digest.now))}</td><td>${cell}</td></tr>`;
+      return `<tr><td>${esc(cleanField(p.title))}</td><td>${esc(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${esc(ageText(p, digest.now))}</td><td>${cell}</td></tr>`;
     })
     .join('\n');
   const footer = footerText(failing);
@@ -132,7 +142,7 @@ export function listFileHtml(
 <table><tr><th>Title</th><th>Company</th><th>Score</th><th>Age</th><th>Link</th></tr>
 ${rows}
 </table>
-${footer ? `<p>${escapeText(footer)}</p>` : ''}
+${footer ? `<p>${esc(footer)}</p>` : ''}
 </body></html>
 `;
 }
@@ -164,6 +174,9 @@ export function scrubToken(text: string, token: string): string {
   if (!token) return text;
   let out = text;
   for (const form of new Set([token, encodeURIComponent(token)]))
-    out = out.split(form).join('[removed]');
+    out = out.replace(
+      new RegExp(form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+      '[removed]',
+    );
   return out;
 }
