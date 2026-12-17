@@ -319,7 +319,7 @@ Migrations are `db/migrations/000N_name.sql`, applied with `pnpm db:migrate up` 
 
 - Repo: `~/work/job-radar`, public later. Never commit `companies.yaml`, `profile.yaml`, `.env`, or any file copied from `cv_improver/career/`.
 - No scraping of sites without a public API (justjoin.it, LinkedIn, pracuj.pl).
-- At most one request per company per run; runs are manual (CLI).
+- At most one listing fetch per company per run, plus the detail and paging requests that fetch needs; runs are manual (CLI).
 - No LLM calls inside the radar; no Claude API key.
 - Pay, residence-permit and other private notes are never chunked, stored as facts, or returned by a tool.
 - Location verdicts: `ok` for Warsaw (any mode) or remote from Poland/EU; `drop` for on-site/hybrid elsewhere, "US only"/US time zones, or a required language he does not speak; `unclear` when the posting says nothing.
