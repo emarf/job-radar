@@ -1,0 +1,285 @@
+import { join } from 'node:path';
+import type { Db } from '../db.ts';
+import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
+import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
+import { embedPending } from '../enrich/embed.ts';
+import { loadProfile } from '../match/profile.ts';
+import { matchAll } from '../match/match.ts';
+import { listDigestCandidates, listFailingCompanies } from '../query/digest.ts';
+import { markAlerted } from './alerted.ts';
+import {
+  deliver,
+  sendMac,
+  sendTelegram,
+  telegramConfig,
+  type ChannelResult,
+  type Channels,
+  type FetchFn,
+  type Runner,
+} from './notify.ts';
+import {
+  acquireLock,
+  failureAlertDue,
+  readState,
+  releaseLock,
+  writeState,
+  type RunState,
+} from './state.ts';
+import { failureText, scrubToken, type FailureKind } from './text.ts';
+
+export type RunDeps = {
+  now: () => Date;
+  folder: string; // state folder: state.json, run.lock, digests/
+  openDb: () => Promise<Db & { end(): Promise<unknown> }>;
+  withTransaction: <T>(db: Db, fn: (db: Db) => Promise<T>) => Promise<T>;
+  fetch: typeof fetch;
+  isAlive: (pid: number) => boolean | Promise<boolean>;
+  runner: Runner;
+  env: Record<string, string | undefined>;
+  companiesPath: string;
+  profilePath: string;
+};
+
+export type RunResult =
+  | { result: 'busy' }
+  | { result: 'ok' | 'nothing-new' }
+  | { result: 'failed'; kind: FailureKind | 'delivery' };
+
+// a step failure with the kind it counts as (spec 001-apply-early D11)
+class RunFail extends Error {
+  kind: FailureKind;
+  constructor(kind: FailureKind, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.kind = kind;
+  }
+}
+const step = async <T>(kind: FailureKind, fn: () => Promise<T> | T) => {
+  try {
+    return await fn();
+  } catch (e) {
+    throw new RunFail(kind, e);
+  }
+};
+
+const hhmm = (at: Date) =>
+  `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+
+// spec 001-apply-early D13: a manual fetch takes the same lock. On proceed the caller holds the lock and
+// calls releaseLock when done. It never sends an alert.
+export async function guardManualFetch(
+  folder: string,
+  now: Date,
+  isAlive: RunDeps['isAlive'],
+): Promise<{ proceed: true } | { proceed: false; reason: string }> {
+  const lock = await acquireLock(folder, now, isAlive);
+  if (lock.status === 'acquired') return { proceed: true };
+  if (lock.status === 'busy')
+    return { proceed: false, reason: 'scheduled run in progress' };
+  return {
+    proceed: false,
+    reason: `a run has been stuck since ${hhmm(startOf(lock.holder.startedAt, now))}`,
+  };
+}
+
+const startOf = (iso: string, fallback: Date) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? fallback : d;
+};
+
+// spec 001-apply-early D7, D11, D12, D13, D14, D16, B8, FR-003, FR-004, FR-014
+export async function runScheduled(deps: RunDeps): Promise<RunResult> {
+  const now = deps.now();
+  const tg = telegramConfig(deps.env);
+  const token = tg.on ? tg.config.token : '';
+  const clean = (e: unknown) =>
+    // scrub before the cut: a token that crosses the cut must not leave a prefix (FR-014)
+    scrubToken(
+      (e instanceof Error ? e.message : String(e)).split('\n')[0]!,
+      token,
+    ).slice(0, 200);
+  const channels: Channels = {
+    runner: deps.runner,
+    fetchFn: deps.fetch as unknown as FetchFn,
+    telegram: tg.on ? tg.config : null,
+    folder: join(deps.folder, 'digests'),
+  };
+  const delivery = (r: {
+    mac: ChannelResult;
+    telegram: ChannelResult | null;
+  }): RunState['delivery'] => {
+    const at = now.toISOString();
+    return {
+      mac: { at, error: r.mac.ok ? null : r.mac.error },
+      ...(r.telegram && {
+        telegram: { at, error: r.telegram.ok ? null : r.telegram.error },
+      }),
+    };
+  };
+
+  // A failure alert has no list to open: drop terminal-notifier's -open pair so a click opens nothing.
+  const noOpenTarget =
+    (runner: Runner): Runner =>
+    (file, args, opts) => {
+      const i = args.indexOf('-open');
+      return runner(
+        file,
+        i < 0 ? args : args.filter((_, j) => j !== i && j !== i + 1),
+        opts,
+      );
+    };
+
+  // The failure alert: at most once per 6 h (D7); its time is kept only if a channel delivered it (D12).
+  const fail = async (
+    kind: FailureKind,
+    error: unknown,
+    at = now,
+  ): Promise<RunResult> => {
+    const state = readState(deps.folder);
+    const next: RunState = {
+      ...state,
+      lastRunStartedAt: now.toISOString(),
+      lastRunEndedAt: deps.now().toISOString(),
+      lastResult: 'failed',
+      failureKind: kind,
+      lastError: clean(error),
+    };
+    if (failureAlertDue(state, now)) {
+      const text = failureText(kind, at); // fixed text, no error text (D11)
+      const [mac, telegram] = await Promise.all([
+        sendMac(
+          noOpenTarget(deps.runner),
+          { title: 'job-radar: run failed', body: text },
+          channels.folder,
+        ),
+        channels.telegram
+          ? sendTelegram(
+              deps.fetch as unknown as FetchFn,
+              channels.telegram,
+              text,
+            )
+          : null,
+      ]);
+      next.delivery = delivery({ mac, telegram });
+      if (mac.ok || telegram?.ok) next.lastFailureAlertAt = now.toISOString();
+    }
+    writeState(deps.folder, next);
+    return { result: 'failed', kind };
+  };
+
+  let lock;
+  try {
+    lock = await acquireLock(deps.folder, now, deps.isAlive);
+  } catch (e) {
+    return fail('crash', e);
+  }
+  if (lock.status === 'busy') return { result: 'busy' }; // B8: no fetch, no send, no state change
+  // D16: alive and older than 2 h; this run does not hold the lock and must not release it
+  if (lock.status === 'stuck')
+    return fail('stuck', 'stuck', startOf(lock.holder.startedAt, now));
+
+  try {
+    return await body();
+  } catch (e) {
+    return fail(e instanceof RunFail ? e.kind : 'crash', e);
+  } finally {
+    releaseLock(deps.folder);
+  }
+
+  async function body(): Promise<RunResult> {
+    const startedAt = now.toISOString();
+    const companies = await step('config', () => {
+      const list: CompanyConfig[] = loadCompanies(deps.companiesPath);
+      if (list.length === 0) throw new Error('no company');
+      return list;
+    });
+    // spec 001-apply-early D11: a missing profile is a scoring failure; fetch needs its spoken languages
+    const profile = await step('scoring', () => loadProfile(deps.profilePath));
+    const db = await step('database', () => deps.openDb());
+    try {
+      await step('database', async () => {
+        await markActiveCompanies(db, companies);
+      });
+      let failed = 0;
+      for (const company of companies) {
+        // one transaction per company (VIII); a company's own failure is not a run failure
+        const outcome = await step('database', () =>
+          deps.withTransaction(db, (tx) =>
+            runFetch(tx, company, deps.fetch, now, profile.spokenLanguages),
+          ),
+        );
+        if (!outcome.ok) failed++;
+      }
+      if (failed === companies.length)
+        throw new RunFail('all-fetches-failed', 'all fetches failed');
+
+      await step('scoring', async () => {
+        await embedPending(db);
+        await matchAll(db, profile);
+      });
+      const candidates = await step('database', () =>
+        listDigestCandidates(db, profile.version),
+      );
+      const failing = (
+        await step('database', () => listFailingCompanies(db))
+      ).map((f) => ({ name: f.name, count: f.failures }));
+
+      const base: RunState = {
+        ...readState(deps.folder),
+        lastRunStartedAt: startedAt,
+        failureKind: null,
+        lastError: null,
+      };
+      if (candidates.length === 0) {
+        // FR-003: nothing new, nothing sent; a footer alone never triggers a digest
+        writeState(deps.folder, {
+          ...base,
+          lastRunEndedAt: deps.now().toISOString(),
+          lastResult: 'nothing-new',
+        });
+        return { result: 'nothing-new' };
+      }
+
+      const report = await deliver(
+        channels,
+        {
+          now,
+          postings: candidates.map(({ id: _id, ...p }) => p),
+        },
+        failing,
+      );
+      if (report.anyDelivered) {
+        // D12: every posting of the digest, also the ones behind "and K more"
+        await step('database', () =>
+          deps.withTransaction(db, (tx) =>
+            markAlerted(
+              tx,
+              candidates.map((c) => c.id),
+              now,
+            ),
+          ),
+        );
+      }
+      writeState(deps.folder, {
+        ...base,
+        lastRunEndedAt: deps.now().toISOString(),
+        lastResult: report.anyDelivered ? 'ok' : 'failed',
+        failureKind: report.anyDelivered ? null : 'delivery',
+        lastError: report.anyDelivered
+          ? null
+          : clean(report.mac.error ?? report.telegram?.error ?? 'delivery'),
+        delivery: delivery(report),
+      });
+      // shortcut: no failure alert when both channels fail (they are the alert path); the state shows it
+      return report.anyDelivered
+        ? { result: 'ok' }
+        : { result: 'failed', kind: 'delivery' };
+    } finally {
+      // the run is done; a failing close must not turn ok into crash
+      try {
+        await db.end();
+      } catch {
+        // ignored: its message could carry the bot key
+      }
+    }
+  }
+}
