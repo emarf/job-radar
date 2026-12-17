@@ -247,6 +247,46 @@ describe('whole-run failures', () => {
     );
   });
 
+  it('a token across the 200-char cut leaves no prefix in lastError (FR-014)', async () => {
+    await run({ openDb: down('x'.repeat(190) + BOT) });
+    expect(state().lastError).not.toContain('123456');
+    expect(state().lastError).not.toContain(BOT.slice(0, 8));
+  });
+
+  it('the failure alert has no click target', async () => {
+    await run({ openDb: down() });
+    expect(macSent).toHaveLength(1);
+    expect(macSent[0]).not.toContain('-open');
+  });
+
+  it('a failing db.end after an ok run keeps ok and sends no crash alert', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const open = deps().openDb;
+    const openDb = async () => ({
+      ...(await open()),
+      end: async () => {
+        throw new Error(`close ${BOT}`);
+      },
+    });
+    expect(await run({ openDb })).toEqual({ result: 'ok' });
+    expect(state().lastResult).toBe('ok');
+    expect(telegramSent).toHaveLength(1); // the digest only
+    expect(macSent).toHaveLength(1);
+  });
+
+  it('a throw outside the steps is kind crash', async () => {
+    writeFileSync(
+      join(dir, 'run.lock'),
+      JSON.stringify({ pid: 99999, startedAt: T0.toISOString() }),
+    );
+    const isAlive = () => {
+      throw new Error('probe broke');
+    };
+    expect(await run({ isAlive })).toEqual({ result: 'failed', kind: 'crash' });
+    expect(state().failureKind).toBe('crash');
+    expect(failureAlerts()).toHaveLength(1);
+  });
+
   it('a failure alert that no channel delivered is not recorded', async () => {
     macFails = true;
     telegramStatus = 500;
@@ -305,6 +345,31 @@ describe('whole-run failures', () => {
     });
     expect(await alerted()).toEqual([]); // a duplicate later, never a miss
     expect(existsSync(join(dir, 'run.lock'))).toBe(false);
+  });
+});
+
+describe('spoken languages', () => {
+  const reason = async () =>
+    (
+      await db.query(
+        "SELECT location_reason FROM postings WHERE title LIKE 'Fluent German%'",
+      )
+    ).rows[0]?.location_reason;
+
+  it('come from profile.yaml like a manual fetch', async () => {
+    boards.acme = ['Base 0.1', 'Fluent German 0.9'];
+    writeFileSync(
+      join(dir, 'profile.yaml'),
+      'version: v1\ntarget: x\nspokenLanguages: [english, german]\nfactSources:\n  - {path: f.md, split: h3}\n',
+    );
+    await run();
+    expect(await reason()).not.toMatch(/German required/);
+  });
+
+  it('English only still drops a German requirement', async () => {
+    boards.acme = ['Base 0.1', 'Fluent German 0.9'];
+    await run();
+    expect(await reason()).toMatch(/German required/);
   });
 });
 

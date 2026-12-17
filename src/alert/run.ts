@@ -92,12 +92,11 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
   const tg = telegramConfig(deps.env);
   const token = tg.on ? tg.config.token : '';
   const clean = (e: unknown) =>
+    // scrub before the cut: a token that crosses the cut must not leave a prefix (FR-014)
     scrubToken(
-      (e instanceof Error ? e.message : String(e))
-        .split('\n')[0]!
-        .slice(0, 200),
+      (e instanceof Error ? e.message : String(e)).split('\n')[0]!,
       token,
-    );
+    ).slice(0, 200);
   const channels: Channels = {
     runner: deps.runner,
     fetchFn: deps.fetch as unknown as FetchFn,
@@ -116,6 +115,18 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       }),
     };
   };
+
+  // A failure alert has no list to open: drop terminal-notifier's -open pair so a click opens nothing.
+  const noOpenTarget =
+    (runner: Runner): Runner =>
+    (file, args, opts) => {
+      const i = args.indexOf('-open');
+      return runner(
+        file,
+        i < 0 ? args : args.filter((_, j) => j !== i && j !== i + 1),
+        opts,
+      );
+    };
 
   // The failure alert: at most once per 6 h (D7); its time is kept only if a channel delivered it (D12).
   const fail = async (
@@ -136,7 +147,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       const text = failureText(kind, at); // fixed text, no error text (D11)
       const [mac, telegram] = await Promise.all([
         sendMac(
-          deps.runner,
+          noOpenTarget(deps.runner),
           { title: 'job-radar: run failed', body: text },
           channels.folder,
         ),
@@ -181,6 +192,8 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       if (list.length === 0) throw new Error('no company');
       return list;
     });
+    // spec 001-apply-early D11: a missing profile is a scoring failure; fetch needs its spoken languages
+    const profile = await step('scoring', () => loadProfile(deps.profilePath));
     const db = await step('database', () => deps.openDb());
     try {
       await step('database', async () => {
@@ -191,7 +204,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         // one transaction per company (VIII); a company's own failure is not a run failure
         const outcome = await step('database', () =>
           deps.withTransaction(db, (tx) =>
-            runFetch(tx, company, deps.fetch, now),
+            runFetch(tx, company, deps.fetch, now, profile.spokenLanguages),
           ),
         );
         if (!outcome.ok) failed++;
@@ -199,11 +212,9 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       if (failed === companies.length)
         throw new RunFail('all-fetches-failed', 'all fetches failed');
 
-      const profile = await step('scoring', async () => {
-        const p = loadProfile(deps.profilePath);
+      await step('scoring', async () => {
         await embedPending(db);
-        await matchAll(db, p);
-        return p;
+        await matchAll(db, profile);
       });
       const candidates = await step('database', () =>
         listDigestCandidates(db, profile.version),
@@ -263,7 +274,12 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         ? { result: 'ok' }
         : { result: 'failed', kind: 'delivery' };
     } finally {
-      await db.end();
+      // the run is done; a failing close must not turn ok into crash
+      try {
+        await db.end();
+      } catch {
+        // ignored: its message could carry the bot key
+      }
     }
   }
 }
