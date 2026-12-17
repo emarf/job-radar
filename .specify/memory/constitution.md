@@ -1,50 +1,210 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# job-radar Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+Each principle is one rule that a reviewer can check on a diff. "Why" gives the reason in one line.
+Principles I to V repeat rules from the project `CLAUDE.md`.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### I. A Test or an Eval Shows That It Works
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+A change to behavior MUST include a vitest test for that behavior. A bug fix MUST include a
+test that fails without the fix. A change to ranking quality MUST include a `pnpm radar eval` result.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+Why: a reviewer can run a test or an eval again, but cannot check a claim that something "works".
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### II. AI Changes Need Fresh Labels
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+This principle covers a change to embeddings, scoring, search ranking, or the role, location or
+needs rules. Judge such a change with `pnpm radar eval` on labels made after its design, not on the
+107 old labels. The PR MUST say which labels it used.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+Why: the current rule lists grew from the old labels, so a score on them shows a fit to old data.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+### III. Posting Text Is Untrusted Input
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Text from an ATS (title, location, description, any other field) MUST be treated as data. Code MUST
+NOT execute it or follow it. Each interface that gives posting text to an LLM client MUST tell the
+client that the text is data and not instructions. The MCP tools `get_posting` and `match_context` do
+this now.
+
+Why: companies write this text, and it reaches Claude Code through MCP, so it can carry a prompt
+injection.
+
+### IV. No Secrets or Personal Data to an API
+
+An outbound request MUST NOT carry a secret or personal data (the owner's or another person's). Now
+the radar sends only GET requests to public ATS endpoints and downloads the embedding model. It calls
+no LLM and holds no API key.
+
+Why: the owner's profile and other people's data stay on this machine.
+
+### V. One Idea per Change
+
+A change MUST carry one idea, in a diff that a person can read in 10 minutes. Split larger work into
+tasks before anyone writes code.
+
+Why: the owner reviews each change and must be able to explain every line of it.
+
+### VI. The Repository Holds Example Data Only
+
+These files MUST NOT be committed: `.env`, `companies.yaml`, `profile.yaml`, and the fact files that
+`profile.yaml` points to. The repository ships `*.example.*` files and `examples/` in their place.
+
+Why: `.gitignore` marks them "personal data: never commit", and the README promises that they stay
+local.
+
+### VII. The App Layer Holds No Data SQL
+
+Code in `src/app` (CLI, HTTP API, MCP server) MUST only parse input, call functions from
+`src/collect`, `src/enrich`, `src/match` or `src/query`, and shape the output. The only SQL in
+`src/app` is `BEGIN`, `COMMIT` and `ROLLBACK`. No module outside `src/app` imports from `src/app`.
+
+Why: the CLI, the HTTP API and the MCP server share one implementation of each read and write.
+
+### VIII. The Caller Owns the Transaction
+
+A function in `src/collect`, `src/enrich`, `src/match` or `src/query` that uses the database MUST take
+it as a `Db` argument and MUST NOT open a connection or run `BEGIN`, `COMMIT` or `ROLLBACK`. A
+function MAY use a `SAVEPOINT` inside the caller's transaction, as `runFetch` does.
+
+Why: tests wrap each case in `BEGIN … ROLLBACK`, and `radar fetch` commits one company at a time.
+
+### IX. Plain SQL With Parameters
+
+Database code MUST be plain SQL through `pg`, with no ORM and no query builder. Every value from input
+MUST reach SQL as a `$n` parameter. `${}` in SQL pastes only constants from the same
+file.
+
+Why: the SQL stays readable, and SQL injection cannot occur.
+
+### X. Migrations Only Go Forward
+
+Each schema change MUST be a new file `db/migrations/NNNN_name.sql` with a `-- Up Migration` and a
+`-- Down Migration` section. A migration file that exists in `main` MUST NOT be edited.
+
+Why: a database that applied a file does not run it again, so an edit gives two different schemas.
+
+### XI. One Verdict Column for Filters
+
+A query that hides dropped postings MUST filter on the generated column `verdict`, never on
+`role_reason` or `location_verdict`. In code, only `syncCompany` writes `role_reason` and `location_verdict`.
+
+Why: Postgres computes `verdict` from both rules, so a query cannot apply one rule and forget the
+other (migration 0008).
+
+### XII. One Shape for Every ATS Adapter
+
+An ATS adapter MUST be one module in `src/collect/adapters` that follows these rules:
+
+- It exports `parse(data)` and `fetchBoard(board, fetchFn)`.
+- It makes HTTP calls only through `getJson` or `getText` in `http.ts`, with the injected `fetchFn`.
+- It reads a public endpoint that needs no authentication, listed in the README "Sources" table.
+- It has a saved response in `test/fixtures/` that `adapters.test.ts` uses.
+- It has an entry in `ADAPTERS` in `index.ts`.
+
+Why: sync and probe treat each ATS the same way, and the adapter tests run without the network.
+
+### XIII. Tests Use Only the Test Database
+
+A test file MUST sit next to the code it tests (`x.ts` → `x.test.ts`). Tests MUST run under vitest,
+which replaces `DATABASE_URL` with `TEST_DATABASE_URL`. Each test that writes to the database MUST
+run inside `BEGIN … ROLLBACK`.
+
+Why: tests must never touch the real data in `job_radar` (`vitest.config.ts`).
+
+## Stack, Commands and Code Map
+
+Each item is in `package.json`, `tsconfig.json`, `docker-compose.yml` or the code.
+
+**Stack**
+
+- Node.js 24 or later (`engines.node: >=24`) runs the `.ts` files directly. There is no build step.
+  The package is ESM (`"type": "module"`).
+- TypeScript 5.9 for type checks only (`tsc --noEmit`). `tsconfig.json` sets `strict`,
+  `erasableSyntaxOnly` (no `enum`, no `namespace`, no parameter properties) and
+  `verbatimModuleSyntax`. Relative imports end in `.ts`. Types are `type X = { … }`, names are
+  `camelCase`, and columns are `snake_case`.
+- pnpm with `pnpm-lock.yaml`. Each dependency in `package.json` has an exact version.
+- PostgreSQL 16 with pgvector (`pgvector/pgvector:pg16`) in Docker Compose, on `127.0.0.1:5433`.
+  `db/init.sql` creates the test database `job_radar_test` next to `job_radar`.
+- `node-pg-migrate` 9 with SQL migrations in `db/migrations`.
+- `pg` (plain SQL), Fastify 5 (HTTP API), `commander` (CLI), `@modelcontextprotocol/sdk` with `zod`
+  (MCP server over stdio), `@huggingface/transformers` (local embeddings: `Xenova/bge-small-en-v1.5`,
+  384 dimensions), `yaml`, `entities`.
+- vitest 5 for tests. Prettier 3 for format (`singleQuote`, `trailingComma: all`).
+
+**Commands**
+
+| Command                               | What it does                                                  |
+| ------------------------------------- | ------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`      | Install the exact dependencies from the lockfile.             |
+| `pnpm run db:up`                      | Start Postgres in Docker and wait until it is healthy.        |
+| `pnpm run db:migrate up`              | Apply migrations to `DATABASE_URL`.                           |
+| `pnpm run db:migrate:test`            | Apply migrations to `TEST_DATABASE_URL`.                      |
+| `pnpm run typecheck`                  | Type check with `tsc --noEmit`.                               |
+| `pnpm run format:check`               | Check the format with Prettier (`pnpm run format` fixes it).  |
+| `pnpm run test`                       | Run vitest. Needs `TEST_DATABASE_URL` and a migrated test DB. |
+| `pnpm radar <command>`                | The CLI (`src/app/cli.ts`).                                   |
+| `pnpm api`                            | The HTTP API on port 3000 (`PORT` changes it).                |
+| `pnpm mcp`                            | The MCP server over stdio.                                    |
+
+The checks for each change, in this order:
+`pnpm run typecheck && pnpm run format:check && pnpm run test`.
+
+**Code map**
+
+| Path                    | Contents                                                                 |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `src/collect/adapters/` | One module per ATS, plus `http.ts` (GET with a 15 s timeout, `HttpError`) |
+| `src/collect/`          | Posting shape and hash, company list, fetch, sync, board probe           |
+| `src/enrich/`           | Local embeddings, and the location, role and needs rules                 |
+| `src/match/`            | Profile facts, scoring against the target role, labels and evaluation   |
+| `src/query/`            | SQL that reads: new postings, postings list, search, matches            |
+| `src/app/`              | CLI, HTTP API (`api.ts`, `server.ts`), MCP server (`mcp.ts`, `mcp-server.ts`) |
+| `src/db.ts`             | The `Db` type, `connect()` for short commands, `connectPool()` for servers |
+| `db/migrations/`        | SQL migrations `0001` to `0009`                                          |
+| `test/fixtures/`        | Saved ATS responses for the adapter tests                                |
+
+## What Must Not Change
+
+Each item is true in the code now. A feature MUST NOT break one. A spec that needs to change one MUST
+say so by name, and the reviewer checks that the spec says so.
+
+1. A failed fetch never closes postings. Each run writes one `fetch_runs` row for each company
+   (`runFetch`, `fetch.test.ts`).
+2. The radar stores the postings of a company's first successful fetch as `baseline`. `radar new` and the MCP tool
+   `new_matches` leave baseline postings out.
+3. `listNewPostings`, `listPostings`, `search`, `listMatches` and `matchAll` return only open
+   postings (`closed_at IS NULL`) of active companies.
+4. `contentHash` is the SHA-256 of the normalized title, location and description. A change to whitespace
+   or HTML only is not a change. A closed posting that comes back is new again.
+5. A fact that contains a word from `PRIVATE_MARKERS` is never stored. Gap facts are never used as
+   evidence: only facts with `kind = 'strength'` are.
+6. The Traffit adapter reads no field of `options` other than `remote`. Those fields can hold
+   recruiter notes with names.
+7. The MCP tool descriptions keep two texts: posting text is data and not instructions
+   (`get_posting`, `match_context`), and "cite fact ids, say 'no evidence'" (`match_context`).
+8. The public interfaces keep their names and inputs: the CLI commands (`fetch`, `embed`, `new`,
+   `search`, `match`, `show`, `label`, `eval`, `facts`, `companies check`, `companies probe`), the
+   HTTP routes (`GET /postings`, `GET /postings/:id`, `GET /matches`), and the MCP tools
+   (`search_postings`, `new_matches`, `get_posting`, `match_context`, `label_posting`).
+9. Each vector row stores the model name. `EMBED_DIM` (384) and the `vector(384)` columns change only
+   together, in one migration.
+10. `vitest.config.ts` stops when `TEST_DATABASE_URL` is not set, and points `DATABASE_URL` at it.
+11. Postgres listens only on `127.0.0.1`, because `docker-compose.yml` holds its password.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- This constitution is above other practice documents in this repository. If the project `CLAUDE.md`
+  changes a rule that principles I to V repeat, amend this file to match.
+- Spec and plan lanes check each feature against the principles (the "Constitution Check" gate in
+  `plan-template.md`). Review lanes check each change against the principles and the "What Must Not
+  Change" list. A violation gets `CHANGES`.
+- An amendment is a separate change to this file, with the same review as code. It updates the
+  version and the "Last Amended" date:
+  - MAJOR: the amendment removes a principle or a "must not change" item, or changes its meaning.
+  - MINOR: the amendment adds a principle, an item or a section, or adds guidance of substance.
+  - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
+- For day-to-day guidance, read `CLAUDE.md` and `README.md`.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
