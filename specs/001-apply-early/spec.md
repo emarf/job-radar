@@ -47,7 +47,7 @@ Check the digest content, the order, and that `postings.alerted_at` is set for e
    digest.
 5. **Given** a digest with 4 postings, **When** the macOS notification appears, **Then** it shows the count (4) and
    the top posting, **And** a click on it opens a local list of all 4 postings with title, company, score, age and
-   link.
+   link. (Tests check what the fake notifier gets and the list file. The real click is a hand check, FR-013.)
 6. **Given** a digest with 80 postings that do not fit in one Telegram message, **When** the run sends it to
    Telegram, **Then** Telegram gets one message with the top postings by score and a last line "and K more", where
    K is the number of postings left out.
@@ -79,6 +79,7 @@ folder pointed at a temporary directory. Check the agent definition that `on` wr
 4. **Given** a scheduled run is still running, **When** the next scheduled run starts, **Then** the second run
    finds the first one and exits at once without fetching, scoring or sending anything.
 5. **Given** the Mac slept from 01:00 to 08:00, **When** it wakes up, **Then** exactly one run starts, not seven.
+   (Tests check the agent definition. The real sleep and wake is a hand check, see Assumptions.)
 
 ---
 
@@ -153,8 +154,11 @@ database and check the median, the worst value and the adapter list that `radar 
 
 ### Edge Cases
 
-- **Mac asleep or off for a long time**: no runs happen. One run starts after wake and finds everything published
-  in between. `radar lag` shows the longer delay for those postings.
+- **Mac asleep for a long time (days)**: no runs happen. Exactly one run starts after wake (launchd joins the
+  missed runs into one, see Assumptions) and finds everything published in between. The digest can be large, and
+  Telegram then shows the top postings and "and K more". `radar lag` shows the longer delay for those postings.
+- **Mac turned off**: no runs happen. After Raman logs in again, the first run starts at the latest at the next
+  hourly time (D15).
 - **A run takes longer than one hour**: the next scheduled start finds the running run and exits (B8). The digest
   of the long run still goes out.
 - **The Mac sleeps in the middle of a run**: the run continues after wake. A run that died without a clean exit
@@ -162,8 +166,9 @@ database and check the median, the worst value and the adapter list that `radar 
 - **A posting closes before the next digest**: it is not open, so no digest lists it.
 - **A closed posting comes back**: sync treats it as new. If it was alerted before, it is not alerted again (B3).
   If it was never alerted and its verdict is `ok`, the next digest lists it.
-- **A posting changes from `unclear` to `ok`** (after an edit by the company or a rule change): it was never
-  alerted, so the next digest lists it. A rule change can make one large digest. Telegram then shows the top
+- **A posting changes from `unclear` to `ok`** (after an edit by the company or a rule change): if it was first
+  seen after the feature shipped, it was never alerted, so the next digest lists it. A posting marked by D9 never
+  appears in a digest, also after it changes to `ok` or closes and comes back. A rule change can make one large digest. Telegram then shows the top
   postings and "and K more".
 - **The profile version changes between runs**: the digest uses scores for the current version in `profile.yaml`.
   The run scores each digest candidate that has no score for that version.
@@ -176,16 +181,33 @@ database and check the median, the worst value and the adapter list that `radar 
 - **Telegram is down but the macOS notification works**: the digest counts as sent (D12). Telegram does not get
   it later.
 - **Both channels fail**: the digest counts as not sent. `alerted_at` stays empty, and the next run tries again
-  with these postings (D12).
+  with these postings (D12). `radar schedule status` shows the delivery error of each channel.
+- **The run crashes after a channel delivered the digest and before `alerted_at` is written**: the next run sends
+  these postings again. The spec accepts this duplicate. It never accepts a posting that is lost (D12).
+- **A company is removed from `companies.yaml`**: the run marks it inactive (as `radar fetch` does now). Its
+  postings leave the digest candidates, and the failing-company footer leaves it out (FR-015). If it comes back
+  into the file, it is not a first fetch, so its unalerted open `ok` postings go into the next digest.
+- **`companies.yaml` is missing, cannot be read, or lists no company**: this is a whole-run failure (D11). A run
+  with no company is not counted as "every company fetch fails".
+- **A run hangs** (for example, a database query that waits on a lock): later runs find the lock and exit without
+  sending anything (B8). `radar schedule status` shows the run in progress and its start time. No alert goes out,
+  so the schedule is silent until Raman looks (open question Q1).
+- **The clock**: times are stored as `timestamptz` and shown in local time. A change to or from summer time can
+  skip or repeat one hourly run, and the lock stops a repeated run from overlapping. If the clock moves back and
+  the last failure alert time is in the future, the 6-hour rule treats it as expired (FR-004). A posting age is
+  never shown as negative: a `published_at` in the future shows as age 0 (FR-001).
+- **A long failing-company footer**: it counts inside the 4,096-character Telegram limit, like the "and K more"
+  line (FR-015).
 - **The ATS gives a publication date later than first seen** (for example, a company re-dates a posting):
   `radar lag` leaves that posting out of the two intervals that start at publication and says how many it left
   out.
-- **The first scheduled run after install**: postings that were in the database before the feature shipped do not
-  appear in it (D9).
+- **The first scheduled run after `radar schedule on`**: it starts at the next hourly time, not at once (D15).
+  Postings that were in the database before the feature shipped do not appear in it (D9). Postings that manual
+  fetches found after the feature shipped do appear (B4), so this first digest can be large.
 
 ## Decisions
 
-Raman approved D1 to D8 in the grill on 2026-12-17. D9 to D14 are **NEW**: the spec lane added them to close gaps
+Raman approved D1 to D8 in the grill on 2026-12-17. D9 to D15 are **NEW**: the spec and review lanes added them to close gaps
 that the grill left open. Raman and the reviewer must check each NEW decision.
 
 **D1. Three features, one spec each, in this order: apply early → more companies → CV-driven matching.** This spec
@@ -230,11 +252,12 @@ The change that adds `alerted_at` marks every posting already in the database as
 _When_: 2026-12-17 (spec lane). _Why_: without it, the first digest would list every open `ok` posting from
 earlier manual fetches (hundreds), and their "alert" times would make the lag numbers useless.
 
-**D10 (NEW). Posting text is shown as text in every channel, never run or interpreted.** Title, company, location
-and link come from ATS boards, so they are untrusted input (constitution III).
+**D10 (NEW). Posting text is shown as text in every channel, never run or interpreted.** Title, location and link
+come from ATS boards, so they are untrusted input (constitution III). The company name comes from `companies.yaml`,
+but it gets the same treatment.
 
 - Telegram: the message is plain text with no parse mode, so Telegram applies no Markdown or HTML. Each field has
-  line breaks, tabs and other control characters replaced by one space, and is cut to 120 characters with "…".
+  line breaks, tabs, other control characters and Unicode direction marks (such as U+202E) replaced by one space, and is cut to 120 characters with "…".
   The link is the posting URL only if it starts with `https://` or `http://`. Otherwise the line shows "no link".
   Link previews are off.
 - macOS notification: the radar passes posting text to the notification as data. Posting text never becomes
@@ -250,16 +273,17 @@ is the only mode in which no character of a title can change the format of the m
 
 **D11 (NEW). What counts as a whole-run failure, and what a failure alert may say.**
 
-- A whole-run failure is one of these: the database is not reachable, the run crashes, the embed or score step
-  fails (this includes a missing `profile.yaml` or no facts for its version), or every company fetch in the run
-  fails (this is how a network outage shows).
+- A whole-run failure is one of these: the database is not reachable, the run crashes, `companies.yaml` is
+  missing, cannot be read or lists no company, the embed or score step fails (this includes a missing
+  `profile.yaml` or no facts for its version), every company fetch in the run fails (this is how a network outage
+  shows).
 - After a whole-run failure, the run sends no digest. Postings it stored stay unalerted and go into the next
   digest.
 - The Telegram failure alert holds a fixed text for the failure kind, the time, and the next step (for example
   "start the database with `pnpm run db:up`"). It holds no error text, file path, connection string or stack
   trace. Error text can carry local paths with the user name, or text from an ATS response.
 - The macOS failure alert and `radar schedule status` can show the first line of the error, because they stay on
-  the Mac.
+  the Mac. The Telegram bot token is removed from any error text before the radar stores or shows it (FR-014).
 - "3 failed fetches in a row" counts the company's last fetches in `fetch_runs`, manual `radar fetch` runs
   included. The footer shows the company name and the count, never the error text. Every digest shows the footer
   while the company's latest fetches keep failing. A footer alone never triggers a digest.
@@ -269,11 +293,17 @@ outage does not raise an error in the run: each company fails on its own. Error 
 constitution IV.
 
 **D12 (NEW). A digest counts as sent when at least one channel delivered it.**
-`alerted_at` is set for its postings then. If Telegram fails and the macOS notification works, Telegram does not
-get that digest later. `radar schedule status` shows the last delivery error of each channel. If both channels
-fail, `alerted_at` stays empty and the next run sends these postings again.
+`alerted_at` is set for its postings then, after the sends. This includes the postings that the Telegram message
+leaves out as "and K more", because the list file holds them all. "Delivered" means: the macOS notifier finished
+without an error, or the Telegram Bot API answered `ok`. Each send has a time limit, and a send that passes it
+counts as failed. If Telegram fails and the macOS notification works, Telegram does not get that digest later.
+`radar schedule status` shows the last delivery error of each channel. If both channels fail, `alerted_at` stays
+empty and the next run sends these postings again. A failure alert counts as sent by the same rule (FR-004).
+If the run stops after a send and before `alerted_at` is written, the next run sends these postings again: the
+spec accepts a duplicate in this case, never a lost posting.
 _When_: 2026-12-17 (spec lane). _Why_: B3 says that sending sets `alerted_at` but not what a partial send means.
-This rule never alerts a posting twice and never loses one when both channels are down.
+This rule never loses a posting when both channels are down. A posting is sent twice only after a crash between
+the send and the write.
 
 **D13 (NEW). The run lock also covers the manual `radar fetch`.** A scheduled run that finds a run or a manual
 fetch in progress exits without doing anything (B8). A manual `radar fetch` that finds a scheduled run in progress
@@ -287,6 +317,16 @@ crash alert.
 next digest and `radar schedule status` show that runs work.
 _When_: 2026-12-17 (spec lane). _Why_: the grill decided the failure alert only. Raman can ask for a recovery
 message later.
+
+**D15 (NEW). When the agent starts runs, and what it holds.** Runs start at a fixed minute of every hour. The
+first run after `radar schedule on` starts at the next hourly time, not at once (`radar notify test` checks the
+channels at once). After the Mac was off, the first run starts at the latest at the next hourly time after login. Runs happen
+only while Raman is logged in. The agent runs the radar in the project folder from which `radar schedule on` ran,
+with that folder's `companies.yaml`, `profile.yaml` and `.env`. The agent file holds no secret: the run reads the
+Telegram values from `.env` each time.
+_When_: 2026-12-17 (review lane). _Why_: launchd joins runs missed during sleep only for jobs on a calendar
+interval, and Apple advises against a start at load (`man launchd.plist`, `StartCalendarInterval` and
+`RunAtLoad`). The agent file lives in `~/Library/LaunchAgents`, outside the repository and its `.gitignore`.
 
 ## Requirements _(mandatory)_
 
@@ -321,13 +361,15 @@ message later.
 ### Functional Requirements
 
 - **FR-001**: The digest MUST show each posting's age from `published_at` when the ATS gives it. Otherwise it
-  MUST show the age from `first_seen_at` and mark it as "first seen".
+  MUST show the age from `first_seen_at` and mark it as "first seen". An age below zero MUST show as 0.
 - **FR-002**: A digest candidate without a score for the current profile version MUST appear after the scored
   postings, with "no score" in place of the number.
 - **FR-003**: A run that finds no digest candidates MUST send nothing. The failing-company footer alone MUST NOT
   trigger a digest (D11).
 - **FR-004**: A whole-run failure (D11) MUST send a failure alert to every channel that is on, unless the last
-  failure alert went out less than 6 hours before. The run MUST record the time of each failure alert.
+  failure alert went out less than 6 hours before. The run MUST record the time of each failure alert that at
+  least one channel delivered (D12). A recorded time in the future (the clock moved back) MUST count as more than
+  6 hours before.
 - **FR-005**: The run state (last run start and end, result, failure kind, last failure alert time, last delivery
   error per channel, and the run lock) MUST be readable and writable when the database is down.
 - **FR-006**: Every channel MUST treat posting text as described in D10.
@@ -347,7 +389,17 @@ on|off|status`, `radar notify test` and `radar lag`.
 - **FR-012**: `.env.example` MUST list the two Telegram settings with empty values. No real token or chat id
   enters the repository (constitution VI).
 - **FR-013**: Tests MUST use fake channels and fake ATS responses. No test sends a real Telegram message, shows a
-  real notification or installs a real launchd agent.
+  real notification or installs a real launchd agent. To make this possible, the run and the commands get the
+  current time, the agent folder, the run state folder, the list file folder, the database connection, and the
+  runner for `launchctl` and the notifier as inputs. Tests check the agent definition and the `launchctl` and
+  notifier calls that the fakes receive. The behavior of the real OS (a run after wake, the click on a
+  notification, a real Telegram message) is checked by hand once, and the PR records the result.
+- **FR-014**: The Telegram bot token MUST NOT appear in the agent file, the run state, `radar schedule status`,
+  any log or console output, or any alert. Error text that contains it MUST have it removed first. A test checks
+  this with a fake Telegram error that contains the token.
+- **FR-015**: The failing-company footer MUST name only active companies. In Telegram, the footer and the
+  "and K more" line MUST fit inside the 4,096-character limit with the postings. When the footer itself is too
+  long, it names the companies with the most failures in a row and ends with "and N more companies".
 
 ### Key Entities
 
@@ -435,14 +487,29 @@ flowchart LR
   `radar lag`.
 - **VI (example data only)**: the Telegram values live in `.env`. Only empty names go into `.env.example`
   (FR-012).
-- **VII–X (SQL and migrations)**: `alerted_at` and the D9 marking come in a new migration (`0010`). New CLI
-  commands only parse input, call functions outside `src/app`, and shape the output.
+- **VII–X (SQL and migrations)**: `alerted_at` and the D9 marking come in a new migration (`0010`), with a
+  `-- Down Migration` that drops the column. The migration runs on a database that has rows. The digest query, the
+  `alerted_at` write, the failing-company count and the `radar lag` query live in `src/query` or `src/collect`,
+  take a `Db`, and run no `BEGIN` or `COMMIT`. The scheduled run owns the transactions, as `radar fetch` does now:
+  one per company for the fetch, and one for the `alerted_at` write after the sends. New CLI commands only parse
+  input, call functions outside `src/app`, and shape the output. **Open for the plan**: principle VII lists the
+  folders that `src/app` may call (`src/collect`, `src/enrich`, `src/match`, `src/query`, `src/db.ts`). The
+  notifier, the launchd agent and the run state use no database and fit none of them. The plan puts them in a
+  listed folder, or Raman approves an amendment to VII that adds a folder.
 - **XII (ATS adapters)**: no adapter changes. `radar lag` reads which adapters give no `published_at` from the
   stored postings.
 - **What Must Not Change**: item 1 (a failed fetch never closes postings) and item 2 (baseline) stay. Item 3 holds:
   the digest reads only open postings of active companies. Item 8 holds: existing commands keep their names and
   inputs (FR-011). D13 adds one refusal to `radar fetch` while a scheduled run is in progress, and its inputs do
   not change.
+
+## Open Questions for Raman
+
+- **Q1. A hung run makes the schedule silent.** B8 says that a run that finds another run in progress sends
+  nothing, so a run that hangs blocks every later run with no alert. Option A (the spec now): no alert, and
+  `radar schedule status` shows the run in progress. Option B: change B8 so that a run that finds the lock held by
+  a live run for more than 2 hours sends a failure alert (with the 6-hour rule) and then exits. The reviewer
+  recommends B, because D7 calls a silent schedule the worst outcome.
 
 ## Out of Scope
 
@@ -459,9 +526,10 @@ flowchart LR
 
 - **SC-001**: While the Mac is awake and the schedule is on, the time between two scheduled runs is at most 70
   minutes (one interval and run time).
-- **SC-002**: For postings that a scheduled run finds, the median first seen → alerted time in `radar lag` is under
+- **SC-002**: In a window with no manual `radar fetch`, the median first seen → alerted time in `radar lag` is under
   15 minutes (the same run).
-- **SC-003**: Over the first two weeks of use, no posting appears in two digests.
+- **SC-003**: Over the first two weeks of use, no posting appears in two digests, except after a crash between a
+  send and the `alerted_at` write (D12).
 - **SC-004**: When the database is down, both channels get a failure alert in the first run after it went down,
   and at most 4 failure alerts in 24 hours.
 - **SC-005**: No Telegram message in the tests holds a field other than those that FR-007 allows.
@@ -470,8 +538,15 @@ flowchart LR
 
 ## Assumptions
 
-- launchd starts a missed interval job once after wake, not once for each missed interval. The acceptance test
-  checks the agent definition. The real sleep behavior is checked by hand once.
+- launchd starts a missed run once after wake, not once for each missed interval, only for a job on a calendar
+  interval (`StartCalendarInterval`). A job on `StartInterval` misses the runs during sleep and does not run on
+  wake (`man launchd.plist`). The acceptance test checks the agent definition. The real sleep behavior is checked
+  by hand once (FR-013).
+- A launchd agent in `~/Library/LaunchAgents` runs only while its user is logged in.
+- launchd does not start a second copy of a job that is still running. The run lock is still needed for the manual
+  `radar fetch` (D13).
+- A click action on a macOS notification needs a notifier that supports one. The plan picks it and records the
+  hand check.
 - The Mac runs Docker with the database most of the time. When it does not, the failure alert covers it (B7).
 - Raman creates the Telegram bot and finds the chat id by hand. The radar gives no setup flow beyond
   `radar notify test`.
