@@ -8,15 +8,17 @@ Principles I to V repeat rules from the project `CLAUDE.md`.
 ### I. A Test or an Eval Shows That It Works
 
 A change to behavior MUST include a vitest test for that behavior. A bug fix MUST include a
-test that fails without the fix. A change to ranking quality MUST include a `pnpm radar eval` result.
+test that fails without the fix. A change to ranking quality MUST have an eval result, as Principle II
+describes.
 
 Why: a reviewer can run a test or an eval again, but cannot check a claim that something "works".
 
 ### II. AI Changes Need Fresh Labels
 
 This principle covers a change to embeddings, scoring, search ranking, or the role, location or
-needs rules. Judge such a change with `pnpm radar eval` on labels made after its design, not on the
-107 old labels. The PR MUST say which labels it used.
+needs rules. Such a change is judged on labels made after its design, not on the 107 old labels. The
+PR MUST name that label set: its count and its `created_at` cutoff. Lanes have no real database, so
+the owner runs `pnpm radar eval`, and the PR MUST record the result.
 
 Why: the current rule lists grew from the old labels, so a score on them shows a fit to old data.
 
@@ -48,7 +50,8 @@ Why: the owner reviews each change and must be able to explain every line of it.
 ### VI. The Repository Holds Example Data Only
 
 These files MUST NOT be committed: `.env`, `companies.yaml`, `profile.yaml`, and the fact files that
-`profile.yaml` points to. The repository ships `*.example.*` files and `examples/` in their place.
+`profile.yaml` points to. In their place, the repository ships `.env.example`, `*.example.yaml` and
+`examples/`.
 
 Why: `.gitignore` marks them "personal data: never commit", and the README promises that they stay
 local.
@@ -56,7 +59,8 @@ local.
 ### VII. The App Layer Holds No Data SQL
 
 Code in `src/app` (CLI, HTTP API, MCP server) MUST only parse input, call functions from
-`src/collect`, `src/enrich`, `src/match` or `src/query`, and shape the output. The only SQL in
+`src/collect`, `src/enrich`, `src/match`, `src/query` or `src/db.ts` (`connect`, `connectPool`), and
+shape the output. The only SQL in
 `src/app` is `BEGIN`, `COMMIT` and `ROLLBACK`. No module outside `src/app` imports from `src/app`.
 
 Why: the CLI, the HTTP API and the MCP server share one implementation of each read and write.
@@ -96,9 +100,13 @@ other (migration 0008).
 
 An ATS adapter MUST be one module in `src/collect/adapters` that follows these rules:
 
-- It exports `parse(data)` and `fetchBoard(board, fetchFn)`.
+- It exports a pure `parse` function (no network) and `fetchBoard(board, fetchFn)` of type
+  `FetchBoard` (`index.ts`).
 - It makes HTTP calls only through `getJson` or `getText` in `http.ts`, with the injected `fetchFn`.
-- It reads a public endpoint that needs no authentication, listed in the README "Sources" table.
+- It reads a public endpoint that needs no authentication, listed in the README "Sources" table. It
+  does no scraping.
+- An ATS that refuses scripted clients gets no adapter. Workday returns HTTP 429 to them, so the
+  radar leaves it out.
 - It has a saved response in `test/fixtures/` that `adapters.test.ts` uses.
 - It has an entry in `ADAPTERS` in `index.ts`.
 
@@ -106,7 +114,8 @@ Why: sync and probe treat each ATS the same way, and the adapter tests run witho
 
 ### XIII. Tests Use Only the Test Database
 
-A test file MUST sit next to the code it tests (`x.ts` → `x.test.ts`). Tests MUST run under vitest,
+Tests MUST be `*.test.ts` files in `src/`, next to the code they test. The adapters share
+`adapters.test.ts`. Tests MUST run under vitest,
 which replaces `DATABASE_URL` with `TEST_DATABASE_URL`. Each test that writes to the database MUST
 run inside `BEGIN … ROLLBACK`.
 
@@ -191,12 +200,14 @@ say so by name, and the reviewer checks that the spec says so.
 9. Each vector row stores the model name. `EMBED_DIM` (384) and the `vector(384)` columns change only
    together, in one migration.
 10. `vitest.config.ts` stops when `TEST_DATABASE_URL` is not set, and points `DATABASE_URL` at it.
-11. Postgres listens only on `127.0.0.1`, because `docker-compose.yml` holds its password.
+11. Postgres and the HTTP API listen only on `127.0.0.1`. The `docker-compose.yml` file holds the
+    Postgres password, and the API has no authentication (`server.ts`).
 
 ## Governance
 
-- This constitution is above other practice documents in this repository. If the project `CLAUDE.md`
-  changes a rule that principles I to V repeat, amend this file to match.
+- Principles I to V come from the project `CLAUDE.md`. For them, `CLAUDE.md` wins: when it changes,
+  amend this file to match. For principles VI to XIII and the other sections, this constitution is
+  the source.
 - Spec and plan lanes check each feature against the principles (the "Constitution Check" gate in
   `plan-template.md`). Review lanes check each change against the principles and the "What Must Not
   Change" list. A violation gets `CHANGES`.
