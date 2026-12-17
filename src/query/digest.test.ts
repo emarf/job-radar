@@ -204,8 +204,12 @@ describe('migration 0010', () => {
     const [up, down] = sql
       .split('-- Down Migration')
       .map((s) => s.replace('-- Up Migration', ''));
+    // Session copy: Down/Up run on pg_temp.postings, so the shared table takes no DDL lock.
+    await db.query(
+      'CREATE TEMP TABLE postings (LIKE public.postings INCLUDING ALL)',
+    );
     await db.query(down);
-    const c = await company('Acme');
+    const c = await company('migration-0010-test');
     await db.query(
       `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash,
          first_seen_at, last_seen_at)
