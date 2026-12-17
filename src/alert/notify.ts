@@ -37,6 +37,9 @@ export type TelegramConfig = { token: string; chatId: string };
 const firstLine = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).split('\n')[0]!.slice(0, 200);
 
+// terminal-notifier reads values as property lists: a leading [ ( { " breaks them, a leading - looks like a flag
+const tnEscape = (v: string) => (/^[[({"-]/.test(v) ? `\\${v}` : v);
+
 // spec 001-apply-early D10: text goes in argv, never through a shell
 export async function sendMac(
   runner: Runner,
@@ -49,9 +52,9 @@ export async function sendMac(
       'terminal-notifier',
       [
         '-title',
-        text.title,
+        tnEscape(text.title),
         '-message',
-        text.body,
+        tnEscape(text.body),
         '-open',
         pathToFileURL(listFile).href,
       ],
@@ -162,19 +165,17 @@ async function sendAll(
   mac: { title: string; body: string },
   tgText: string,
 ): Promise<DeliveryReport> {
-  let macResult: ChannelResult;
-  try {
-    macResult = await sendMac(
-      c.runner,
-      mac,
-      writeListFile(c.folder, now, html),
-    );
-  } catch (e) {
-    macResult = { ok: false, error: firstLine(e) }; // list file not written
-  }
-  const telegram = c.telegram
-    ? await sendTelegram(c.fetchFn, c.telegram, tgText)
-    : null;
+  // both sends start together: a slow Mac notifier cannot delay Telegram
+  const [macResult, telegram] = await Promise.all([
+    (async (): Promise<ChannelResult> => {
+      try {
+        return await sendMac(c.runner, mac, writeListFile(c.folder, now, html));
+      } catch (e) {
+        return { ok: false, error: firstLine(e) }; // list file not written
+      }
+    })(),
+    c.telegram ? sendTelegram(c.fetchFn, c.telegram, tgText) : null,
+  ]);
   return {
     mac: macResult,
     telegram,

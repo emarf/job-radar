@@ -66,6 +66,35 @@ describe('sendMac', () => {
     ]);
   });
 
+  it('escapes a leading [ ( { " or - for terminal-notifier', async () => {
+    for (const c of ['[', '(', '{', '"', '-']) {
+      const run = vi.fn(async (_f: string, _a: string[]) => ({}));
+      await sendMac(
+        run as unknown as Runner,
+        { title: `${c}Remote] Eng`, body: `${c}body` },
+        '/x',
+      );
+      const a = run.mock.calls[0]![1];
+      expect(a[1]).toBe(`\\${c}Remote] Eng`);
+      expect(a[3]).toBe(`\\${c}body`);
+    }
+  });
+
+  it('leaves other values unchanged', async () => {
+    const run = vi.fn(async (_f: string, _a: string[]) => ({}));
+    await sendMac(
+      run as unknown as Runner,
+      { title: 'Eng [Remote]', body: 'a-b' },
+      '/x',
+    );
+    expect(run.mock.calls[0]![1].slice(0, 4)).toEqual([
+      '-title',
+      'Eng [Remote]',
+      '-message',
+      'a-b',
+    ]);
+  });
+
   it('keeps only the first line of an error', async () => {
     const r = await sendMac(
       down as unknown as Runner,
@@ -238,6 +267,16 @@ describe('deliver (D12)', () => {
     );
     expect(r.anyDelivered).toBe(false);
     expect(r.telegram!.error).toBe('telegram: timeout');
+  });
+
+  it('a hanging Mac does not delay Telegram', async () => {
+    const f = vi.fn(async (_u: string, _i: unknown) => okRes);
+    const c = chans({
+      runner: (() => new Promise(() => {})) as unknown as Runner,
+      fetchFn: f as unknown as FetchFn,
+    });
+    void deliver(c, digest, []);
+    await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(1));
   });
 
   it('Telegram off: only Mac is called', async () => {
