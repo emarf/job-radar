@@ -37,9 +37,14 @@ injection.
 
 ### IV. No Secrets or Personal Data to an API
 
-An outbound request MUST NOT carry a secret or personal data (the owner's or another person's). Now
-the radar sends only GET requests to public ATS endpoints and downloads the embedding model. It calls
-no LLM and holds no API key.
+An outbound request MUST NOT carry a secret or personal data (the owner's or another person's),
+with one exception. A credential from `.env` MUST go only to the service that issued it (the
+Telegram bot token goes to `api.telegram.org`). Code MUST NOT log it, put it in an error message, or
+put it in a URL that is logged. It MUST NOT go to any other host. The owner's Telegram chat id MAY go
+to Telegram. A message MUST hold public posting data only: no profile, CV or evidence text.
+
+Now the radar sends GET requests to public ATS endpoints, downloads the embedding model, and sends
+alerts to Telegram. It calls no LLM. It holds one credential: the Telegram bot token.
 
 Why: the radar itself sends the owner's profile and other people's data to no API. The MCP client
 gets profile facts: `match_context` passes their text, and `new_matches` passes their headings.
@@ -223,4 +228,4 @@ say so by name, and the reviewer checks that the spec says so.
   - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
 - For day-to-day guidance, read `CLAUDE.md` and `README.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 1.1.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
