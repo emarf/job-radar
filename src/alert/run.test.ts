@@ -434,7 +434,7 @@ describe('guardManualFetch', () => {
     lock(60_000);
     expect(await guardManualFetch(dir, T0, () => true)).toEqual({
       proceed: false,
-      reason: 'scheduled run in progress',
+      reason: 'a scheduled run is in progress',
     });
   });
   it('refuses on a stuck lock with the start time', async () => {

@@ -3,6 +3,7 @@ import { releaseLock } from '../alert/state.ts';
 import {
   guardFetch,
   realAlertDeps,
+  releaseLockOnSignal,
   registerAlertCommands,
 } from './alert-commands.ts';
 import { Command, InvalidArgumentError } from 'commander';
@@ -62,6 +63,8 @@ program
   .action(async ({ companies: path, profile: profilePath }) => {
     // spec 001-apply-early D13: a manual fetch takes the run lock; it sends no alert
     if (!(await guardFetch(alertDeps))) return;
+    // Ctrl-C skips the finally below; this process holds the lock, so the handler may release it
+    const stopSignals = releaseLockOnSignal(alertDeps.folder);
     try {
       const companies = readCompanies(path);
       const spokenLanguages = existsSync(profilePath)
@@ -122,6 +125,7 @@ program
         await db.end();
       }
     } finally {
+      stopSignals();
       releaseLock(alertDeps.folder);
     }
   });

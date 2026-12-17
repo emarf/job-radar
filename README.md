@@ -67,9 +67,9 @@ A company's first fetch is stored as a baseline: those postings were open before
 
 ## Apply early (alerts every hour)
 
-The radar can run in the background. Every full hour it fetches, scores and sends an alert when new postings
-fit. The alert goes to a macOS notification and, if you set it up, to Telegram. A click on the notification opens
-a list of the postings in your browser.
+The radar can run in the background. Every full hour it fetches and scores postings. When new postings fit, it
+sends an alert to a macOS notification and, if you set it up, to Telegram. A click on the notification opens a
+list of the postings in your browser.
 
 ```bash
 pnpm radar schedule on      # install the launchd agent (a run at every full hour)
@@ -79,14 +79,15 @@ pnpm radar notify test      # send a test alert to each channel
 pnpm radar lag --since 7d   # how late the alerts are (default 7d)
 ```
 
-`radar lag` shows the median and worst time from publication to first seen, from first seen to alert, and from
-publication to alert. It also lists the adapters that give no publication date.
+`radar lag` shows the median and worst time for three intervals: publication to first seen, first seen to alert,
+and publication to alert. It also lists the adapters that give no publication date.
 
-**Mac alerts.** Install `terminal-notifier` (`brew install terminal-notifier`). Without it, the alert still comes
-through `osascript`, but a click does nothing.
+The launchd agent pins the absolute node path. After a Node or nvm upgrade, run `radar schedule on` again.
 
-**Telegram (optional).** Write to `@BotFather`, send `/newbot`, and copy the bot token. Send your bot any message,
-then open `https://api.telegram.org/bot<token>/getUpdates` and copy `chat.id`. Put both in `.env`:
+**Mac alerts.** Install `terminal-notifier` (`brew install terminal-notifier`). Without it, the alert still shows through
+`osascript`, but a click does nothing.
+
+**Telegram (optional).** Write to `@BotFather`, send `/newbot`, and copy the bot token. Send any message to your bot, then open `https://api.telegram.org/bot<token>/getUpdates` and copy `chat.id`. Put both in `.env`:
 
 ```bash
 TELEGRAM_BOT_TOKEN=...
@@ -96,7 +97,7 @@ TELEGRAM_CHAT_ID=...
 If one value is empty, Telegram stays off and `radar schedule status` says which one is missing.
 
 A manual `radar fetch` and a scheduled run share one lock. If a scheduled run is in progress, `radar fetch` stops
-with a message and exit code 1. A manual fetch sends no alert.
+and prints a message. The exit code is 1. A manual fetch sends no alert.
 
 Checks by hand (they need a real Mac, so tests do not cover them): see
 [quickstart.md](specs/001-apply-early/quickstart.md).
