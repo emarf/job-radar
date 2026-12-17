@@ -1,4 +1,10 @@
 import { existsSync } from 'node:fs';
+import { releaseLock } from '../alert/state.ts';
+import {
+  guardFetch,
+  realAlertDeps,
+  registerAlertCommands,
+} from './alert-commands.ts';
 import { Command, InvalidArgumentError } from 'commander';
 import { ADAPTERS } from '../collect/adapters/index.ts';
 import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
@@ -41,6 +47,7 @@ function showProgress(done: number, pending: number) {
   if (done >= pending) process.stdout.write('\n');
 }
 
+const alertDeps = realAlertDeps();
 const program = new Command('radar').description(
   'Find new job postings straight from company hiring systems',
 );
@@ -53,61 +60,69 @@ program
   .option('--companies <path>', 'companies file', 'companies.yaml')
   .option('--profile <path>', 'profile file (spoken languages)', 'profile.yaml')
   .action(async ({ companies: path, profile: profilePath }) => {
-    const companies = readCompanies(path);
-    const spokenLanguages = existsSync(profilePath)
-      ? loadProfile(profilePath).spokenLanguages
-      : undefined;
-    if (!spokenLanguages)
-      console.log(
-        `${profilePath} not found: spoken languages default to English`,
-      );
-    const db = await connect();
-    const now = new Date();
-    const totals = { new: 0, changed: 0, closed: 0, failed: 0 };
+    // spec 001-apply-early D13: a manual fetch takes the run lock; it sends no alert
+    if (!(await guardFetch(alertDeps))) return;
     try {
-      await markActiveCompanies(db, companies);
-      for (const company of companies) {
-        // one transaction per company: Ctrl-C or a crash keeps the companies already done
-        await db.query('BEGIN');
-        try {
-          const outcome = await runFetch(
-            db,
-            company,
-            fetch,
-            now,
-            spokenLanguages,
-          );
-          await db.query('COMMIT');
-          if (outcome.ok && outcome.result) {
-            const r = outcome.result;
-            if (outcome.baseline) {
-              console.log(
-                `✓ ${company.name}: first fetch, ${r.new} postings stored as baseline`,
-              );
-              continue;
-            }
-            console.log(
-              `✓ ${company.name}: ${r.new} new, ${r.changed} changed, ${r.closed} closed`,
+      const companies = readCompanies(path);
+      const spokenLanguages = existsSync(profilePath)
+        ? loadProfile(profilePath).spokenLanguages
+        : undefined;
+      if (!spokenLanguages)
+        console.log(
+          `${profilePath} not found: spoken languages default to English`,
+        );
+      const db = await connect();
+      const now = new Date();
+      const totals = { new: 0, changed: 0, closed: 0, failed: 0 };
+      try {
+        await markActiveCompanies(db, companies);
+        for (const company of companies) {
+          // one transaction per company: Ctrl-C or a crash keeps the companies already done
+          await db.query('BEGIN');
+          try {
+            const outcome = await runFetch(
+              db,
+              company,
+              fetch,
+              now,
+              spokenLanguages,
             );
-            totals.new += r.new;
-            totals.changed += r.changed;
-            totals.closed += r.closed;
-          } else {
-            console.log(`✗ ${company.name}: ${outcome.error}`);
-            totals.failed++;
+            await db.query('COMMIT');
+            if (outcome.ok && outcome.result) {
+              const r = outcome.result;
+              if (outcome.baseline) {
+                console.log(
+                  `✓ ${company.name}: first fetch, ${r.new} postings stored as baseline`,
+                );
+                continue;
+              }
+              console.log(
+                `✓ ${company.name}: ${r.new} new, ${r.changed} changed, ${r.closed} closed`,
+              );
+              totals.new += r.new;
+              totals.changed += r.changed;
+              totals.closed += r.closed;
+            } else {
+              console.log(`✗ ${company.name}: ${outcome.error}`);
+              totals.failed++;
+            }
+          } catch (error) {
+            await db.query('ROLLBACK');
+            throw error;
           }
-        } catch (error) {
-          await db.query('ROLLBACK');
-          throw error;
         }
+        console.log(
+          `\n${companies.length} companies: ${totals.new} new, ${totals.changed} changed, ` +
+            `${totals.closed} closed, ${totals.failed} failed`,
+        );
+        console.log(
+          `${await embedPending(db, showProgress)} postings embedded`,
+        );
+      } finally {
+        await db.end();
       }
-      console.log(
-        `\n${companies.length} companies: ${totals.new} new, ${totals.changed} changed, ` +
-          `${totals.closed} closed, ${totals.failed} failed`,
-      );
-      console.log(`${await embedPending(db, showProgress)} postings embedded`);
     } finally {
-      await db.end();
+      releaseLock(alertDeps.folder);
     }
   });
 
@@ -377,6 +392,8 @@ program
       await db.end();
     }
   });
+
+registerAlertCommands(program, alertDeps);
 
 const companiesCommand = program
   .command('companies')
