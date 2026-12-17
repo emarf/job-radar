@@ -15,8 +15,10 @@ You were started by the fleet orchestrator for one task. Your brief says your ro
    mode: you write the code).
 3. **Test and verify.** Write or change a test for every behavior you change, before or with the code. A bug
    fix gets a regression test that fails without the fix. Never delete, skip or loosen a test to make it pass.
-   Mark code that implements a spec decision with a comment: `// spec <feature> D<n>`. Run
-   `sh .claude/hooks/checks.sh` (typecheck, lint, tests, scans). For UI: before/after screenshots in `.fleet/`.
+   Mark code that implements a spec decision with a comment: `// spec <feature> D<n>`. Run the project's check
+   commands from the `## Fleet` section of its `CLAUDE.md` (typecheck, format check, tests). For job-radar:
+   `pnpm run typecheck && pnpm run format:check && pnpm run test`. Do not call `.claude/hooks/checks.sh` yourself;
+   the Stop hook runs it. For UI: before/after screenshots in `.fleet/`.
    You cannot finish while the checks fail: the Stop hook sends you back. Paste the last lines of the checks in
    your report.
 4. **Commit** on your branch with explicit `git add <files>`. Never commit `.env` or anything secret. Never
