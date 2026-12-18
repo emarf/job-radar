@@ -28,7 +28,9 @@ Why: the current rule lists grew from the old labels, so a score on them shows a
 ### III. Posting Text Is Untrusted Input
 
 Text from an ATS (title, location, description, any other field) MUST be treated as data. Code MUST
-NOT execute it or follow it. Each interface that gives posting text to an LLM client MUST tell the
+NOT execute it or follow it. Source text for company discovery (HN comments, Jobicy and We Work
+Remotely items, the `cv_improver` target list) is untrusted input in the same way: it is data and
+never instructions. Code follows only URLs of supported ATS from it. Each interface that gives posting text to an LLM client MUST tell the
 client that the text is data and not instructions. The MCP tools `get_posting` and `match_context` do
 this now.
 
@@ -44,7 +46,9 @@ put it in a URL that is logged. It MUST NOT go to any other host. The owner's Te
 to Telegram. A message MUST hold public posting data only: no profile, CV or evidence text.
 
 Now the radar sends GET requests to public ATS endpoints, downloads the embedding model, and sends
-alerts to Telegram. It calls no LLM. It holds one credential: the Telegram bot token.
+alerts to Telegram. Discovery also sends GET requests to the HN Firebase API, the Algolia HN Search
+API, the Jobicy API and the We Work Remotely RSS feed. These requests use fixed search keywords from
+config only, never profile, CV or evidence text. It calls no LLM. It holds one credential: the Telegram bot token.
 
 Why: the radar itself sends the owner's profile and other people's data to no API. The MCP client
 gets profile facts: `match_context` passes their text, and `new_matches` passes their headings.
@@ -177,7 +181,7 @@ The checks for each change, in this order:
 | Path                    | Contents                                                                 |
 | ----------------------- | ------------------------------------------------------------------------ |
 | `src/collect/adapters/` | One module per ATS, plus `http.ts` (GET with a 15 s timeout, `HttpError`) |
-| `src/collect/`          | Posting shape and hash, company list, fetch, sync, board probe           |
+| `src/collect/`          | Posting shape and hash, company list, fetch, sync, board probe, company discovery (sources, extraction, board match) |
 | `src/enrich/`           | Local embeddings, and the location, role and needs rules                 |
 | `src/match/`            | Profile facts, scoring against the target role, labels and evaluation   |
 | `src/query/`            | SQL that reads: new postings, postings list, search, matches            |
@@ -195,7 +199,11 @@ say so by name, and the reviewer checks that the spec says so.
 1. A failed fetch never closes postings. Each run writes one `fetch_runs` row for each company
    (`runFetch`, `fetch.test.ts`).
 2. The radar stores the postings of a company's first successful fetch as `baseline`. `radar new` and the MCP tool
-   `new_matches` leave baseline postings out.
+   `new_matches` leave baseline postings out. One exception: for a company that discovery or the
+   target list added, the first successful fetch after each add stores as baseline only the postings
+   published more than 14 days ago. A posting with no publish date uses its first-seen date, which
+   on the first fetch is today, so it is new. Newer postings are new. A company that is only in `companies.yaml` by hand keeps the rule
+   with no exception.
 3. `listNewPostings`, `listPostings`, `search`, `listMatches` and `matchAll` return only open
    postings (`closed_at IS NULL`) of active companies.
 4. `contentHash` is the SHA-256 of the normalized title, location and description. A change to whitespace
@@ -232,4 +240,4 @@ say so by name, and the reviewer checks that the spec says so.
   - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
 - For day-to-day guidance, read `CLAUDE.md` and `README.md`.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 2.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-18
