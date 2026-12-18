@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CompanyConfig } from './companies.ts';
 import { connect } from '../db.ts';
+import { HttpError } from './adapters/http.ts';
 import { markActiveCompanies, runFetch } from './fetch.ts';
 
 let db: pg.Client;
@@ -132,5 +133,141 @@ describe('runFetch', () => {
       { board: 'board-a', active: false },
       { board: 'board-b', active: true },
     ]);
+  });
+});
+
+// spec 002-more-companies D6, D11, D13, B6
+describe('runFetch: auto-added companies', () => {
+  const NOW = new Date('2026-12-18T12:00:00Z');
+  const day = (n: number) =>
+    new Date(NOW.getTime() - n * 86_400_000).toISOString();
+  const job = (id: number, first_published: string | null) => ({
+    id,
+    title: `Engineer ${id}`,
+    location: { name: 'Remote' },
+    departments: [],
+    offices: [],
+    absolute_url: `https://example.com/jobs/${id}`,
+    content: '',
+    first_published,
+    updated_at: day(0),
+  });
+  const board = (jobs: ReturnType<typeof job>[]) =>
+    (async () => Response.json({ jobs })) as unknown as typeof fetch;
+  const auto: CompanyConfig = {
+    name: 'Auto',
+    ats: 'greenhouse',
+    board: 'auto-co',
+    notes: null,
+  };
+  const addAuto = (addedAt = new Date('2026-12-01T00:00:00Z')) =>
+    db.query(
+      `INSERT INTO discovered_companies (name, ats, board, source, post_title, open_postings, ok_postings, state, added_at)
+       VALUES ('Auto', 'greenhouse', 'auto-co', 'hn', 't', 0, 0, 'active', $1)`,
+      [addedAt],
+    );
+  const flags = async () =>
+    (
+      await db.query<{ ats_job_id: string; baseline: boolean }>(
+        'SELECT ats_job_id, baseline FROM postings ORDER BY ats_job_id',
+      )
+    ).rows.map((r) => [r.ats_job_id, r.baseline]);
+
+  it('first fetch: 3 days and no date are new, 40 days is baseline, future is new', async () => {
+    await addAuto();
+    const future = new Date(NOW.getTime() + 5 * 86_400_000).toISOString();
+    const outcome = await runFetch(
+      db,
+      auto,
+      board([job(1, day(3)), job(2, day(40)), job(3, null), job(4, future)]),
+      NOW,
+    );
+    expect(outcome.baseline).toBe(false);
+    expect(await flags()).toEqual([
+      ['1', false],
+      ['2', true],
+      ['3', false],
+      ['4', false],
+    ]);
+  });
+
+  it('a failed first fetch sets no baseline; the next successful one uses the rule', async () => {
+    await addAuto();
+    const bad = (async () =>
+      new Response('x', { status: 500 })) as unknown as typeof fetch;
+    await runFetch(db, auto, bad, NOW);
+    expect(await flags()).toEqual([]);
+    await runFetch(db, auto, board([job(1, day(3)), job(2, day(40))]), NOW);
+    expect(await flags()).toEqual([
+      ['1', false],
+      ['2', true],
+    ]);
+  });
+
+  it('re-add: known postings keep their flags, new old ones are baseline', async () => {
+    await addAuto(new Date('2026-09-01T00:00:00Z'));
+    await runFetch(
+      db,
+      auto,
+      board([job(1, day(100))]),
+      new Date('2026-09-02T00:00:00Z'),
+    );
+    await db.query(
+      "UPDATE postings SET baseline = false WHERE ats_job_id = '1'",
+    );
+    // dropped, then added again; the earlier ok run is before the new added_at
+    // finished_at is the real clock; put the earlier ok run before the new added_at
+    await db.query(
+      "UPDATE fetch_runs SET finished_at = '2026-09-02T00:00:00Z'",
+    );
+    await db.query(
+      "UPDATE discovered_companies SET added_at = '2026-12-17T00:00:00Z'",
+    );
+    await runFetch(
+      db,
+      auto,
+      board([job(1, day(100)), job(2, day(100)), job(3, day(2))]),
+      NOW,
+    );
+    expect(await flags()).toEqual([
+      ['1', false],
+      ['2', true],
+      ['3', false],
+    ]);
+  });
+
+  it('a hand-added company still gets all-baseline on its first fetch', async () => {
+    const outcome = await runFetch(
+      db,
+      boardA,
+      board([job(1, day(3)), job(2, null)]),
+      NOW,
+    );
+    expect(outcome.baseline).toBe(true);
+    expect(await flags()).toEqual([
+      ['1', true],
+      ['2', true],
+    ]);
+  });
+
+  it('records not_found for 404 and 410 only', async () => {
+    const status = (n: number) =>
+      (async () => new Response('', { status: n })) as unknown as typeof fetch;
+    await runFetch(db, boardA, status(404), NOW);
+    await runFetch(db, boardA, status(410), NOW);
+    await runFetch(db, boardA, status(500), NOW);
+    await runFetch(
+      db,
+      boardA,
+      (async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch,
+      NOW,
+    );
+    const { rows } = await db.query(
+      'SELECT not_found FROM fetch_runs ORDER BY id',
+    );
+    expect(rows.map((r) => r.not_found)).toEqual([true, true, false, false]);
+    expect(new HttpError('u', 404).status).toBe(404);
   });
 });

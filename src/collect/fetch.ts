@@ -1,5 +1,6 @@
 import type { Db } from '../db.ts';
 import { ADAPTERS } from './adapters/index.ts';
+import { HttpError } from './adapters/http.ts';
 import type { CompanyConfig } from './companies.ts';
 import { syncCompany, type SyncResult } from './sync.ts';
 
@@ -24,10 +25,14 @@ export async function runFetch(
   const startedAt = new Date();
   const companyId = await upsertCompany(db, company);
   let outcome: FetchOutcome;
+  let notFound = false;
 
   try {
     const postings = await ADAPTERS[company.ats](company.board, fetchFn);
-    const baseline = !(await hasSuccessfulRun(db, companyId));
+    // spec 002-more-companies D6, D13 (R7): a fresh auto-added company uses the 14-day rule, not the hand rule
+    const fresh = await isFreshAutoAdded(db, companyId);
+    const baseline = !fresh && !(await hasSuccessfulRun(db, companyId));
+    const known = fresh ? await knownJobIds(db, companyId) : [];
     // Only after a successful fetch: a failed one must not close this company's postings.
     // The savepoint undoes a half-done sync but keeps the fetch_runs row written below.
     await db.query('SAVEPOINT company_sync');
@@ -45,6 +50,14 @@ export async function runFetch(
           [companyId],
         );
       }
+      if (fresh) {
+        await db.query(
+          `UPDATE postings SET baseline = true
+           WHERE company_id = $1 AND ats_job_id <> ALL($2::text[])
+             AND published_at < $3::timestamptz - interval '14 days'`,
+          [companyId, known, now],
+        );
+      }
       await db.query('RELEASE SAVEPOINT company_sync');
       outcome = {
         company: company.name,
@@ -58,6 +71,10 @@ export async function runFetch(
       throw error;
     }
   } catch (error) {
+    // spec 002-more-companies D11 (R6): only "board not found" counts toward the dead-board rule
+    notFound =
+      error instanceof HttpError &&
+      (error.status === 404 || error.status === 410);
     const message = error instanceof Error ? error.message : String(error);
     outcome = {
       company: company.name,
@@ -70,8 +87,8 @@ export async function runFetch(
 
   await db.query(
     `INSERT INTO fetch_runs (company_id, started_at, finished_at, status,
-       new_count, changed_count, closed_count, error)
-     VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6, $7)`,
+       new_count, changed_count, closed_count, error, not_found)
+     VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6, $7, $8)`,
     // now() would be the start of the transaction, before the HTTP call; clock_timestamp() is the real time
     [
       companyId,
@@ -81,6 +98,7 @@ export async function runFetch(
       outcome.result?.changed ?? 0,
       outcome.result?.closed ?? 0,
       outcome.error,
+      notFound,
     ],
   );
   return outcome;
@@ -115,4 +133,27 @@ async function hasSuccessfulRun(db: Db, companyId: number): Promise<boolean> {
     [companyId],
   );
   return rows[0].exists;
+}
+
+// spec 002-more-companies R7: an active discovered row and no ok run since it was added
+async function isFreshAutoAdded(db: Db, companyId: number): Promise<boolean> {
+  const { rows } = await db.query<{ fresh: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM companies c
+       JOIN discovered_companies d ON d.ats = c.ats AND d.board = c.board AND d.state = 'active'
+       WHERE c.id = $1
+         AND NOT EXISTS (SELECT 1 FROM fetch_runs f
+                         WHERE f.company_id = c.id AND f.status = 'ok' AND f.finished_at >= d.added_at)
+     ) AS fresh`,
+    [companyId],
+  );
+  return rows[0].fresh;
+}
+
+async function knownJobIds(db: Db, companyId: number): Promise<string[]> {
+  const { rows } = await db.query<{ ats_job_id: string }>(
+    'SELECT ats_job_id FROM postings WHERE company_id = $1',
+    [companyId],
+  );
+  return rows.map((r) => r.ats_job_id);
 }
