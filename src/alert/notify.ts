@@ -188,13 +188,14 @@ export function deliver(
   c: Channels,
   digest: Digest,
   failing: FailingCompany[],
+  notes: string[] = [],
 ): Promise<DeliveryReport> {
   return sendAll(
     c,
     digest.now,
-    listFileHtml(digest, failing),
+    listFileHtml(digest, failing, notes),
     notificationText(digest),
-    telegramText(digest, failing),
+    telegramText(digest, failing, notes),
   );
 }
 

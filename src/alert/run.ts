@@ -1,7 +1,12 @@
 import { join } from 'node:path';
 import type { Db } from '../db.ts';
+import type { SourceName, SourceResult } from '../collect/discover-types.ts';
 import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
 import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
+import { dropDueCompanies } from '../collect/autodrop.ts';
+import { runDiscovery } from '../collect/discover.ts';
+import { readSettings } from '../collect/discover-settings.ts';
+import { effectiveCompanies } from '../collect/discovered.ts';
 import { embedPending } from '../enrich/embed.ts';
 import { loadProfile } from '../match/profile.ts';
 import { matchAll } from '../match/match.ts';
@@ -23,9 +28,15 @@ import {
   readState,
   releaseLock,
   writeState,
+  type DiscoveryState,
   type RunState,
 } from './state.ts';
-import { failureText, scrubToken, type FailureKind } from './text.ts';
+import {
+  discoveryNotes,
+  failureText,
+  scrubToken,
+  type FailureKind,
+} from './text.ts';
 
 export type RunDeps = {
   now: () => Date;
@@ -185,9 +196,62 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
     releaseLock(deps.folder);
   }
 
+  // spec 002-more-companies D7, D10, FR-001: once per local day, from 09:00; never fails the run
+  async function dailyDiscovery(
+    db: Db,
+    yaml: CompanyConfig[],
+    spokenLanguages: string[],
+  ): Promise<void> {
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const before = readState(deps.folder);
+    if (now.getHours() < 9 || before.discovery?.day === today) return;
+    const prev: DiscoveryState = before.discovery ?? {
+      day: '',
+      addedUnshown: 0,
+      sources: {},
+    };
+    let next: DiscoveryState = { ...prev, day: today }; // a failed step counts as today's step
+    try {
+      const start = deps.now();
+      const result = await runDiscovery(db, {
+        now: deps.now,
+        fetch: deps.fetch,
+        settings: readSettings(deps.env),
+        yaml,
+        spokenLanguages,
+        deadline: new Date(
+          Math.min(start.getTime() + 20 * 60_000, now.getTime() + 50 * 60_000),
+        ),
+        withTransaction: deps.withTransaction,
+      });
+      const sources = { ...prev.sources };
+      for (const [name, r] of Object.entries(result.sources) as [
+        SourceName,
+        SourceResult,
+      ][]) {
+        const bad = r.result === 'failed' || r.result === 'missing';
+        sources[name] = {
+          ...r,
+          failedDays: bad
+            ? (prev.sources[name]?.failedDays ?? 0) + r.failedDays
+            : 0,
+        };
+      }
+      next = {
+        day: today,
+        addedUnshown: prev.addedUnshown + result.added,
+        sources,
+      };
+    } catch {
+      // SC-004: no failure alert, same run result; spec 002-more-companies D7: status shows the failure
+      next = { ...prev, day: today, stepFailed: today };
+    }
+    writeState(deps.folder, { ...readState(deps.folder), discovery: next });
+  }
+
   async function body(): Promise<RunResult> {
     const startedAt = now.toISOString();
-    const companies = await step('config', () => {
+    const yaml = await step('config', () => {
       const list: CompanyConfig[] = loadCompanies(deps.companiesPath);
       if (list.length === 0) throw new Error('no company');
       return list;
@@ -196,6 +260,10 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
     const profile = await step('scoring', () => loadProfile(deps.profilePath));
     const db = await step('database', () => deps.openDb());
     try {
+      // spec 002-more-companies D8: companies.yaml plus the active discovered companies
+      const companies = await step('database', () =>
+        effectiveCompanies(db, yaml, now),
+      );
       await step('database', async () => {
         await markActiveCompanies(db, companies);
       });
@@ -211,6 +279,13 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       }
       if (failed === companies.length)
         throw new RunFail('all-fetches-failed', 'all fetches failed');
+      // spec 002-more-companies D10: auto-drop after the fetch step, before the digest and its footer
+      // an auto-drop failure must not stop the run (its transaction rolls back); fixed text, no error text
+      try {
+        await deps.withTransaction(db, (tx) => dropDueCompanies(tx, now));
+      } catch {
+        console.error('auto-drop failed; the run goes on');
+      }
 
       await step('scoring', async () => {
         await embedPending(db);
@@ -236,6 +311,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
           lastRunEndedAt: deps.now().toISOString(),
           lastResult: 'nothing-new',
         });
+        await dailyDiscovery(db, yaml, profile.spokenLanguages);
         return { result: 'nothing-new' };
       }
 
@@ -246,6 +322,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
           postings: candidates.map(({ id: _id, ...p }) => p),
         },
         failing,
+        discoveryNotes(base.discovery), // spec 002-more-companies B9, FR-005
       );
       if (report.anyDelivered) {
         // D12: every posting of the digest, also the ones behind "and K more"
@@ -268,7 +345,13 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
           ? null
           : clean(report.mac.error ?? report.telegram?.error ?? 'delivery'),
         delivery: delivery(report),
+        // B9: the added line shows once; only a delivered digest has shown it
+        ...(report.anyDelivered &&
+          base.discovery && {
+            discovery: { ...base.discovery, addedUnshown: 0 },
+          }),
       });
+      await dailyDiscovery(db, yaml, profile.spokenLanguages);
       // shortcut: no failure alert when both channels fail (they are the alert path); the state shows it
       return report.anyDelivered
         ? { result: 'ok' }

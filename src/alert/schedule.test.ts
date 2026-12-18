@@ -101,3 +101,40 @@ describe('statusText', () => {
     expect(old).toContain('stuck since 14:00');
   });
 });
+
+describe('statusText discovery lines', () => {
+  const base = {
+    on: true,
+    state: {},
+    telegramMissing: [],
+    lock: null,
+    now: new Date(2026, 11, 18, 17, 0),
+  };
+  const at = new Date(2026, 11, 18, 9, 5).toISOString();
+  it('says not run yet without discovery state', () => {
+    expect(statusText(base)).toContain('Discovery: not run yet');
+  });
+  it('one line per source, fixed text; off and missing carry no time', () => {
+    const t = statusText({
+      ...base,
+      state: {
+        discovery: {
+          day: '2026-12-18',
+          addedUnshown: 0,
+          sources: {
+            wwr: { at, result: 'off', failedDays: 0 },
+            jobicy: { at, result: 'failed', failedDays: 2 },
+            hn: { at, result: 'ok', failedDays: 0 },
+            target: { at, result: 'missing', failedDays: 1 },
+          },
+        },
+      },
+    });
+    expect(t.split('\n').slice(-4)).toEqual([
+      'Discovery target list: missing',
+      'Discovery HN: ok, 2026-12-18 09:05',
+      'Discovery Jobicy: failed 2 days in a row, 2026-12-18 09:05',
+      'Discovery WWR: off',
+    ]);
+  });
+});
