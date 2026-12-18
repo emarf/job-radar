@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { connect } from '../db.ts';
+import { connect, type Db } from '../db.ts';
 import type { CompanyConfig } from './companies.ts';
 import { runDiscovery, type DiscoveryDeps } from './discover.ts';
 import type { BoardMatch } from './discover-match.ts';
@@ -140,8 +140,7 @@ describe('runDiscovery story 1', () => {
     const row = (await db.query('SELECT * FROM discovered_companies')).rows[0];
     expect(row).toMatchObject({
       name: 'Acme Widgets',
-      ats: 'lever',
-      board: 'acmewidgets',
+      board: 'acmewidgets', // the fake probe sets ats and board; the link path is the next test
       source: 'hn',
       post_title: 'Senior Frontend Engineer | Remote (EU) | Full-time',
       post_url: 'https://news.ycombinator.com/item?id=9000101',
@@ -153,6 +152,49 @@ describe('runDiscovery story 1', () => {
     expect((await db.query('SELECT count(*) n FROM postings')).rows[0].n).toBe(
       before,
     );
+  });
+  it('with the real matcher, the link in the HN text gives ats greenhouse (B3, FR-009)', async () => {
+    const base = router({ hn: true }).fetchFn;
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      if (url.includes('boards-api.greenhouse.io/v1/boards/acmewidgets/'))
+        return new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 1,
+                title: 'Frontend Engineer',
+                location: { name: 'Remote, Europe' },
+                departments: [],
+                offices: [],
+                absolute_url: 'https://boards.greenhouse.io/acmewidgets/jobs/1',
+                content: '',
+                first_published: '2026-12-01T00:00:00Z',
+                updated_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+          }),
+        );
+      return base(url, init);
+    }) as unknown as typeof fetch;
+    const r = await runDiscovery(
+      db,
+      deps({ fetch: fetchFn, probe: undefined }),
+    );
+    expect(r.added).toBe(1);
+    expect(
+      (
+        await db.query(
+          'SELECT ats, board, open_postings, ok_postings FROM discovered_companies',
+        )
+      ).rows,
+    ).toEqual([
+      {
+        ats: 'greenhouse',
+        board: 'acmewidgets',
+        open_postings: 1,
+        ok_postings: 1,
+      },
+    ]);
   });
   it('does not add a failed rule, an unmatched board; marks both seen (3, 4, 5)', async () => {
     const jobs = jobicy([
@@ -209,6 +251,25 @@ describe('runDiscovery story 1', () => {
     expect(first).toEqual(jobs.slice(15).map((j) => j.co));
     expect((await runDiscovery(db, d)).added).toBe(15);
     expect(await names()).toHaveLength(35);
+  });
+  it('the name tie-break ignores case', async () => {
+    const jobs = [
+      { id: 1, co: 'Bbb' },
+      { id: 2, co: 'aaa' },
+    ];
+    await runDiscovery(
+      db,
+      deps({
+        net: { jobicy: jobicy(jobs) },
+        probe: fakeProbe({ Bbb: { ok: 1 }, aaa: { ok: 1 } }),
+      }),
+    );
+    const rows = (
+      await db.query<{ name: string }>(
+        'SELECT name FROM discovered_companies ORDER BY id',
+      )
+    ).rows;
+    expect(rows.map((r) => r.name)).toEqual(['aaa', 'Bbb']);
   });
   it('ties go to the newer post, then the name', async () => {
     const jobs = [
@@ -298,17 +359,22 @@ describe('runDiscovery edge cases', () => {
       { id: 1, co: 'Old Co' },
       { id: 2, co: 'Recent Co' },
     ]);
+    const asked: string[] = [];
     const r = await runDiscovery(
       db,
       deps({
         net: { jobicy: jobs },
-        probe: fakeProbe({
-          'Old Co': { ok: 4, board: 'old' },
-          'Recent Co': { ok: 4, board: 'recent' },
-        }),
+        probe: fakeProbe(
+          {
+            'Old Co': { ok: 4, board: 'old' },
+            'Recent Co': { ok: 4, board: 'recent' },
+          },
+          asked,
+        ),
       }),
     );
     expect(r.added).toBe(1);
+    expect(asked).toEqual(['Old Co']); // the 89-day drop is skipped before any probe
     const row = (
       await db.query(
         "SELECT state, ok_postings, ended_at, post_title FROM discovered_companies WHERE board = 'old'",
@@ -321,16 +387,79 @@ describe('runDiscovery edge cases', () => {
       post_title: 'Frontend Engineer',
     });
   });
-  it('skips a company in companies.yaml and an existing companies row (B4)', async () => {
+  it('skips a company in companies.yaml, removed, or in companies, before any probe (B4)', async () => {
     const yaml: CompanyConfig[] = [
       { name: ' globex ', ats: 'lever', board: 'g', notes: null },
+    ];
+    await db.query(
+      `INSERT INTO discovered_companies (name, ats, board, source, post_title, open_postings, ok_postings, state, added_at)
+       VALUES ('Removed Co', 'lever', 'removed-co', 'hn', 'x', 1, 0, 'removed', $1)`,
+      [NOW],
+    );
+    await db.query(
+      `INSERT INTO companies (name, ats, board) VALUES ('Existing Co', 'lever', 'existing-co')`,
+    );
+    const asked: string[] = [];
+    const r = await runDiscovery(
+      db,
+      deps({
+        yaml,
+        net: {
+          jobicy: jobicy(
+            ['Globex', 'Removed Co', 'Existing Co'].map((co, i) => ({
+              id: i + 1,
+              co,
+            })),
+          ),
+        },
+        probe: fakeProbe(
+          {
+            Globex: { ok: 3 },
+            'Removed Co': { ok: 3 },
+            'Existing Co': { ok: 3 },
+          },
+          asked,
+        ),
+      }),
+    );
+    expect(r.added).toBe(0);
+    expect(asked).toEqual([]);
+    expect(await seenCount('jobicy')).toBe(3);
+  });
+  it('two names with the same board: added once, the other marked seen', async () => {
+    const asked: string[] = [];
+    const r = await runDiscovery(
+      db,
+      deps({
+        net: {
+          jobicy: jobicy([
+            { id: 1, co: 'First' },
+            { id: 2, co: 'Second' },
+          ]),
+        },
+        probe: fakeProbe(
+          {
+            First: { ok: 1, board: 'shared' },
+            Second: { ok: 1, board: 'shared' },
+          },
+          asked,
+        ),
+      }),
+    );
+    expect(r.added).toBe(1);
+    expect(asked).toEqual(['First', 'Second']);
+    expect(await seenCount('jobicy')).toBe(2);
+  });
+  it('a companies.yaml entry with the same ats and board but another name blocks the add', async () => {
+    const yaml: CompanyConfig[] = [
+      { name: 'Other Name', ats: 'lever', board: 'acme', notes: null },
     ];
     const r = await runDiscovery(
       db,
       deps({
         yaml,
-        net: { jobicy: jobicy([{ id: 1, co: 'Globex' }]) },
-        probe: fakeProbe({ Globex: { ok: 3 } }),
+        net: { jobicy: jobicy([{ id: 1, co: 'Acme' }]) },
+        probe: fakeProbe({ Acme: { ok: 2, board: 'acme' } }),
       }),
     );
     expect(r.added).toBe(0);
@@ -348,6 +477,7 @@ describe('runDiscovery edge cases', () => {
         probe: fakeProbe({ Co1: { ok: 1 }, Co2: { ok: 1 }, Co3: { ok: 1 } }),
       }),
     );
+    expect(r.added).toBeGreaterThanOrEqual(1); // the partial result is kept
     expect(r.added).toBeLessThan(3);
     expect(await seenCount('jobicy')).toBeLessThan(3);
   });
@@ -398,6 +528,17 @@ describe('runDiscovery story 2: target list', () => {
     );
     expect(r.added).toBe(0);
     expect(await hash()).toBeDefined();
+  });
+  it('a DB error on the hash read throws; it is not a failed source', async () => {
+    const bad = {
+      query: (sql: string, ...rest: unknown[]) =>
+        sql.includes('discovery_meta')
+          ? Promise.reject(new Error('db down'))
+          : (db.query as (...a: unknown[]) => Promise<unknown>)(sql, ...rest),
+    } as unknown as Db;
+    await expect(
+      runDiscovery(bad, deps({ settings: settings(targetFile(['Acme'])) })),
+    ).rejects.toThrow('db down');
   });
   it('empty setting is off, a missing file is missing, others still run (4)', async () => {
     const off = await runDiscovery(db, deps());

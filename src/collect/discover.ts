@@ -69,17 +69,28 @@ export async function runDiscovery(
   let targetNames: string[] = [];
   if (!settings.targetPath) done('target', 'off');
   else {
+    let list: ReturnType<typeof readTargetList> | null = null;
     try {
-      const { names, hash } = readTargetList(settings.targetPath);
+      list = readTargetList(settings.targetPath);
+    } catch (error) {
+      done(
+        'target',
+        (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+          ? 'missing'
+          : 'failed',
+      );
+    }
+    if (list) {
+      // A DB error is not a source failure: it throws to the caller.
       const stored = await db.query<{ value: string }>(
         `SELECT value FROM discovery_meta WHERE key = 'target_hash'`,
       );
-      if (stored.rows[0]?.value === hash) done('target', 'none');
+      if (stored.rows[0]?.value === list.hash) done('target', 'none');
       else {
         done('target', 'ok');
-        targetHash = hash;
-        targetNames = names;
-        for (const name of names)
+        targetHash = list.hash;
+        targetNames = list.names;
+        for (const name of list.names)
           items.push({
             source: 'target',
             id: norm(name),
@@ -92,13 +103,6 @@ export async function runDiscovery(
             postedAt: null,
           });
       }
-    } catch (error) {
-      done(
-        'target',
-        (error as NodeJS.ErrnoException)?.code === 'ENOENT'
-          ? 'missing'
-          : 'failed',
-      );
     }
   }
   const run = async (s: SourceName, read: () => Promise<SourceItem[]>) => {
@@ -193,9 +197,9 @@ export async function runDiscovery(
     (a, b) =>
       b.ok - a.ok ||
       time(b) - time(a) ||
-      (a.item.company < b.item.company
+      (norm(a.item.company) < norm(b.item.company)
         ? -1
-        : a.item.company > b.item.company
+        : norm(a.item.company) > norm(b.item.company)
           ? 1
           : 0),
   );
