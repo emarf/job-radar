@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { probe, slugCandidates } from './probe.ts';
+import { probe, probeBoards, slugCandidates } from './probe.ts';
 
 describe('slugCandidates', () => {
   it('joins the words with and without dashes', () => {
@@ -38,5 +38,31 @@ describe('probe', () => {
     expect(await probe('Acme', fetchFn)).toEqual([
       { ats: 'lever', board: 'acme', postings: 1 },
     ]);
+  });
+});
+
+describe('probeBoards', () => {
+  const answer = (status: number) =>
+    (async (url: string) =>
+      url.includes('smartrecruiters')
+        ? Response.json({ offset: 0, totalFound: 0, content: [] })
+        : new Response('x', { status })) as unknown as typeof fetch;
+
+  it('does not count 404 and 410 as failures', async () => {
+    expect(await probeBoards('Acme', answer(404))).toEqual({
+      hits: [],
+      failures: 0,
+    });
+    expect((await probeBoards('Acme', answer(410))).failures).toBe(0);
+  });
+
+  it('counts 5xx and network errors as failures', async () => {
+    expect((await probeBoards('Acme', answer(503))).failures).toBeGreaterThan(
+      0,
+    );
+    const down = (async () => {
+      throw new TypeError('fetch failed');
+    }) as unknown as typeof fetch;
+    expect((await probeBoards('Acme', down)).failures).toBeGreaterThan(0);
   });
 });
