@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example feed</title>
+    <item>
+      <title>Stark Example: Senior Full-Stack Engineer</title>
+      <region>Anywhere in the World</region>
+      <description>&lt;p&gt;Build &lt;strong&gt;things&lt;/strong&gt; &amp;amp; more.&lt;/p&gt;&lt;p&gt;Apply at &lt;a href="https://apply.workable.com/stark-example"&gt;here&lt;/a&gt;&lt;/p&gt;</description>
+      <pubDate>Mon, 16 Nov 2026 15:09:29 +0000</pubDate>
+      <guid>https://example.com/remote-jobs/stark-example-senior-full-stack-engineer</guid>
+      <link>https://example.com/remote-jobs/stark-example-senior-full-stack-engineer?utm_source=rss&amp;utm_medium=feed</link>
+    </item>
+    <item>
+      <title>No prefix on this title</title>
+      <region>Europe</region>
+      <description>&lt;p&gt;Skipped.&lt;/p&gt;</description>
+      <pubDate>Mon, 16 Nov 2026 15:09:29 +0000</pubDate>
+      <guid>https://example.com/remote-jobs/no-prefix</guid>
+      <link>https://example.com/remote-jobs/no-prefix</link>
+    </item>
+    <item>
+      <title>Wayne Example: Backend Developer</title>
+      <region>Europe</region>
+      <description><![CDATA[<p>CDATA text.</p>]]></description>
+      <pubDate>Tue, 17 Nov 2026 10:00:00 +0000</pubDate>
+      <guid>https://example.com/remote-jobs/wayne-example-backend-developer</guid>
+      <link>https://example.com/remote-jobs/wayne-example-backend-developer</link>
+    </item>
+  </channel>
+</rss>
