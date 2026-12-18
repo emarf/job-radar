@@ -72,7 +72,42 @@ function footerLine(items: string[], shown: number): string {
 }
 
 // spec 001-apply-early FR-015: most failures first (input order); always names at least one
-function footerText(failing: FailingCompany[]): string {
+function footerText(failing: FailingCompany[], notes: string[]): string {
+  return [failingLine(failing), ...notes].filter(Boolean).join('\n');
+}
+
+// spec 002-more-companies B9, FR-005: fixed text and numbers only, no company or error text
+const SOURCE_LABEL = {
+  target: 'target list',
+  hn: 'HN',
+  jobicy: 'Jobicy',
+  wwr: 'WWR',
+} as const;
+export function discoveryNotes(
+  d:
+    | {
+        addedUnshown: number;
+        sources: Partial<
+          Record<keyof typeof SOURCE_LABEL, { failedDays: number }>
+        >;
+      }
+    | undefined,
+): string[] {
+  if (!d) return [];
+  const notes = (Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[])
+    .filter((s) => (d.sources[s]?.failedDays ?? 0) >= 3)
+    .map(
+      (s) =>
+        `discovery: ${SOURCE_LABEL[s]} failed ${d.sources[s]!.failedDays} days in a row`,
+    );
+  if (d.addedUnshown > 0)
+    notes.push(
+      `${d.addedUnshown} ${d.addedUnshown === 1 ? 'company' : 'companies'} added`,
+    );
+  return notes;
+}
+
+function failingLine(failing: FailingCompany[]): string {
   if (failing.length === 0) return '';
   const items = failing.map((f) => `${cleanField(f.name)} (${f.count})`);
   let shown = 1;
@@ -88,9 +123,10 @@ function footerText(failing: FailingCompany[]): string {
 export function telegramText(
   digest: Digest,
   failing: FailingCompany[],
+  notes: string[] = [],
 ): string {
   const header = `job-radar: ${plural(digest.postings.length)}`;
-  const footer = footerText(failing);
+  const footer = footerText(failing, notes);
   const lines = digest.postings.map((p, i) => {
     const link = safeUrl(p.url);
     return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? link.replace(UNSAFE, ' ') : 'no link'}`;
@@ -124,6 +160,7 @@ export function notificationText(digest: Digest): {
 export function listFileHtml(
   digest: Digest,
   failing: FailingCompany[],
+  notes: string[] = [],
 ): string {
   const rows = digest.postings
     .map((p) => {
@@ -134,7 +171,7 @@ export function listFileHtml(
       return `<tr><td>${esc(cleanField(p.title))}</td><td>${esc(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${esc(ageText(p, digest.now))}</td><td>${cell}</td></tr>`;
     })
     .join('\n');
-  const footer = footerText(failing);
+  const footer = footerText(failing, notes);
   const title = `job-radar: ${plural(digest.postings.length)}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>
@@ -142,7 +179,14 @@ export function listFileHtml(
 <table><tr><th>Title</th><th>Company</th><th>Score</th><th>Age</th><th>Link</th></tr>
 ${rows}
 </table>
-${footer ? `<p>${esc(footer)}</p>` : ''}
+${
+  footer
+    ? footer
+        .split('\n')
+        .map((l) => `<p>${esc(l)}</p>`)
+        .join('\n')
+    : ''
+}
 </body></html>
 `;
 }

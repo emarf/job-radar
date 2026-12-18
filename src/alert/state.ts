@@ -11,7 +11,16 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import type { SourceName, SourceResult } from '../collect/discover-types.ts';
+
 const run = promisify(execFile);
+
+// spec 002-more-companies data-model: old state files have no `discovery` key; readers treat it as empty
+export type DiscoveryState = {
+  day: string; // local day of the last daily step, "YYYY-MM-DD", also when it failed
+  addedUnshown: number; // companies added that no delivered digest showed yet
+  sources: Partial<Record<SourceName, SourceResult>>;
+};
 
 export type Delivery = { at: string; error: string | null };
 
@@ -23,6 +32,7 @@ export type RunState = {
   lastError?: string | null;
   lastFailureAlertAt?: string | null;
   delivery?: { mac?: Delivery; telegram?: Delivery };
+  discovery?: DiscoveryState;
 };
 
 export type LockInfo = { pid: number; startedAt: string };

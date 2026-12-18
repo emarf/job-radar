@@ -6,10 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCompanies } from '../collect/companies.ts';
 import { runFetch } from '../collect/fetch.ts';
 import { connect } from '../db.ts';
+import { dropDueCompanies } from '../collect/autodrop.ts';
+import { runDiscovery } from '../collect/discover.ts';
 import { matchAll } from '../match/match.ts';
 import { guardManualFetch, runScheduled, type RunDeps } from './run.ts';
 
 vi.mock('../enrich/embed.ts', () => ({ embedPending: vi.fn(async () => 0) }));
+vi.mock('../collect/discover.ts', () => ({ runDiscovery: vi.fn() }));
+vi.mock('../collect/autodrop.ts', async (orig) => ({
+  ...(await orig<typeof import('../collect/autodrop.ts')>()),
+  dropDueCompanies: vi.fn(async () => ({ count: 0, reasons: [] })),
+}));
 vi.mock('../match/match.ts', () => ({ matchAll: vi.fn() }));
 
 const BOT = '123456:abc-fake-bot-key';
@@ -115,7 +122,14 @@ beforeEach(async () => {
     );
     return 0;
   });
+  vi.mocked(runDiscovery).mockReset();
+  vi.mocked(runDiscovery).mockResolvedValue({ added: 0, sources: {} });
   await run(); // first fetch stores the baseline
+  // the baseline run may have run discovery, depending on the machine's time zone
+  const st = state();
+  delete st.discovery;
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(st));
+  vi.mocked(runDiscovery).mockClear();
   telegramSent = [];
   macSent = [];
 });
@@ -448,5 +462,201 @@ describe('guardManualFetch', () => {
     expect(await guardManualFetch(dir, T0, () => false)).toEqual({
       proceed: true,
     });
+  });
+});
+
+// spec 002-more-companies D7, D10, B9, FR-001..FR-005
+describe('discovery in the scheduled run', () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 18, h, m);
+  const ok = (failedDays = 0) => ({
+    at: 'x',
+    result: failedDays ? ('failed' as const) : ('ok' as const),
+    failedDays,
+  });
+  const discoverOnce = (added = 0, hn = ok()) =>
+    vi.mocked(runDiscovery).mockResolvedValueOnce({ added, sources: { hn } });
+
+  it('runs once a day from 09:00: 09:05 yes, 10:00 and 11:00 no', async () => {
+    now = at(8, 30);
+    await run();
+    expect(runDiscovery).not.toHaveBeenCalled();
+    now = at(9, 5);
+    await run();
+    now = at(10);
+    await run();
+    now = at(11);
+    await run();
+    expect(runDiscovery).toHaveBeenCalledTimes(1);
+    expect(state().discovery.day).toBe('2026-12-18');
+    now = new Date(2026, 11, 19, 9, 0);
+    await run();
+    expect(runDiscovery).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs at 11:30 after a sleep, with the lock held and the 20 and 50 minute limit', async () => {
+    now = at(11, 30);
+    vi.mocked(runDiscovery).mockImplementationOnce(async (_db, d) => {
+      expect(existsSync(join(dir, 'run.lock'))).toBe(true);
+      expect(d.deadline).toEqual(at(11, 50));
+      expect(d.yaml.map((c) => c.name)).toEqual(['Acme', 'Beta']);
+      return { added: 0, sources: {} };
+    });
+    await run();
+    expect(runDiscovery).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs on the nothing-new and the failed-delivery paths', async () => {
+    now = at(9, 5);
+    expect(await run()).toEqual({ result: 'nothing-new' });
+    expect(runDiscovery).toHaveBeenCalledTimes(1);
+    now = at(9, 5);
+    now = new Date(2026, 11, 19, 9, 5);
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    macFails = true;
+    telegramStatus = 500;
+    expect(await run()).toEqual({ result: 'failed', kind: 'delivery' });
+    expect(runDiscovery).toHaveBeenCalledTimes(2);
+  });
+
+  it('a whole-run failure runs no discovery', async () => {
+    now = at(9, 5);
+    writeFileSync(join(dir, 'companies.yaml'), '[]\n');
+    expect(await run()).toEqual({ result: 'failed', kind: 'config' });
+    expect(runDiscovery).not.toHaveBeenCalled();
+  });
+
+  it('a throwing discovery changes no result and sends no alert (SC-004)', async () => {
+    now = at(9, 5);
+    vi.mocked(runDiscovery).mockRejectedValueOnce(new Error(`boom ${BOT}`));
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    expect(await run()).toEqual({ result: 'ok' });
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).not.toContain('boom');
+    expect(state().discovery.day).toBe('2026-12-18');
+    expect(state().lastResult).toBe('ok');
+  });
+
+  it('fetches the auto-added companies too (D8)', async () => {
+    await db.query(
+      `INSERT INTO discovered_companies (name, ats, board, source, post_title, open_postings, ok_postings, state, added_at)
+       VALUES ('Gamma', 'lever', 'gamma', 'hn', 'x', 1, 1, 'active', now())`,
+    );
+    boards.gamma = ['Base 0.1'];
+    atsCalls = 0;
+    await run();
+    expect(atsCalls).toBe(3);
+  });
+
+  it('footer: "3 companies added" shows once; the count survives a run without digest', async () => {
+    now = at(9, 5);
+    discoverOnce(3);
+    await run(); // nothing-new: added counted, nothing sent
+    expect(telegramSent).toHaveLength(0);
+    expect(state().discovery.addedUnshown).toBe(3);
+    now = at(10);
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    await run();
+    expect(telegramSent[0]).toContain('\n3 companies added');
+    expect(state().discovery.addedUnshown).toBe(0);
+    now = at(11);
+    boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8'];
+    await run();
+    expect(telegramSent[1]).not.toContain('added');
+  });
+
+  it('a failed delivery keeps the added count; new additions of the same step come after the digest', async () => {
+    now = at(10);
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({
+        discovery: { day: '2026-12-18', addedUnshown: 2, sources: {} },
+      }),
+    );
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    macFails = true;
+    telegramStatus = 500;
+    await run();
+    expect(state().discovery.addedUnshown).toBe(2);
+    macFails = false;
+    telegramStatus = 200;
+    await run();
+    expect(telegramSent.at(-1)).toContain('2 companies added');
+  });
+
+  it('footer: a source failed 3 days in a row shows, 2 does not; no foreign text; fits the limit', async () => {
+    const failed = (n: number) => ({
+      at: 'x',
+      result: 'failed' as const,
+      failedDays: n,
+    });
+    const put = (n: number) =>
+      writeFileSync(
+        join(dir, 'state.json'),
+        JSON.stringify({
+          discovery: {
+            day: '2026-12-18',
+            addedUnshown: 1,
+            sources: { hn: failed(n), target: failed(n) },
+          },
+        }),
+      );
+    now = at(10);
+    put(2);
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    await run();
+    expect(telegramSent[0]).not.toContain('discovery:');
+    put(3);
+    boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8'];
+    await run();
+    expect(telegramSent[1]).toContain(
+      'discovery: target list failed 3 days in a row\ndiscovery: HN failed 3 days in a row\n1 company added',
+    );
+
+    const titles = Array.from(
+      { length: 40 },
+      (_, i) => `Job ${'x'.repeat(100)} ${i} 0.5`,
+    );
+    put(3);
+    boards.acme = ['Base 0.1', ...titles];
+    await run();
+    const t = telegramSent[2]!;
+    expect(t.length).toBeLessThanOrEqual(4096);
+    expect(t).toContain('discovery: HN failed 3 days in a row');
+    expect(t).toContain('1 company added');
+  });
+
+  it('failedDays adds up on a failed day and resets on a good one', async () => {
+    const res = (result: 'failed' | 'ok') => ({
+      added: 0,
+      sources: {
+        hn: { at: 'x', result, failedDays: result === 'failed' ? 1 : 0 },
+      },
+    });
+    vi.mocked(runDiscovery).mockResolvedValueOnce(res('failed'));
+    now = at(9, 5);
+    await run();
+    vi.mocked(runDiscovery).mockResolvedValueOnce(res('failed'));
+    now = new Date(2026, 11, 19, 9, 5);
+    await run();
+    expect(state().discovery.sources.hn.failedDays).toBe(2);
+    vi.mocked(runDiscovery).mockResolvedValueOnce(res('ok'));
+    now = new Date(2026, 11, 20, 9, 5);
+    await run();
+    expect(state().discovery.sources.hn.failedDays).toBe(0);
+  });
+
+  it('a company dropped in this run is not in the digest or the failing footer (D10)', async () => {
+    failBoards.add('beta');
+    await run();
+    await run();
+    vi.mocked(dropDueCompanies).mockImplementationOnce(async (d) => {
+      await d.query("UPDATE companies SET active = false WHERE name = 'Beta'");
+      return { count: 1, reasons: ['board gone'] };
+    });
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    await run(); // third failure, but Beta is dropped first
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).not.toContain('Beta');
+    expect(telegramSent[0]).not.toContain('Failing');
   });
 });

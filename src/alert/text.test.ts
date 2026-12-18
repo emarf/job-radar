@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanField,
+  discoveryNotes,
   failureText,
   listFileHtml,
   notificationText,
@@ -234,5 +235,47 @@ describe('scrubToken', () => {
 
   it('leaves text alone for an empty secret', () => {
     expect(scrubToken('abc', '')).toBe('abc');
+  });
+});
+
+describe('discoveryNotes and the footer notes (spec 002-more-companies B9, FR-005)', () => {
+  const src = (n: number) => ({ failedDays: n });
+  it('shows the failing sources from 3 days, then the added line', () => {
+    expect(
+      discoveryNotes({
+        addedUnshown: 1,
+        sources: { hn: src(3), wwr: src(2), target: src(5) },
+      }),
+    ).toEqual([
+      'discovery: target list failed 5 days in a row',
+      'discovery: HN failed 3 days in a row',
+      '1 company added',
+    ]);
+    expect(discoveryNotes({ addedUnshown: 3, sources: {} })).toEqual([
+      '3 companies added',
+    ]);
+    expect(discoveryNotes(undefined)).toEqual([]);
+  });
+  it('puts the notes after the failing line, in telegram and html', () => {
+    const digest = {
+      now: new Date(),
+      postings: [
+        {
+          title: 'T',
+          company: 'C',
+          url: 'https://example.com/a',
+          score: 0.5,
+          publishedAt: null,
+          firstSeenAt: new Date(),
+        },
+      ],
+    };
+    const failing = [{ name: 'Beta', count: 3 }];
+    expect(telegramText(digest, failing, ['2 companies added'])).toMatch(
+      /Failing: Beta \(3\)\n2 companies added$/,
+    );
+    expect(listFileHtml(digest, [], ['2 companies added'])).toContain(
+      '<p>2 companies added</p>',
+    );
   });
 });

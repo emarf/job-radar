@@ -117,5 +117,28 @@ export function statusText(i: StatusInput): string {
         : `Run in progress since ${hhmm(i.lock.startedAt)}`,
     );
   }
+  out.push(...discoveryLines(state.discovery));
   return out.join('\n');
+}
+
+// spec 002-more-companies FR-015, contracts/cli.md: fixed text, no error text
+const SOURCE_NAMES = [
+  ['target', 'target list'],
+  ['hn', 'HN'],
+  ['jobicy', 'Jobicy'],
+  ['wwr', 'WWR'],
+] as const;
+function discoveryLines(d: RunState['discovery']): string[] {
+  if (!d) return ['Discovery: not run yet'];
+  return SOURCE_NAMES.flatMap(([key, label]) => {
+    const r = d.sources?.[key];
+    if (!r) return [];
+    const head = `Discovery ${label}: `;
+    if (r.result === 'off' || r.result === 'missing') return [head + r.result];
+    const what =
+      r.result === 'failed'
+        ? `failed ${r.failedDays} day${r.failedDays === 1 ? '' : 's'} in a row`
+        : r.result;
+    return [`${head}${what}, ${ymdhm(r.at)}`];
+  });
 }

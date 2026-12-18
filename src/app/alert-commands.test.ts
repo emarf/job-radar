@@ -116,6 +116,23 @@ describe('schedule', () => {
     expect(text).toContain('Run in progress since 10:00');
   });
 
+  it('status prints the discovery lines (spec 002-more-companies FR-015)', async () => {
+    const t = setup();
+    const at = new Date('2026-12-18T09:05:00').toISOString();
+    writeFileSync(
+      join(t.deps.folder, 'state.json'),
+      JSON.stringify({
+        discovery: {
+          day: '2026-12-18',
+          addedUnshown: 0,
+          sources: { hn: { at, result: 'ok', failedDays: 0 } },
+        },
+      }),
+    );
+    await t.run('schedule', 'status');
+    expect(t.out.join('\n')).toContain('Discovery HN: ok, 2026-12-18 09:05');
+  });
+
   it('status ignores a dead lock holder', async () => {
     const t = setup({ isAlive: () => false });
     writeFileSync(

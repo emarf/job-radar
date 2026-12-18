@@ -228,6 +228,15 @@ describe('deliver (D12)', () => {
     );
   });
 
+  it('notes go to the list file (spec 002-more-companies B9)', async () => {
+    const c = chans();
+    await deliver(c, digest, [], ['2 companies added']);
+    const argv = (c.runner as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0]![1] as string[];
+    const file = new URL(argv[argv.indexOf('-open') + 1]!).pathname;
+    expect(readFileSync(file, 'utf8')).toContain('2 companies added');
+  });
+
   it('Telegram down, Mac fine: delivered', async () => {
     const r = await deliver(
       chans({
