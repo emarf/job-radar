@@ -1,4 +1,4 @@
-import { ADAPTERS, type AtsName } from './adapters/index.ts';
+import { ADAPTERS, HttpError, type AtsName } from './adapters/index.ts';
 import { countPostings } from './adapters/smartrecruiters.ts';
 
 export type ProbeHit = { ats: AtsName; board: string; postings: number };
@@ -27,23 +27,42 @@ const count = (ats: AtsName, board: string, fetchFn: typeof fetch) =>
     : ADAPTERS[ats](board, fetchFn).then((postings) => postings.length);
 
 // Every ATS × slug pair, in parallel. A board counts as found when it has at least one posting:
-// an error (404 for an unknown board) or an empty board is a miss, since an empty board looks like a wrong slug.
+// an empty board or a 404/410 is a miss, since an empty board looks like a wrong slug.
+// Any other error (network, time-out, 5xx) is a failure: the board may exist (spec 002-more-companies FR-006).
 // Biggest board first: a name can match an unrelated small board elsewhere.
-export async function probe(
+export async function probeBoards(
   name: string,
   fetchFn: typeof fetch,
-): Promise<ProbeHit[]> {
+): Promise<{ hits: ProbeHit[]; failures: number }> {
   const tries = (Object.keys(ADAPTERS) as AtsName[]).flatMap((ats) =>
     slugCandidates(name).map((slug) => ({ ats, board: boardFor(ats, slug) })),
   );
+  let failures = 0;
   const results = await Promise.all(
     tries.map(async ({ ats, board }) => ({
       ats,
       board,
-      postings: await count(ats, board, fetchFn).catch(() => 0),
+      postings: await count(ats, board, fetchFn).catch((error: unknown) => {
+        if (!(
+          error instanceof HttpError &&
+          (error.status === 404 || error.status === 410)
+        ))
+          failures++;
+        return 0;
+      }),
     })),
   );
-  return results
-    .filter((hit) => hit.postings > 0)
-    .sort((a, b) => b.postings - a.postings);
+  return {
+    hits: results
+      .filter((hit) => hit.postings > 0)
+      .sort((a, b) => b.postings - a.postings),
+    failures,
+  };
+}
+
+export async function probe(
+  name: string,
+  fetchFn: typeof fetch,
+): Promise<ProbeHit[]> {
+  return (await probeBoards(name, fetchFn)).hits;
 }
