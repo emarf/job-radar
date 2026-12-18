@@ -97,6 +97,13 @@ describe('effectiveCompanies', () => {
     });
   });
 
+  it('marks a discovered company listed when its name is in yaml on another board (D9)', async () => {
+    await discovered(db, 'Acme', 'y', 'active');
+    const yaml = [yamlCo('ACME ', 'x')];
+    expect(await effectiveCompanies(db, yaml, NOW)).toEqual(yaml);
+    expect((await stateOf('y')).state).toBe('listed');
+  });
+
   it('does not return dropped, removed or listed rows', async () => {
     await discovered(db, 'D', 'd', 'dropped', NOW);
     await discovered(db, 'R', 'r', 'removed', NOW);

@@ -1,4 +1,5 @@
 import type { Db } from '../db.ts';
+import { ADAPTERS } from '../collect/adapters/index.ts';
 import type { CompanyConfig } from '../collect/companies.ts';
 
 // spec 002-more-companies D8: the active discovered companies, in the shape of a companies.yaml entry.
@@ -7,7 +8,13 @@ export async function listActiveDiscovered(db: Db): Promise<CompanyConfig[]> {
     `SELECT name, ats, board, NULL::text AS notes
      FROM discovered_companies WHERE state = 'active' ORDER BY id`,
   );
-  return rows;
+  // The column is plain text: skip a row whose ats has no adapter instead of crashing runFetch.
+  return rows.filter((r) => {
+    const ok = Object.hasOwn(ADAPTERS, r.ats);
+    if (!ok)
+      console.warn(`discovered: skipped a row with unsupported ats "${r.ats}"`);
+    return ok;
+  });
 }
 
 // spec 002-more-companies B4 rules 1 to 3 (D9). Rule 4, the current companies.yaml, is the caller's.

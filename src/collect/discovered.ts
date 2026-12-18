@@ -3,6 +3,7 @@ import { listActiveDiscovered } from '../query/discovered.ts';
 import type { CompanyConfig } from './companies.ts';
 
 // spec 002-more-companies D8, D9: the list to fetch is companies.yaml plus the active discovered companies.
+// B4 identity is board OR name (case and outer spaces ignored).
 // A discovered company that is now in companies.yaml becomes `listed` and is fetched once, as a yaml entry.
 export async function effectiveCompanies(
   db: Db,
@@ -13,8 +14,14 @@ export async function effectiveCompanies(
     `UPDATE discovered_companies
      SET state = 'listed', ended_at = $3, end_reason = 'in companies.yaml'
      WHERE state = 'active'
-       AND (ats, board) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
-    [yaml.map((c) => c.ats), yaml.map((c) => c.board), now],
+       AND ((ats, board) IN (SELECT * FROM unnest($1::text[], $2::text[]))
+         OR lower(btrim(name)) IN (SELECT lower(btrim(n)) FROM unnest($4::text[]) n))`,
+    [
+      yaml.map((c) => c.ats),
+      yaml.map((c) => c.board),
+      now,
+      yaml.map((c) => c.name),
+    ],
   );
   return [...yaml, ...(await listActiveDiscovered(db))];
 }

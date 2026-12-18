@@ -55,6 +55,19 @@ describe('listActiveDiscovered', () => {
   });
 });
 
+describe('listActiveDiscovered unsupported ats', () => {
+  it('skips an active row whose ats has no adapter', async () => {
+    await discovered(db, 'Acme', 'acme', 'active');
+    await db.query(
+      "UPDATE discovered_companies SET ats = 'nope' WHERE board = 'acme'",
+    );
+    await discovered(db, 'Ok', 'ok', 'active');
+    expect((await listActiveDiscovered(db)).map((c) => c.board)).toEqual([
+      'ok',
+    ]);
+  });
+});
+
 describe('isBlocked (spec 002-more-companies B4)', () => {
   it('blocks a hand-list company by board and by name in other case', async () => {
     await hand('Hand Co', 'hand-co');
