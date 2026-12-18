@@ -99,6 +99,10 @@ twice, with one file change in between. Use a fake probe.
    that company is skipped.
 4. **Given** the target-list setting is empty or names a file that does not exist, **When** discovery runs, **Then**
    the other three inputs run as usual, **And** `radar schedule status` shows that the target list is off or missing.
+   **And** a missing file counts as a failed day of the target-list source (FR-010), an empty setting does not.
+5. **Given** the target list names 25 untracked companies with live boards, **When** discovery runs, **Then** it adds
+   at most 20 (B5), **And** the next day it reads the file again and considers the other 5, although the file did not
+   change (FR-010).
 
 ---
 
@@ -187,9 +191,9 @@ format. Check the run result, the state file, the alerts the fake channels get, 
 
 ### Edge Cases
 
-- **One HN comment lists several roles** ("Frontend, Backend, ML"): the role rule runs on the whole first line, as on
-  a posting title. The rule keeps an own-stack word next to an off-stack one, so the comment passes. A first line with
-  "Manager" in it fails, also when it lists a frontend role too. The spec accepts these misses: the rules do not
+- **One HN comment lists several roles** ("Frontend, Backend, ML"): the role rule runs on the first line without the
+  company part (B2), as on a posting title. The rule keeps an own-stack word next to an off-stack one, so the comment
+  passes. A first line with "Manager" in it fails, also when it lists a frontend role too. The spec accepts these misses: the rules do not
   change in this feature (constitution II).
 - **The company name in the post is not the board name** ("Acme (YC S20)", "Acme Inc."): the probe tries slugs made
   by the existing slug rules (`slugCandidates`). A miss means that the company is not added. A link to a supported ATS
@@ -197,14 +201,23 @@ format. Check the run result, the state file, the alerts the fake channels get, 
 - **The probe finds an unrelated board with the same slug**: the radar adds the wrong company. Its postings rarely
   pass the rules, so the 60-day rule drops it. `radar discover remove` drops it at once.
 - **Two posts name the same company on the same day** (HN and Jobicy): the radar adds it once and stores the first
-  source it processed.
+  source it processed. Sources run in a fixed order: target list, HN, Jobicy, WWR. The other post counts as processed.
+- **A company is in the target list and in an HN post on the same day**: the target list runs first, so the company
+  is added with source "target list" and needs only a live board. The HN comment counts as processed (B4).
+- **A company moves to another ATS**: the old board answers "board not found", and after 3 such fetches the company is
+  dropped with "board gone" (D11). The 90-day block of B7 covers the name too, so discovery finds the new board 90 days
+  later at the earliest. Raman can add it at once with `radar companies probe`. If the old board stays live with 0
+  postings, the 60-day rule drops it.
+- **An ATS answers an unknown board with an empty list, not with 404**: the dead-board rule never counts it, and the
+  60-day rule drops the company.
 - **The same company appears under two names that give the same board**: the board check of B4 finds it.
 - **A post links to a supported ATS, but the board in the link has 0 open postings**: the company is not added (B3).
   The item counts as processed.
 - **A probe or a board check fails with a network error**: the item does not count as processed. The next daily step
   tries it again.
 - **The HN thread of the new month is not out yet on the 1st**: discovery reads the thread of the current month only.
-  On the day it is not found, HN counts as "no new items", not as a failure.
+  On the day it is not found, HN counts as "no new items", not as a failure. Comments added to last month's thread
+  after its last daily step are not read (D7: current month only).
 - **An HN comment is deleted or edited later**: the radar processes each comment once and does not read it again.
 - **Raman adds an auto-added company to `companies.yaml` by hand**: the hand list wins (D9). The company keeps its
   postings and history, leaves `radar discover`, and is never auto-dropped.
@@ -220,8 +233,11 @@ format. Check the run result, the state file, the alerts the fake channels get, 
 - **An ATS outage fails every board on that ATS for hours**: the dead-board rule counts only "board not found"
   answers, so the outage drops nothing (D11). The failing-company footer of feature 1 shows these companies after 3
   failed fetches, as for hand-added companies.
-- **A discovery step takes very long** (many probes, slow hosts): the step stops after 20 minutes. The items it did not
-  reach wait for the next day. A run with discovery never reaches the 2-hour stuck-lock limit (feature 1, D16).
+- **A discovery step takes very long** (many probes, slow hosts): the step stops after 20 minutes, or 50 minutes after
+  the run started (D10). The items it did not reach wait for the next day. The next hourly run finds the lock free,
+  and a run with discovery never reaches the 2-hour stuck-lock limit (feature 1, D16).
+- **A company is dropped, and its last fetch is the one that failed**: it leaves the failing-company footer at once,
+  because the footer names only active companies (feature 1, FR-015).
 - **The clock moves or the time zone changes**: "today" and "after 09:00" use local time. A change can skip one day's
   discovery or run it twice. A second run in one day finds only items that are not processed yet, so it adds no
   duplicate.
@@ -231,14 +247,15 @@ format. Check the run result, the state file, the alerts the fake channels get, 
 
 ## Decisions
 
-Raman approved D1 to D7 in the grill on 2026-12-18. D2 and D4 still name an approval step, and D5 replaced that step
-with automatic adding. D8 to D13 are **NEW**: the spec lane added them on 2026-12-18 to close gaps that the grill left
+Raman approved D1 to D7 in the grill on 2026-12-18. The bold text of D1 to D7 follows the restored grill record.
+The grill recorded a reason only for D2 and D5 ("Raman" for the others). The other _Why_ lines are the spec
+lane's reading. D8 to D13 are **NEW**: the spec lane added them on 2026-12-18 to close gaps that the grill left
 open. Raman and the reviewer must check each NEW decision.
 
 **D1. Sources other than ATS boards are allowed only through an official public API or feed whose terms allow
 automated use, with credit where the source asks for it.** Out: HTML scraping, LinkedIn in any form, and sites
 without an official API (justjoin.it, nofluffjobs, pracuj.pl, Wellfound, Welcome to the Jungle, Workday cxs).
-_When_: 2026-12-18. _Why_: Raman's boundary. It matches the BRIEF rule "no scraping of sites without a public API".
+_When_: 2026-12-18. _Why_: Raman's boundary. It matches the README rule for ATS sources ("no scraping").
 
 **D2. The new sources are for discovery only.** They find companies with a supported-ATS board. The radar then
 fetches each company from its ATS like any other. No posting from a job board goes into the digest in this feature.
@@ -269,9 +286,9 @@ most 20 new companies per discovery run. `radar discover` lists what was added a
 drops one for good. The digest footer gets one line when companies were added.
 _When_: 2026-12-18. _Why_: Raman: "I check postings, not companies."
 
-**D6. First fetch of an auto-added company (discovery or target list): its postings published in the last 14 days
-are new and can go into the next digest. A posting without a publication date counts as first seen today, so it is
-new. Older postings are baseline.** Hand-added companies keep the current baseline rule.
+**D6. First fetch of an auto-added company (discovery or target list): its `ok` postings published in the last 14
+days go into the next digest. Without a publication date, the first-seen date (= today) counts, so they count as
+new. Older `ok` postings are baseline.** Hand-added companies keep the current baseline rule.
 _When_: 2026-12-18. _Why_: the post that got a company found is usually fresh and relevant, and the current baseline
 rule would hide it. The 14-day limit keeps old postings out of the digest.
 
@@ -299,14 +316,17 @@ _When_: 2026-12-18 (spec lane). _Why_: D5 says that discovery never edits `compa
 out of the hand list is a "no", and discovery must not undo it.
 
 **D10 (NEW). The discovery step runs after the digest step of the scheduled run. The companies it adds get their
-first fetch in the next scheduled run.** The step runs in the first scheduled run after 09:00 local time that gets
-past its fetch step (no whole-run failure). It runs once per local day: a step that failed counts as today's step. It
-stops after 20 minutes, and the items it did not reach wait for the next day. A manual `radar fetch` never runs
-discovery. The auto-drop step runs in every scheduled run, after the fetch step and before the digest.
+first fetch in the next scheduled run.** The step runs in the first scheduled run after 09:00 local time that has
+no whole-run failure (feature 1, D11). A failed digest delivery does not stop it. It runs once per local day: a step
+that failed counts as today's step. It stops after 20 minutes, or 50 minutes after the run started, whichever comes
+first. The items it did not reach wait for the next day. The run holds the run lock until discovery ends, so a manual
+`radar fetch` in that time is refused as in feature 1 (D13 there). A manual `radar fetch` never runs discovery. The
+auto-drop step runs in every scheduled run, after the fetch step and before the digest.
 _When_: 2026-12-18 (spec lane). _Why_: D7 says when discovery runs but not where in the run. After the digest,
-discovery can never delay or block an alert. The 20-minute limit keeps the run far from the 2-hour stuck-lock limit of
-feature 1 (D16 there). The auto-drop runs before the digest, so a dropped company does not show in the failing-company
-footer.
+discovery cannot delay the digest of its own run. The 50-minute stop frees the lock before the next hourly start
+(feature 1, D15), so discovery cannot make the next run exit on a held lock and delay its alerts by one hour. Both
+limits keep the run far from the 2-hour stuck-lock limit (feature 1, D16). The auto-drop runs before the digest, so a
+dropped company does not show in the failing-company footer.
 
 **D11 (NEW). Only a "board not found" answer counts toward the dead-board rule of B7.** A fetch counts as failed for
 this rule only when the ATS answered HTTP 404 or 410. A time-out, a connection error or a 5xx answer does not count.
@@ -341,8 +361,21 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
   - The target list (`target-companies.md` in cv_improver): company names.
 - **B2 (relevance)**: For each source post, discovery MUST run the existing role rule (`roleMismatch` in
   `src/enrich/role.ts`) on the post title and the location rule (`classifyLocation` in `src/enrich/location.ts`, with
-  the spoken languages from `profile.yaml`) on the post location and text. A post passes when the role rule gives no
-  mismatch and the location verdict is `ok` or `unclear` (D4). Target-list companies MUST skip this check.
+  the spoken languages from `profile.yaml`) on the inputs in the table below. These are the two rules that make the
+  `verdict` column of a posting. A post passes when the role rule gives no mismatch and the location verdict is `ok`
+  or `unclear` (D4). Target-list companies MUST skip this check. The inputs of each source:
+
+  | Source | Title (role rule)                                        | `location`              | `remote` | `text`            |
+  | ------ | -------------------------------------------------------- | ----------------------- | -------- | ----------------- |
+  | HN     | the first line without its first part (the company name) | the same as the title   | `null`   | the whole comment |
+  | Jobicy | the item's job title                                     | the item's region field | `true`   | the item's text   |
+  | WWR    | the item title without the "Company:" prefix             | the item's region field | `true`   | the item's text   |
+
+  An HN comment has no title field. Its first line ("Acme | Senior Frontend Engineer | Remote (EU)") holds the role
+  and the place. The company part is left out, so that a company name such as "Field Nation" or "Acme Data" does not
+  fail the role rule. Jobicy and WWR list remote jobs only, so `remote` is `true`. The plan names the exact feed
+  fields.
+
 - **B3 (board match)**: A link to a supported ATS in the post MUST give the ATS and the board. Without such a link,
   discovery MUST probe the company name with `probe` (`src/collect/probe.ts`). The board MUST be live with at least one
   open posting. When the probe finds several boards, discovery MUST take the biggest one, as `probe` sorts them now.
@@ -350,20 +383,23 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
   is already tracked (`companies.yaml` or the active discovered list), was removed (`radar discover remove`, or taken
   out of `companies.yaml`, D9), or was dropped less than 90 days ago.
 - **B5 (add)**: One discovery step MUST add at most 20 companies. When more qualify, it MUST add those with the most
-  open board postings that pass the role and location rules now (verdict `ok`). Ties go to the newer source post.
+  open board postings that pass the role and location rules now (verdict `ok`). Ties go to the newer source post, then
+  to the company name in alphabetical order, so the result does not depend on the order of the sources.
   Companies over the limit MUST be considered again in the next discovery step. Each added company MUST be stored
   with its source, post title, post link and post date.
 - **B6 (first fetch)**: The first successful fetch of an auto-added company MUST store as baseline only the postings
   that were published more than 14 days before the fetch. Postings without a publication date, and postings published
   in the last 14 days or in the future, MUST be stored as new (D6, D13). Hand-added companies MUST keep the current
-  rule: their first fetch is all baseline.
+  rule: their first fetch is all baseline. D6 names `ok` postings. The date rule also covers the other postings of
+  that fetch: they never reach the digest (feature 1, B3), and the fresh `unclear` ones show in `radar new` like
+  those of any other company.
 - **B7 (auto-drop)**: The radar MUST drop an auto-added company when 60 days pass with no new `ok` posting (D12), or
   when its last 3 fetches in a row got "board not found" (D11). A dropped company MUST NOT be added again for 90 days.
   A company removed with `radar discover remove` MUST never be added again.
 - **B8 (CLI)**: `radar discover` MUST list the active auto-added companies. Each line shows name, ATS and board,
-  source, reason (post title and link), `ok` postings so far (D13) and days left before the auto-drop. `radar discover remove <name>`
-  MUST drop the named company for good. A dropped or removed company MUST become inactive at once. Its postings then
-  leave the digest candidates, `radar new`, search and the API (constitution, "What Must Not Change" item 3).
+  source, reason (post title and link), `ok` postings so far (D13) and days left before the auto-drop.
+  `radar discover remove <name>` MUST drop the named company for good. It works on an active or a dropped auto-added
+  company. A dropped or removed company MUST become inactive at once. Its postings then leave the digest candidates, `radar new`, search and the API (constitution, "What Must Not Change" item 3).
 - **B9 (footer)**: The first digest after a discovery step that added companies MUST have the footer line
   "N companies added", where N counts the companies added since the last digest that showed this line.
 - **B10 (safety)**: Post text MUST be treated as untrusted data (constitution III):
@@ -377,7 +413,8 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
 ### Functional Requirements
 
 - **FR-001**: The daily trigger MUST follow D7 and D10. It runs in the first scheduled run after 09:00 local time that
-  gets past its fetch step, once per local day, after the digest step, with a 20-minute limit.
+  has no whole-run failure, once per local day, after the digest step. It stops after 20 minutes, or 50 minutes after
+  the run started, whichever comes first.
 - **FR-002**: A discovery failure MUST NOT change the run result, MUST NOT send a failure alert, and MUST NOT stop the
   digest. A failure of one source MUST NOT stop the other sources. A source fails when its request fails or its answer
   cannot be read. A probe failure for one company is not a source failure.
@@ -399,11 +436,19 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
 - **FR-008**: `radar discover` MUST print post titles and company names with the cleanup of feature 1 D10: line
   breaks, tabs, other control characters and Unicode direction marks become one space. The digest already treats the
   company name this way.
-- **FR-009**: A board taken from a link MUST match the board form of its ATS (the plan lists one pattern for each of
-  the 10 ATS in `ADAPTERS`). A link that does not match MUST be ignored, and the radar then probes the company name.
+- **FR-009**: A link gives a board only when it is an `https` link whose host is a known host of a supported ATS
+  (for example `jobs.ashbyhq.com`, `jobs.lever.co`, `{board}.recruitee.com`, `{board}.teamtailor.com`), compared on
+  the whole host, so that `jobs.ashbyhq.com.example.net` does not match. The board MUST match the board form of its
+  ATS (the plan lists one pattern for each of the 10 ATS in `ADAPTERS`). Teamtailor custom domains are not accepted
+  from links. A link that does not match MUST be ignored, and the radar then probes the company name. When a post has
+  links to several boards, the radar takes the first one that matches.
 - **FR-010**: The target list MUST be read from a local path in a setting. Company names come from the first column of
   the Markdown tables in the file. Header and separator rows are skipped. An empty setting turns this input off. The
-  repository MUST ship only an empty example value (constitution VI).
+  repository MUST ship only an empty example value (constitution VI). When the setting names a file that does not
+  exist (for example after a rename), or a file with no company names, the target-list source fails for that day
+  (FR-003, FR-004), so a rename shows in the footer after 3 days. Each name is a source item (FR-006). The radar
+  stores the file hash only when every name of the file is processed, so names cut by the 20-company or the
+  20-minute limit are read again the next day although the file did not change.
 - **FR-011**: The search keywords and the Jobicy region MUST come from fixed discovery settings with a committed
   default (for example `react`, `typescript`, `frontend`). They MUST NOT be built from `profile.yaml`.
 - **FR-012**: The existing commands MUST keep their names and inputs (constitution, "What Must Not Change" item 8). The
@@ -429,7 +474,8 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
 - **Posting** (`postings`): unchanged columns. For an auto-added company, the first successful fetch sets `baseline`
   by the 14-day rule (B6).
 - **Fetch run** (`fetch_runs`): unchanged. The dead-board rule reads the last 3 rows of a company and needs to know
-  whether each failure was "board not found" (D11). The plan decides how that answer is recorded.
+  whether each failure was "board not found" (D11). The plan decides how that answer is recorded (from the stored
+  error, or a new column in the D8 migration).
 - **Run state** (`state.json`, outside the database): gets the last discovery result per source, the failed days in a
   row per source, the day of the last discovery step, and the count of added companies that no digest showed yet.
 - **Source item**: one HN comment, one Jobicy item or one WWR item. It is untrusted input.
@@ -452,7 +498,7 @@ flowchart LR
   autodrop["auto-drop<br/>60 days no ok, or 3x board not found"]
   digest["digest<br/>(feature 1)"]
   footer["footer lines<br/>N companies added<br/>discovery: source failed N days"]
-  trigger["daily trigger<br/>first run after 09:00, once a day,<br/>after the digest, 20 min limit"]
+  trigger["daily trigger<br/>first run after 09:00, once a day,<br/>after the digest, 20 min limit,<br/>stop by minute 50 of the run"]
   extract["extract<br/>company name, title, text, ATS links"]
   rules["relevance rules<br/>role + location: ok or unclear<br/>(target list skips)"]
   dedupe["dedupe<br/>name or ats+board"]
@@ -520,7 +566,8 @@ flowchart LR
 - **IV (no secrets or personal data to an API)**: discovery requests carry fixed keywords and no credential (no paid
   Jobicy key). Probe requests carry a slug made from a company name, as `radar companies probe` does now. **Open point
   OP4**: the principle lists the outbound requests of the radar ("GET requests to public ATS endpoints, … Telegram").
-  The plan needs a PATCH or MINOR amendment that adds the HN API, Jobicy and WWR hosts.
+  The rule itself does not change, only the list of current requests, so a PATCH amendment adds the HN API, Jobicy
+  and WWR hosts.
 - **V (one idea per change)**: the plan must split the work. A possible order:
   1. The migration, and the discovered list in `markActiveCompanies`.
   2. The 14-day first fetch.
@@ -561,11 +608,18 @@ flowchart LR
 
 ## Open Points for Raman
 
-- **OP1**: constitution VII and VIII, and the code map: add `src/discover/` (MINOR amendment, before the plan).
-- **OP2**: constitution XII: add one shape for discovery sources (MINOR amendment, before the plan).
-- **OP3**: "What Must Not Change" item 2: the 14-day exception for auto-added companies (B6, D13). A MAJOR amendment by
-  the governance rules.
-- **OP4**: constitution IV: add the three source hosts to the list of outbound requests (PATCH or MINOR).
+- **OP1**: constitution VII and VIII, and the code map: add `src/discover/` (MINOR amendment, before the plan). It is
+  needed only if discovery gets its own folder. The plan can put it in `src/collect/` (company list and probe live
+  there now): then VII and VIII need no change, and only the code map gets a PATCH. The same PATCH can fix the stale
+  "`0001` to `0009`" migration range.
+- **OP2**: constitution XII: add one shape for discovery sources (MINOR amendment, before the plan). Not strictly
+  needed: XII covers ATS adapters only and does not forbid other sources. It is advised, so that a reviewer has a rule
+  to check source modules against. The same amendment can extend III ("posting text") to source text, which B10 now
+  covers only in this spec.
+- **OP3**: "What Must Not Change" item 2: the 14-day exception for auto-added companies (B6, D13). Needed. A MAJOR
+  amendment: it changes the meaning of an item.
+- **OP4**: constitution IV: add the three source hosts to the list of outbound requests. Needed, so that the
+  principle stays true. PATCH: the rule does not change.
 - **OP5**: the WWR terms are not verified (research lane). D1 needs terms that allow automated use. Raman or the plan
   lane checks them before the WWR task. Without them, WWR leaves the inputs, and the feature works with three.
 - **OP6**: NEW decisions D8 to D13 need Raman's check. D11 (only "board not found" counts) and D12 (the 60-day clock
