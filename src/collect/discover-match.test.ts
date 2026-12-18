@@ -72,7 +72,7 @@ const lever = (n: number) =>
   Array.from({ length: n }, (_, i) => ({
     id: `l${i}`,
     text: 'Frontend Engineer',
-    categories: { location: 'Remote' },
+    categories: { location: 'Remote, Poland' },
     hostedUrl: `https://jobs.lever.co/acme/l${i}`,
     createdAt: 0,
     description: '',
@@ -82,7 +82,7 @@ const greenhouse = (n: number) => ({
   jobs: Array.from({ length: n }, (_, i) => ({
     id: i,
     title: 'Frontend Engineer',
-    location: { name: 'Remote' },
+    location: { name: 'Remote, Poland' },
     departments: [],
     offices: [],
     absolute_url: `https://example.com/${i}`,

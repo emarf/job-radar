@@ -114,7 +114,7 @@ export async function matchBoard(
   if (!target) {
     const { hits, failures } = await probeBoards(item.company, fetchFn);
     if (hits.length === 0) return { kind: failures > 0 ? 'retry' : 'none' };
-    target = hits[0];
+    target = { ats: hits[0].ats, board: hits[0].board };
   }
   try {
     const stats = await boardStats(
