@@ -6,6 +6,8 @@ import {
   releaseLockOnSignal,
   registerAlertCommands,
 } from './alert-commands.ts';
+import { registerDiscoverCommands } from './discover-commands.ts';
+import { withTransaction } from './alert-commands.ts';
 import { Command, InvalidArgumentError } from 'commander';
 import { ADAPTERS } from '../collect/adapters/index.ts';
 import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
@@ -401,6 +403,16 @@ program
   });
 
 registerAlertCommands(program, alertDeps);
+registerDiscoverCommands(program, {
+  now: () => new Date(),
+  openDb: connect,
+  withTransaction,
+  log: console.log,
+  error: console.error,
+  setExitCode: (code) => {
+    process.exitCode = code;
+  },
+});
 
 const companiesCommand = program
   .command('companies')
