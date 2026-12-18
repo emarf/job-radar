@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -131,6 +137,23 @@ describe('schedule', () => {
     );
     await t.run('schedule', 'status');
     expect(t.out.join('\n')).toContain('Discovery HN: ok, 2026-12-18 09:05');
+  });
+
+  it('status prints a failed discovery day', async () => {
+    const t = setup();
+    writeFileSync(
+      join(t.deps.folder, 'state.json'),
+      JSON.stringify({
+        discovery: {
+          day: '2026-12-18',
+          stepFailed: '2026-12-18',
+          addedUnshown: 0,
+          sources: {},
+        },
+      }),
+    );
+    await t.run('schedule', 'status');
+    expect(t.out.join('\n')).toContain('Discovery: failed on 2026-12-18');
   });
 
   it('status ignores a dead lock holder', async () => {
@@ -295,6 +318,12 @@ describe('radar fetch lock guard', () => {
     expect(existsSync(join(t.deps.folder, 'run.lock'))).toBe(true);
     expect(t.code()).toBe(0);
   });
+});
+
+// spec 002-more-companies story 5 scenario 5: a manual radar fetch runs no discovery
+it('the manual fetch command does not import or call discovery', () => {
+  const src = readFileSync(join(__dirname, 'cli.ts'), 'utf8');
+  expect(src).not.toMatch(/runDiscovery|collect\/discover\.ts/);
 });
 
 describe('releaseLockOnSignal', () => {

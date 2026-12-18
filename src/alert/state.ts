@@ -19,6 +19,7 @@ const run = promisify(execFile);
 export type DiscoveryState = {
   day: string; // local day of the last daily step, "YYYY-MM-DD", also when it failed
   addedUnshown: number; // companies added that no delivered digest showed yet
+  stepFailed?: string; // local day the whole daily step threw; old state files have none
   sources: Partial<Record<SourceName, SourceResult>>;
 };
 

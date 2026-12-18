@@ -243,7 +243,8 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         sources,
       };
     } catch {
-      // SC-004: no failure alert, same run result; the state keeps today's day
+      // SC-004: no failure alert, same run result; spec 002-more-companies D7: status shows the failure
+      next = { ...prev, day: today, stepFailed: today };
     }
     writeState(deps.folder, { ...readState(deps.folder), discovery: next });
   }
@@ -279,9 +280,12 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       if (failed === companies.length)
         throw new RunFail('all-fetches-failed', 'all fetches failed');
       // spec 002-more-companies D10: auto-drop after the fetch step, before the digest and its footer
-      await step('database', () =>
-        deps.withTransaction(db, (tx) => dropDueCompanies(tx, now)),
-      );
+      // an auto-drop failure must not stop the run (its transaction rolls back); fixed text, no error text
+      try {
+        await deps.withTransaction(db, (tx) => dropDueCompanies(tx, now));
+      } catch {
+        console.error('auto-drop failed; the run goes on');
+      }
 
       await step('scoring', async () => {
         await embedPending(db);

@@ -130,15 +130,19 @@ const SOURCE_NAMES = [
 ] as const;
 function discoveryLines(d: RunState['discovery']): string[] {
   if (!d) return ['Discovery: not run yet'];
-  return SOURCE_NAMES.flatMap(([key, label]) => {
-    const r = d.sources?.[key];
-    if (!r) return [];
-    const head = `Discovery ${label}: `;
-    if (r.result === 'off' || r.result === 'missing') return [head + r.result];
-    const what =
-      r.result === 'failed'
-        ? `failed ${r.failedDays} day${r.failedDays === 1 ? '' : 's'} in a row`
-        : r.result;
-    return [`${head}${what}, ${ymdhm(r.at)}`];
-  });
+  const failed = d.stepFailed ? [`Discovery: failed on ${d.stepFailed}`] : [];
+  return failed.concat(
+    SOURCE_NAMES.flatMap(([key, label]) => {
+      const r = d.sources?.[key];
+      if (!r) return [];
+      const head = `Discovery ${label}: `;
+      if (r.result === 'off' || r.result === 'missing')
+        return [head + r.result];
+      const what =
+        r.result === 'failed'
+          ? `failed ${r.failedDays} day${r.failedDays === 1 ? '' : 's'} in a row`
+          : r.result;
+      return [`${head}${what}, ${ymdhm(r.at)}`];
+    }),
+  );
 }

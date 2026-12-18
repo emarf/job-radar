@@ -509,7 +509,6 @@ describe('discovery in the scheduled run', () => {
     now = at(9, 5);
     expect(await run()).toEqual({ result: 'nothing-new' });
     expect(runDiscovery).toHaveBeenCalledTimes(1);
-    now = at(9, 5);
     now = new Date(2026, 11, 19, 9, 5);
     boards.acme = ['Base 0.1', 'A 0.9'];
     macFails = true;
@@ -533,7 +532,22 @@ describe('discovery in the scheduled run', () => {
     expect(telegramSent).toHaveLength(1);
     expect(telegramSent[0]).not.toContain('boom');
     expect(state().discovery.day).toBe('2026-12-18');
+    expect(state().discovery.stepFailed).toBe('2026-12-18');
     expect(state().lastResult).toBe('ok');
+    await run(); // the day is done: no retry every hour
+    expect(runDiscovery).toHaveBeenCalledTimes(1);
+  });
+
+  it('a throwing auto-drop does not stop the run', async () => {
+    vi.mocked(dropDueCompanies).mockRejectedValueOnce(new Error(`x ${BOT}`));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    expect(await run()).toEqual({ result: 'ok' });
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).not.toContain('failed');
+    expect(console.error).toHaveBeenCalledWith(
+      'auto-drop failed; the run goes on',
+    );
   });
 
   it('fetches the auto-added companies too (D8)', async () => {
