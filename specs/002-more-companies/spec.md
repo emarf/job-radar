@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-18
 
-**Status**: Draft
+**Status**: Approved by Raman on 2026-12-18 (spec gate)
 
 **Input**: User description: "more-companies: discover new companies from official job feeds (HN Who is Hiring,
 Jobicy, We Work Remotely) and target-companies.md, match each to a live supported-ATS board, auto-add up to 20 per
@@ -18,7 +18,7 @@ The radar watches only the 159 companies in `companies.yaml`, and Raman adds a c
 watches, so the list of companies limits the result.
 
 This feature finds new companies once a day. It reads four inputs: the Hacker News "Who is Hiring" thread, the Jobicy
-API, the We Work Remotely RSS feed, and Raman's target list from cv_improver. It keeps a company only if the post
+API, the We Work Remotely RSS feed, and Raman's target list from cv_improver. The WWR input is off by default until Raman reads its terms (FR-015). It keeps a company only if the post
 passes the existing role and location rules and the company has a live board on a supported ATS. The radar adds up
 to 20 such companies per day without approval and fetches them every hour like the others. It drops a company again
 when no `ok` posting comes from it for 60 days, or when its board is gone. Raman sees only the `ok` postings in the
@@ -56,7 +56,7 @@ the first fetch, the digest postings and the footer line.
    the Greenhouse board (the biggest, as `radar companies probe` does now).
 3. **Given** an HN comment for "Initech | Android Developer | Remote (EU)", **When** discovery runs, **Then** Initech
    is not added, because the role rule gives "android".
-4. **Given** a WWR item for "Hooli" whose text says "US only", **When** discovery runs, **Then** Hooli is not added,
+4. **Given** WWR is on and a WWR item for "Hooli" whose text says "US only", **When** discovery runs, **Then** Hooli is not added,
    because the location rule gives `drop`.
 5. **Given** a post that passes the rules, but the probe finds no board, or only boards with 0 open postings, **When**
    discovery runs, **Then** the company is not added.
@@ -73,6 +73,10 @@ the first fetch, the digest postings and the footer line.
 9. **Given** discovery finds 35 companies that pass every check, **When** it adds them, **Then** it adds the 20 with
    the most open postings that pass the role and location rules now, **And** the other 15 are considered again in the
    next daily discovery step.
+10. **Given** the WWR switch is off (the default) and the saved WWR feed has a company that passes every check,
+    **When** discovery runs, **Then** the radar sends no request to the WWR host, adds no company from WWR, and
+    `radar schedule status` shows WWR as "off", **And** HN, Jobicy and the target list run as usual. With the switch
+    on, the same feed adds the company.
 
 ---
 
@@ -250,7 +254,7 @@ format. Check the run result, the state file, the alerts the fake channels get, 
 Raman approved D1 to D7 in the grill on 2026-12-18. The bold text of D1 to D7 follows the restored grill record.
 The grill recorded a reason only for D2 and D5 ("Raman" for the others). The other _Why_ lines are the spec
 lane's reading. D8 to D13 are **NEW**: the spec lane added them on 2026-12-18 to close gaps that the grill left
-open. Raman and the reviewer must check each NEW decision.
+open. Raman approved D8 to D13 as written at the spec gate on 2026-12-18.
 
 **D1. Sources other than ATS boards are allowed only through an official public API or feed whose terms allow
 automated use, with credit where the source asks for it.** Out: HTML scraping, LinkedIn in any form, and sites
@@ -459,6 +463,11 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
   responses and a fixed "now". No test reaches the network. The saved responses MUST hold example data only: no real
   e-mail addresses or user names (constitution VI). The settings, the target-list path, the clock and the fetch
   function MUST be inputs to the discovery step, so that tests can replace them.
+- **FR-015**: The WWR source MUST be off by default, set by a discovery setting with a committed default of off. When
+  it is off, the radar MUST NOT request the WWR feed, and `radar schedule status` MUST show WWR as "off" (as for an
+  empty target-list setting). A source that is off does not count as failed (FR-004). The WWR parser and its tests
+  with saved responses are built as for the other sources. Raman turns the switch on only after he reads the WWR
+  terms (D1).
 - **FR-014**: The schema changes for D8 MUST come in a new migration (`0011_…`) with a `-- Down Migration` section
   (constitution X).
 
@@ -562,13 +571,13 @@ flowchart LR
   fake probe, fake ATS responses and a fixed clock (FR-013).
 - **II (fresh labels)**: does not apply. The feature reuses the role and location rules without a change, and changes
   no embeddings, scores or ranking. It only changes which companies the radar fetches.
-- **III (untrusted text)**: B10, FR-005, FR-007, FR-008 and FR-009. Post text is data. Links are parsed, never opened.
+- **III (untrusted text)**: resolved on 2026-12-18 (OP2): amendment 2.0.0 says that source text (HN comments, Jobicy
+  and WWR items, the target list) is untrusted input, like posting text. B10, FR-005, FR-007, FR-008 and FR-009. Post text is data. Links are parsed, never opened.
   The footer carries no source text.
 - **IV (no secrets or personal data to an API)**: discovery requests carry fixed keywords and no credential (no paid
-  Jobicy key). Probe requests carry a slug made from a company name, as `radar companies probe` does now. **Open point
-  OP4**: the principle lists the outbound requests of the radar ("GET requests to public ATS endpoints, … Telegram").
-  The rule itself does not change, only the list of current requests, so a PATCH amendment adds the HN API, Jobicy
-  and WWR hosts.
+  Jobicy key). Probe requests carry a slug made from a company name, as `radar companies probe` does now. Resolved on
+  2026-12-18 (OP4): constitution amendment 2.0.0 lists the outbound source hosts in IV: the HN Firebase API, the
+  Algolia HN Search API, the Jobicy API and the WWR RSS feed.
 - **V (one idea per change)**: the plan must split the work. A possible order:
   1. The migration, and the discovered list in `markActiveCompanies`.
   2. The 14-day first fetch.
@@ -579,21 +588,20 @@ flowchart LR
   7. `radar discover`.
 - **VI (example data only)**: the target-list path is a local setting with an empty example value (FR-010). The saved
   source responses hold no real contact data (FR-013).
-- **VII–X (layers, transactions, SQL, migrations)**: **open point OP1**: VII lists the folders that `src/app` may call,
-  and VIII lists the folders whose functions take a `Db`. Neither has a folder for discovery. The plan needs a MINOR
-  amendment that adds `src/discover/` to VII, VIII and the code map, and lets it hold the SQL for its own writes, as
-  `src/alert` does. The SQL that only reads (the `radar discover` list) goes in `src/query`. The scheduled run owns the
-  transactions. The migration is `0011` with a down section (FR-014).
-- **XII (one shape for every ATS adapter)**: **open point OP2**: discovery sources are not ATS adapters, and XII does
-  not cover them. The plan needs a MINOR amendment that gives sources one shape of their own: a pure `parse`, requests
-  only through `getJson` or `getText` in `http.ts` with an injected fetch function, official API or feed only, a saved
-  response in `test/fixtures/`, and a row in the README "Sources" table. No ATS adapter changes in this feature.
+- **VII–X (layers, transactions, SQL, migrations)**: resolved on 2026-12-18 (OP1): the discovery code lives in
+  `src/collect`, which already holds the company list and the probe. There is no new folder, so VII and VIII do not
+  change. Amendment 2.0.0 adds a note to the code map. The SQL that only reads (the `radar discover` list) goes in
+  `src/query`. The scheduled run owns the transactions. The migration is `0011` with a down section (FR-014).
+- **XII (one shape for every ATS adapter)**: resolved on 2026-12-18 (OP2): no new shape for sources. Discovery
+  sources are not ATS adapters, and XII does not cover them. Requests still go only through `getJson` or `getText`
+  in `http.ts` with an injected fetch function (FR-013). No ATS adapter changes in this feature.
 - **XIII (test database only)**: unchanged. Discovery tests run inside `BEGIN … ROLLBACK`.
 - **What Must Not Change**:
   - Item 1 (a failed fetch never closes postings): unchanged.
-  - Item 2 (the first successful fetch is baseline): **open point OP3**: B6 and D13 change this item for auto-added
-    companies. The governance rules call a change to the meaning of an item a MAJOR amendment. Raman must approve the
-    amendment, or a different reading, before the plan.
+  - Item 2 (the first successful fetch is baseline): resolved on 2026-12-18 (OP3). B6 and D13 add an exception to
+    this item: for an auto-added company, the first successful fetch after each add marks as baseline only the
+    postings that are new to the database and were published more than 14 days ago (the 14-day exception).
+    Amendment 2.0.0 (MAJOR) writes the exception into item 2.
   - Item 3 (only open postings of active companies): holds. Auto-added companies are active until a drop or a remove.
   - Item 8 (public interfaces): holds (FR-012). `radar fetch` keeps its name, inputs and output.
 
@@ -607,24 +615,19 @@ flowchart LR
 - A command that starts discovery by hand. Discovery runs only in the daily step.
 - Sources with a low fit: Remotive, RemoteOK, Arbeitnow, Adzuna and Himalayas (research lane, 2026-12-18).
 
-## Open Points for Raman
+## Resolved Points
 
-- **OP1**: constitution VII and VIII, and the code map: add `src/discover/` (MINOR amendment, before the plan). It is
-  needed only if discovery gets its own folder. The plan can put it in `src/collect/` (company list and probe live
-  there now): then VII and VIII need no change, and only the code map gets a PATCH. The same PATCH can fix the stale
-  "`0001` to `0009`" migration range.
-- **OP2**: constitution XII: add one shape for discovery sources (MINOR amendment, before the plan). Not strictly
-  needed: XII covers ATS adapters only and does not forbid other sources. It is advised, so that a reviewer has a rule
-  to check source modules against. The same amendment can extend III ("posting text") to source text, which B10 now
-  covers only in this spec.
-- **OP3**: "What Must Not Change" item 2: the 14-day exception for auto-added companies (B6, D13). Needed. A MAJOR
-  amendment: it changes the meaning of an item.
-- **OP4**: constitution IV: add the three source hosts to the list of outbound requests. Needed, so that the
-  principle stays true. PATCH: the rule does not change.
-- **OP5**: the WWR terms are not verified (research lane). D1 needs terms that allow automated use. Raman or the plan
-  lane checks them before the WWR task. Without them, WWR leaves the inputs, and the feature works with three.
-- **OP6**: NEW decisions D8 to D13 need Raman's check. D11 (only "board not found" counts) and D12 (the 60-day clock
-  starts again) narrow or read the grill text, and they change behavior that Raman sees.
+Raman resolved all open points at the spec gate on 2026-12-18. No point is open.
+
+- **OP1**: the discovery code lives in `src/collect`. No new folder. The constitution code map gets a note
+  (amendment 2.0.0).
+- **OP2**: no new XII shape for sources. Constitution III (amendment 2.0.0) says that source text is untrusted input.
+- **OP3**: "What Must Not Change" item 2 gets the 14-day exception for auto-added companies (amendment 2.0.0, MAJOR).
+- **OP4**: constitution IV (amendment 2.0.0) lists the outbound source hosts: the HN Firebase API, the Algolia HN
+  Search API, the Jobicy API and the WWR RSS feed.
+- **OP5**: the WWR source is built and tested with saved responses but is off by default (FR-015, scenario 10). Raman
+  turns it on after he reads the WWR terms.
+- **OP6**: D8 to D13 are approved as written (2026-12-18).
 
 ## Success Criteria _(mandatory)_
 
