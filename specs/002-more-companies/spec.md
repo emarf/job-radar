@@ -193,8 +193,8 @@ format. Check the run result, the state file, the alerts the fake channels get, 
 
 - **One HN comment lists several roles** ("Frontend, Backend, ML"): the role rule runs on the first line without the
   company part (B2), as on a posting title. The rule keeps an own-stack word next to an off-stack one, so the comment
-  passes. A first line with "Manager" in it fails, also when it lists a frontend role too. The spec accepts these misses: the rules do not
-  change in this feature (constitution II).
+  passes. A first line with "Manager" in it fails, also when it lists a frontend role too. The spec accepts these
+  misses: the rules do not change in this feature (constitution II).
 - **The company name in the post is not the board name** ("Acme (YC S20)", "Acme Inc."): the probe tries slugs made
   by the existing slug rules (`slugCandidates`). A miss means that the company is not added. A link to a supported ATS
   in the text avoids the probe.
@@ -399,7 +399,8 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
 - **B8 (CLI)**: `radar discover` MUST list the active auto-added companies. Each line shows name, ATS and board,
   source, reason (post title and link), `ok` postings so far (D13) and days left before the auto-drop.
   `radar discover remove <name>` MUST drop the named company for good. It works on an active or a dropped auto-added
-  company. A dropped or removed company MUST become inactive at once. Its postings then leave the digest candidates, `radar new`, search and the API (constitution, "What Must Not Change" item 3).
+  company. A dropped or removed company MUST become inactive at once. Its postings then leave the digest candidates,
+  `radar new`, search and the API (constitution, "What Must Not Change" item 3).
 - **B9 (footer)**: The first digest after a discovery step that added companies MUST have the footer line
   "N companies added", where N counts the companies added since the last digest that showed this line.
 - **B10 (safety)**: Post text MUST be treated as untrusted data (constitution III):
