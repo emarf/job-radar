@@ -11,6 +11,7 @@ import { ADAPTERS } from '../collect/adapters/index.ts';
 import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
 import { connect } from '../db.ts';
 import { embedPending } from '../enrich/embed.ts';
+import { effectiveCompanies } from '../collect/discovered.ts';
 import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
 import { probe, slugCandidates } from '../collect/probe.ts';
 import { listNewPostings, parseSince } from '../query/new-postings.ts';
@@ -66,7 +67,7 @@ program
     // Ctrl-C skips the finally below; this process holds the lock, so the handler may release it
     const stopSignals = releaseLockOnSignal(alertDeps.folder);
     try {
-      const companies = readCompanies(path);
+      const yamlCompanies = readCompanies(path);
       const spokenLanguages = existsSync(profilePath)
         ? loadProfile(profilePath).spokenLanguages
         : undefined;
@@ -78,6 +79,8 @@ program
       const now = new Date();
       const totals = { new: 0, changed: 0, closed: 0, failed: 0 };
       try {
+        // spec 002-more-companies D8: companies.yaml plus the active discovered companies
+        const companies = await effectiveCompanies(db, yamlCompanies, now);
         await markActiveCompanies(db, companies);
         for (const company of companies) {
           // one transaction per company: Ctrl-C or a crash keeps the companies already done
