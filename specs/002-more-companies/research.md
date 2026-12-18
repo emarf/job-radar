@@ -20,7 +20,7 @@ fixture per source with a real saved response when convenient (open point 1 in t
 
 ## R2. Jobicy
 
-- **Decision**: `https://jobicy.com/api/v2/remote-jobs?count=50&geo=europe&tag=<keyword>`, one request per fixed
+- **Decision**: `https://jobicy.com/api/jobs?count=50&geo=europe&tag=<keyword>` (the unified endpoint; v2 answers with a migration notice), one request per fixed
   keyword, results merged by `id`.
 - **Fields**: `id`, `url`, `jobTitle`, `companyName`, `jobGeo` (region), `jobDescription` (HTML), `pubDate`.
 - **Credit**: Jobicy asks for a credit. `radar discover` prints "Jobs via Jobicy (jobicy.com)" (B10).

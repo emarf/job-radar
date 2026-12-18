@@ -10,7 +10,7 @@ const cells = (line: string): string[] =>
     .split('|')
     .map((c) => c.trim());
 const isSeparator = (line: string): boolean =>
-  cells(line).every((c) => /^:?-{3,}:?$/.test(c));
+  cells(line).every((c) => /^:?-+:?$/.test(c));
 const clean = (s: string): string =>
   s
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

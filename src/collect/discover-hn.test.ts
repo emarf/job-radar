@@ -35,6 +35,22 @@ describe('readHn', () => {
     expect(a.text).toContain('https://boards.greenhouse.io/acmewidgets');
     expect(a.text).not.toMatch(/<|&amp;|&#x2F;/);
   });
+  it('maps a bad date to null and keeps the other items', async () => {
+    const comments = JSON.parse(load('hn-comments.json'));
+    comments.hits[0].created_at = 'garbage';
+    const f = (async (url: string) =>
+      new Response(
+        url.includes('tags=story')
+          ? load('hn-thread.json')
+          : JSON.stringify(comments),
+      )) as unknown as typeof fetch;
+    const r = await readHn(f, NOW);
+    if (r.status !== 'ok') throw new Error('expected ok');
+    expect(r.items.map((i) => i.postedAt)).toEqual([
+      null,
+      new Date('2026-12-04T11:30:00Z'),
+    ]);
+  });
   it('holds no author name or e-mail address (FR-007)', async () => {
     const { fetchFn } = fake();
     const r = await readHn(fetchFn, NOW);

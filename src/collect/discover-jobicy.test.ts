@@ -28,7 +28,31 @@ describe('readJobicy', () => {
       url: 'https://example.com/jobs/100001-frontend-engineer',
       postedAt: new Date('2026-12-17T12:00:00+00:00'),
     });
-    expect(items[0].text).toBe('Build UIs & tools. Apply: link'); // HTML decoded
+    expect(items[0].text).toBe(
+      'Build UIs & tools. Apply: https://jobs.lever.co/umbrella-example link',
+    ); // HTML decoded, href kept (B1)
+  });
+  it('maps a bad date to null and keeps the good items', async () => {
+    const body = JSON.stringify({
+      jobs: [
+        { id: 1, companyName: 'A', jobTitle: 'T', pubDate: 'not a date' },
+        {
+          id: 2,
+          companyName: 'B',
+          jobTitle: 'T',
+          pubDate: '2026-12-16T08:00:00Z',
+        },
+      ],
+    });
+    const f = (async () => new Response(body)) as unknown as typeof fetch;
+    const items = await readJobicy(f, {
+      keywords: ['x'],
+      jobicyRegion: 'europe',
+    });
+    expect(items.map((i) => i.postedAt)).toEqual([
+      null,
+      new Date('2026-12-16T08:00:00Z'),
+    ]);
   });
   it('asks only jobicy.com with fixed keywords', async () => {
     const { fetchFn, urls } = fake();

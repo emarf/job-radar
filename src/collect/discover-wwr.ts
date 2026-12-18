@@ -1,7 +1,6 @@
 import { decodeHTML } from 'entities';
 import { getText } from './adapters/http.ts';
-import { htmlToText } from './posting.ts';
-import { cut, type SourceItem } from './discover-types.ts';
+import { cut, linkedText, toDate, type SourceItem } from './discover-types.ts';
 
 // spec 002-more-companies R3, FR-015. Callers check the switch first: this is never called when WWR is off.
 // shortcut: regex parser, nested or unusual XML breaks it; upgrade to an XML parser if WWR changes the format.
@@ -18,7 +17,7 @@ function field(item: string, name: string): string {
 export async function readWwr(fetchFn: typeof fetch): Promise<SourceItem[]> {
   const xml = await getText(FEED, fetchFn);
   const items: SourceItem[] = [];
-  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+  for (const m of xml.matchAll(/<item>((?:(?!<item>)[\s\S])*?)<\/item>/g)) {
     const item = m[1];
     const full = field(item, 'title');
     const sep = full.indexOf(': ');
@@ -33,10 +32,10 @@ export async function readWwr(fetchFn: typeof fetch): Promise<SourceItem[]> {
       title: cut(full.slice(sep + 2)),
       location: field(item, 'region'),
       remote: true,
-      // The description is entity-encoded HTML: decode first, then strip tags.
-      text: htmlToText(decodeHTML(field(item, 'description'))),
+      // field() decodes the XML layer once; linkedText strips tags and decodes the HTML layer once.
+      text: linkedText(field(item, 'description')),
       url: link.startsWith('https://') ? link : null,
-      postedAt: date ? new Date(date) : null,
+      postedAt: toDate(date),
     });
   }
   return items;

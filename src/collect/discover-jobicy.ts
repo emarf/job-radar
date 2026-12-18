@@ -1,7 +1,7 @@
 import { getJson } from './adapters/http.ts';
 import { htmlToText } from './posting.ts';
 import type { DiscoverSettings } from './discover-settings.ts';
-import { cut, type SourceItem } from './discover-types.ts';
+import { cut, linkedText, toDate, type SourceItem } from './discover-types.ts';
 
 // spec 002-more-companies R2, B1, B10: one request per fixed keyword, merged by id.
 // The unified endpoint replaces the v2 one (v2 answers with a migration notice).
@@ -25,9 +25,9 @@ export async function readJobicy(
         title: cut(String(j.jobTitle ?? '')),
         location: htmlToText(String(j.jobGeo ?? '')),
         remote: true,
-        text: htmlToText(String(j.jobDescription ?? '')),
+        text: linkedText(String(j.jobDescription ?? '')),
         url: url.startsWith('https://') ? url : null,
-        postedAt: j.pubDate ? new Date(String(j.pubDate)) : null,
+        postedAt: toDate(j.pubDate),
       });
     }
   }

@@ -28,10 +28,14 @@ describe('readTargetList', () => {
     expect(() => readTargetList(join(dir, 'hdr.md'))).toThrow();
     expect(() => readTargetList(join(dir, 'nope.md'))).toThrow();
   });
+  it('accepts a one-dash separator', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'target-'));
+    writeFileSync(join(dir, 'd.md'), '| C | D |\n|-|-|\n| Acme | x |\n');
+    expect(readTargetList(join(dir, 'd.md')).names).toEqual(['Acme']);
+  });
   it('cuts a long name to 120', () => {
     const dir = mkdtempSync(join(tmpdir(), 'target-'));
     writeFileSync(join(dir, 'l.md'), `| C |\n| - |\n| ${'x'.repeat(200)} |\n`);
-    // "-" is too short for a separator cell, so this has one data row only when the separator rule needs ---
     expect(
       readTargetList(join(dir, 'l.md')).names.every((n) => n.length <= 120),
     ).toBe(true);

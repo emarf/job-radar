@@ -1,6 +1,6 @@
 import { getJson } from './adapters/http.ts';
 import { htmlToText } from './posting.ts';
-import { cut, type SourceItem } from './discover-types.ts';
+import { cut, linkedText, toDate, type SourceItem } from './discover-types.ts';
 
 // spec 002-more-companies R1, B1, B2: Algolia HN Search, top-level comments of the current month thread.
 const API = 'https://hn.algolia.com/api/v1/search_by_date';
@@ -68,10 +68,9 @@ export async function readHn(
         title: cut(rest),
         location: rest,
         remote: null,
-        text: htmlToText(html),
+        text: linkedText(html),
         url: `https://news.ycombinator.com/item?id=${String(h.objectID)}`,
-        postedAt:
-          typeof h.created_at === 'string' ? new Date(h.created_at) : null,
+        postedAt: toDate(h.created_at),
       });
     }
   }
