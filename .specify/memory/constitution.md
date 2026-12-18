@@ -201,8 +201,8 @@ say so by name, and the reviewer checks that the spec says so.
 2. The radar stores the postings of a company's first successful fetch as `baseline`. `radar new` and the MCP tool
    `new_matches` leave baseline postings out. One exception: for a company that discovery or the
    target list added, the first successful fetch after each add stores as baseline only the postings
-   published more than 14 days ago. A posting with no publish date counts as first-seen, so it is
-   baseline. Newer postings are new. A company that is only in `companies.yaml` by hand keeps the rule
+   published more than 14 days ago. A posting with no publish date uses its first-seen date, which
+   on the first fetch is today, so it is new. Newer postings are new. A company that is only in `companies.yaml` by hand keeps the rule
    with no exception.
 3. `listNewPostings`, `listPostings`, `search`, `listMatches` and `matchAll` return only open
    postings (`closed_at IS NULL`) of active companies.
