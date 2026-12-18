@@ -1,0 +1,39 @@
+{
+  "hits": [
+    {
+      "objectID": "9000101",
+      "author": "fake_poster_one",
+      "parent_id": 9000001,
+      "story_id": 9000001,
+      "created_at": "2026-12-03T10:00:00Z",
+      "comment_text": "Acme Widgets | Senior Frontend Engineer | Remote (EU) | Full-time<p>We build widgets &amp; more. Apply at <a href=\"https:&#x2F;&#x2F;boards.greenhouse.io&#x2F;acmewidgets\">https:&#x2F;&#x2F;boards.greenhouse.io&#x2F;acmewidgets</a>"
+    },
+    {
+      "objectID": "9000102",
+      "author": "fake_poster_two",
+      "parent_id": 9000001,
+      "story_id": 9000001,
+      "created_at": "2026-12-04T11:30:00Z",
+      "comment_text": "Globex Example | React Developer | Berlin, ONSITE<p>Example text only."
+    },
+    {
+      "objectID": "9000103",
+      "author": "fake_poster_three",
+      "parent_id": 9000001,
+      "story_id": 9000001,
+      "created_at": "2026-12-05T09:00:00Z",
+      "comment_text": "Hiring a designer, no separator in this line<p>Second paragraph."
+    },
+    {
+      "objectID": "9000104",
+      "author": "fake_poster_four",
+      "parent_id": 9000101,
+      "story_id": 9000001,
+      "created_at": "2026-12-06T09:00:00Z",
+      "comment_text": "Initech Fake | Engineer | Remote<p>This is a reply to a post, not a top-level post."
+    }
+  ],
+  "nbHits": 4,
+  "nbPages": 1,
+  "page": 0
+}

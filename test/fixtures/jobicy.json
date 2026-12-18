@@ -1,0 +1,25 @@
+{
+  "apiVersion": "2.4.1",
+  "friendlyNotice": "Example notice. Credit Jobicy.",
+  "jobCount": 2,
+  "jobs": [
+    {
+      "id": 100001,
+      "url": "https://example.com/jobs/100001-frontend-engineer",
+      "jobTitle": "Frontend Engineer",
+      "companyName": "Umbrella Example",
+      "jobGeo": "Germany,  Netherlands",
+      "jobDescription": "<p>Build UIs &amp; tools.</p><p>Apply: <a href=\"https://jobs.lever.co/umbrella-example\">link</a></p>",
+      "pubDate": "2026-12-17T12:00:00+00:00"
+    },
+    {
+      "id": 100002,
+      "url": "https://example.com/jobs/100002-react-developer",
+      "jobTitle": "React Developer",
+      "companyName": "Hooli Example",
+      "jobGeo": "Europe",
+      "jobDescription": "<p>Example text.</p>",
+      "pubDate": "2026-12-16T08:00:00+00:00"
+    }
+  ]
+}
