@@ -8,10 +8,13 @@ import { runDiscovery } from '../collect/discover.ts';
 import { readSettings } from '../collect/discover-settings.ts';
 import { effectiveCompanies } from '../collect/discovered.ts';
 import { embedPending } from '../enrich/embed.ts';
+import { matchApplied } from '../collect/applied-match.ts';
+import type { AppliedRow } from '../collect/applied-types.ts';
 import { loadProfile } from '../match/profile.ts';
 import { matchAll } from '../match/match.ts';
 import { listDigestCandidates, listFailingCompanies } from '../query/digest.ts';
 import { markAlerted } from './alerted.ts';
+import { refreshApplied } from './applied-refresh.ts';
 import {
   deliver,
   sendMac,
@@ -32,8 +35,10 @@ import {
   type RunState,
 } from './state.ts';
 import {
+  appliedNote,
   discoveryNotes,
   failureText,
+  notionFooterNotes,
   scrubToken,
   type FailureKind,
 } from './text.ts';
@@ -294,9 +299,20 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         await embedPending(db);
         await matchAll(db, profile);
       });
-      const candidates = await step('database', () =>
+      // spec 003-applied-filter B6, D10: one read per run, outside step(): it never fails the run;
+      // this run's own rows decide, never the stored copy
+      const applied = await refreshApplied(db, deps);
+      const rows: AppliedRow[] = applied.status === 'ok' ? applied.rows : [];
+      const listed = await step('database', () =>
         listDigestCandidates(db, profile.version),
       );
+      // spec 003-applied-filter D5, D6, B3: hide In progress, note the rest; hidden ones stay unalerted
+      const candidates = listed.flatMap((c) => {
+        const m = matchApplied(c, rows);
+        return m.kind === 'hide'
+          ? []
+          : [{ ...c, ...(m.kind === 'note' && { note: appliedNote(m) }) }];
+      });
       const failing = (
         await step('database', () => listFailingCompanies(db))
       ).map((f) => ({ name: f.name, count: f.failures }));
@@ -322,10 +338,18 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         channels,
         {
           now,
-          postings: candidates.map(({ id: _id, ...p }) => p),
+          postings: candidates.map(
+            ({ id: _id, ats: _a, board: _b, atsJobId: _j, ...p }) => p,
+          ),
         },
         failing,
-        discoveryNotes(base.discovery), // spec 002-more-companies B9, FR-005
+        [
+          // spec 003-applied-filter D11: only after a failed read of this run
+          ...(applied.status === 'failed'
+            ? notionFooterNotes({ notion: { result: 'failed' } }) // not from state: that write may have failed
+            : []),
+          ...discoveryNotes(base.discovery), // spec 002-more-companies B9, FR-005
+        ],
       );
       if (report.anyDelivered) {
         // D12: every posting of the digest, also the ones behind "and K more"

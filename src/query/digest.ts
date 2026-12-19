@@ -8,6 +8,10 @@ export type DigestCandidate = {
   score: number | null;
   publishedAt: Date | null;
   firstSeenAt: Date;
+  // spec 003-applied-filter D4: what the applied match needs
+  ats: string;
+  board: string;
+  atsJobId: string;
 };
 
 // Postings the next digest holds (spec 001-apply-early B3): open, non-baseline, active company, verdict ok,
@@ -19,7 +23,8 @@ export async function listDigestCandidates(
 ): Promise<DigestCandidate[]> {
   const { rows } = await db.query<DigestCandidate>(
     `SELECT p.id, c.name AS company, p.title, p.url, m.score,
-            p.published_at AS "publishedAt", p.first_seen_at AS "firstSeenAt"
+            p.published_at AS "publishedAt", p.first_seen_at AS "firstSeenAt",
+            c.ats, c.board, p.ats_job_id AS "atsJobId"
      FROM postings p
      JOIN companies c ON c.id = p.company_id
      LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $1
