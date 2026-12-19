@@ -1,0 +1,13 @@
+{
+  "object": "data_source",
+  "id": "11111111222233334444555566667777",
+  "properties": {
+    "Company": { "id": "title", "name": "Company", "type": "title", "title": {} },
+    "Role": { "id": "a1", "name": "Role", "type": "rich_text", "rich_text": {} },
+    "Posting URL": { "id": "a2", "name": "Posting URL", "type": "url", "url": {} },
+    "Status": { "id": "a3", "name": "Status", "type": "status", "status": { "options": [] } },
+    "Applied": { "id": "a4", "name": "Applied", "type": "date", "date": {} },
+    "Notes": { "id": "a5", "name": "Notes", "type": "rich_text", "rich_text": {} },
+    "Evidence": { "id": "a6", "name": "Evidence", "type": "rich_text", "rich_text": {} }
+  }
+}

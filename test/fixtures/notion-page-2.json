@@ -1,0 +1,19 @@
+{
+  "object": "list",
+  "has_more": false,
+  "next_cursor": null,
+  "request_status": { "type": "complete" },
+  "results": [
+    {
+      "object": "page",
+      "id": "aaaaaaaa-0000-0000-0000-000000000004",
+      "properties": {
+        "Company": { "type": "title", "title": [{ "plain_text": "Delta Co" }] },
+        "Role": { "type": "rich_text", "rich_text": [{ "plain_text": "SRE" }] },
+        "Posting URL": { "type": "url", "url": "  https://jobs.lever.co/delta/abc  " },
+        "Status": { "type": "status", "status": { "name": "   " } },
+        "Applied": { "type": "date", "date": { "start": "not-a-date" } }
+      }
+    }
+  ]
+}
