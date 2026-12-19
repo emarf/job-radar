@@ -78,6 +78,9 @@ describe('listDigestCandidates', () => {
       url: 'https://x/a',
       score: 0.8,
       publishedAt: null,
+      ats: 'lever',
+      board: 'Acme',
+      atsJobId: 'a',
     });
     expect(p.firstSeenAt).toEqual(new Date('2026-12-10T12:00:00Z'));
   });

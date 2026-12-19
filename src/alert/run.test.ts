@@ -1,4 +1,10 @@
-import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
@@ -34,6 +40,16 @@ let alive: boolean;
 let telegramSent: string[];
 let macSent: string[];
 let atsCalls: number;
+type NRow = {
+  company?: string;
+  role?: string;
+  url?: string;
+  status?: string;
+  on?: string;
+};
+// the fake Notion: rows, or a failure mode (spec 003-applied-filter story 4)
+let notion: { rows: NRow[] } | { fail: string };
+let notionCalls: string[];
 
 const lever = (titles: string[]) =>
   titles.map((t) => ({
@@ -47,11 +63,81 @@ const lever = (titles: string[]) =>
     lists: [],
   }));
 
+const SCHEMA = JSON.parse(
+  readFileSync('test/fixtures/notion-schema.json', 'utf8'),
+);
+const txt = (s: string) => [{ plain_text: s }];
+const reply = (body: unknown, status = 200) => ({
+  ok: status < 400,
+  status,
+  json: async () => body,
+});
+function fakeNotion(
+  url: string,
+  init?: { body?: string; signal?: AbortSignal },
+) {
+  notionCalls.push(url);
+  if ('fail' in notion) {
+    const f = notion.fail;
+    if (f === 'hang')
+      return new Promise((_, reject) =>
+        init!.signal!.addEventListener('abort', () =>
+          reject(new Error('abort')),
+        ),
+      );
+    if (f === '401') return reply({}, 401);
+    if (f === '500') return reply({}, 500);
+    if (f === 'body')
+      return {
+        ok: true,
+        status: 200,
+        json: async () => Promise.reject(new Error('bad')),
+      };
+    if (f === 'schema') {
+      if (!url.includes('/query')) {
+        const props = { ...SCHEMA.properties, Role: { type: 'number' } };
+        return reply({ ...SCHEMA, properties: props });
+      }
+    }
+    if (f === 'page2') {
+      if (!url.includes('/query')) return reply(SCHEMA);
+      return init?.body && JSON.parse(init.body).start_cursor
+        ? reply({}, 500)
+        : reply({
+            has_more: true,
+            next_cursor: 'c',
+            request_status: { type: 'complete' },
+            results: [],
+          });
+    }
+  }
+  if (!url.includes('/query')) return reply(SCHEMA);
+  const rows = 'rows' in notion ? notion.rows : [];
+  return reply({
+    has_more: false,
+    next_cursor: null,
+    request_status: { type: 'complete' },
+    results: rows.map((r) => ({
+      properties: {
+        Company: { type: 'title', title: txt(r.company ?? '') },
+        Role: { type: 'rich_text', rich_text: txt(r.role ?? '') },
+        'Posting URL': { type: 'url', url: r.url ?? null },
+        Status: {
+          type: 'status',
+          status: r.status ? { name: r.status } : null,
+        },
+        Applied: { type: 'date', date: r.on ? { start: r.on } : null },
+      },
+    })),
+  });
+}
+
 const fakeFetch = (async (url: string, init?: { body?: string }) => {
   if (url.startsWith('https://api.telegram.org/')) {
     telegramSent.push(JSON.parse(init!.body!).text);
     return { status: telegramStatus, json: async () => ({ ok: true }) };
   }
+  if (url.startsWith('https://api.notion.com/')) return fakeNotion(url, init);
   atsCalls++;
   const board = /postings\/([^?]+)/.exec(url)![1]!;
   if (failBoards.has(board))
@@ -102,6 +188,8 @@ beforeEach(async () => {
   telegramSent = [];
   macSent = [];
   atsCalls = 0;
+  notion = { rows: [] };
+  notionCalls = [];
   writeFileSync(
     join(dir, 'companies.yaml'),
     '- {name: Acme, ats: lever, board: acme}\n- {name: Beta, ats: lever, board: beta}\n',
@@ -672,5 +760,235 @@ describe('discovery in the scheduled run', () => {
     expect(telegramSent).toHaveLength(1);
     expect(telegramSent[0]).not.toContain('Beta');
     expect(telegramSent[0]).not.toContain('Failing');
+  });
+});
+
+// spec 003-applied-filter story 1, 2, 4: the Notion filter in the scheduled run
+describe('applied filter in the scheduled run', () => {
+  const NOTION_ENV = {
+    TELEGRAM_BOT_TOKEN: BOT,
+    TELEGRAM_CHAT_ID: '42',
+    NOTION_TOKEN: 'secret_abc',
+    NOTION_DATA_SOURCE_ID: '11111111-2222-3333-4444-555566667777',
+  };
+  const runN = (o: Partial<RunDeps> = {}) => run({ env: NOTION_ENV, ...o });
+  const row = (role: string, status: string, on = '2026-12-10'): NRow => ({
+    company: 'Acme',
+    role,
+    status,
+    on,
+  });
+  const html = () =>
+    readdirSync(join(dir, 'digests'))
+      .filter((f) => f.endsWith('.html'))
+      .map((f) => readFileSync(join(dir, 'digests', f), 'utf8'))
+      .join('');
+  const FOOTER = 'Notion failed: applied postings not hidden';
+  let errors: string[];
+  beforeEach(() => {
+    errors = [];
+    vi.spyOn(console, 'error').mockImplementation(
+      (m) => void errors.push(String(m)),
+    );
+    boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8'];
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('hides an In progress posting by company and title, keeps alerted_at null, shows the others', async () => {
+    notion = { rows: [row('A 0.9', 'In progress')] };
+    expect(await runN()).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('B 0.8');
+    expect(telegramSent[0]).not.toContain('A 0.9');
+    expect(telegramSent[0]).toContain('1 new posting');
+    expect(await alerted()).toEqual(['B 0.8']);
+  });
+
+  it('hides by Posting URL, and the board is part of the match (scenario 11)', async () => {
+    boards.beta = ['Base 0.1', 'S 0.7'];
+    boards.acme = ['Base 0.1', 'P 0.9'];
+    const id = '11111111-aaaa-bbbb-cccc-111111111111';
+    notion = {
+      rows: [
+        {
+          url: `https://jobs.lever.co/acme/${id}/apply`,
+          status: 'In progress',
+        },
+      ],
+    };
+    vi.mocked(matchAll).mockImplementationOnce(async (d) => {
+      await d.query(
+        "UPDATE postings SET ats_job_id = $1 WHERE title IN ('P 0.9', 'S 0.7')",
+        [id],
+      );
+      await d.query(
+        "UPDATE postings SET role_reason = NULL, location_verdict = 'ok' WHERE true",
+      );
+      await d.query(
+        `INSERT INTO matches (posting_id, profile_version, score, top_fact_ids)
+         SELECT id, 'v1', substring(title from '[0-9.]+$')::float8, '{}' FROM postings WHERE closed_at IS NULL
+         ON CONFLICT (posting_id, profile_version) DO NOTHING`,
+      );
+      return 0;
+    });
+    await runN();
+    expect(telegramSent[0]).toContain('S 0.7');
+    expect(telegramSent[0]).not.toContain('P 0.9');
+  });
+
+  it('every other status shows with a note in Telegram, HTML and the notification; marked alerted', async () => {
+    notion = { rows: [row('A 0.9', 'Rejected', '2026-12-10')] };
+    await runN();
+    expect(telegramSent[0]).toContain('A 0.9');
+    expect(telegramSent[0]).toContain('already applied 2026-12-10, Rejected');
+    expect(html()).toContain('already applied 2026-12-10, Rejected');
+    expect(macSent[0]).toContain('already applied 2026-12-10, Rejected');
+    expect(telegramSent[0]).not.toContain(FOOTER);
+    expect(await alerted()).toEqual(['A 0.9', 'B 0.8']);
+  });
+
+  it('only hidden candidates: nothing-new, no send', async () => {
+    notion = {
+      rows: [row('A 0.9', 'In progress'), row('B 0.8', 'in progress')],
+    };
+    expect(await runN()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(0);
+    expect(macSent).toHaveLength(0);
+    expect(state().lastResult).toBe('nothing-new');
+    expect(await alerted()).toEqual([]);
+  });
+
+  it('a posting hidden twice shows once, without a note, after its row is deleted (D6)', async () => {
+    notion = { rows: [row('A 0.9', 'In progress')] };
+    await runN();
+    await runN();
+    notion = { rows: [] };
+    await runN();
+    expect(telegramSent).toHaveLength(2); // B first, A later
+    expect(telegramSent[1]).toContain('A 0.9');
+    expect(telegramSent[1]).not.toContain('already applied');
+    expect(await alerted()).toEqual(['A 0.9', 'B 0.8']);
+    expect(await runN()).toEqual({ result: 'nothing-new' });
+  });
+
+  it('a posting hidden earlier shows with a note when the status changes', async () => {
+    notion = { rows: [row('A 0.9', 'In progress')] };
+    await runN();
+    notion = { rows: [row('A 0.9', 'Rejected')] };
+    await runN();
+    expect(telegramSent[1]).toContain('A 0.9');
+    expect(telegramSent[1]).toContain('Rejected');
+  });
+
+  it('settings empty or half set: no request to Notion, same digest', async () => {
+    notion = { rows: [row('A 0.9', 'In progress')] };
+    await run();
+    expect(notionCalls).toEqual([]);
+    expect(telegramSent[0]).toContain('A 0.9');
+    expect(telegramSent[0]).not.toContain(FOOTER);
+    expect(state().notion).toBeUndefined();
+    await runN({ env: { ...NOTION_ENV, NOTION_DATA_SOURCE_ID: '' } });
+    expect(notionCalls).toEqual([]);
+  });
+
+  it.each(['401', '500', 'body', 'schema', 'page2'])(
+    'a failed read (%s): same result, no failure alert, all shown, footer line, copy unchanged, no token',
+    async (fail) => {
+      notion = { rows: [row('A 0.9', 'In progress')] };
+      await runN(); // A hidden, B shown, copy stored
+      const copy = (await db.query('SELECT * FROM applied_rows')).rows;
+      expect(copy).toHaveLength(1);
+      telegramSent = [];
+      boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8', 'C 0.7'];
+      notion = { fail };
+      expect(await runN()).toEqual({ result: 'ok' });
+      expect(telegramSent).toHaveLength(1);
+      expect(telegramSent[0]).toContain('A 0.9'); // not hidden after a failed read
+      expect(telegramSent[0]).toContain('C 0.7');
+      expect(telegramSent[0]).toContain(FOOTER);
+      expect(telegramSent[0]).not.toContain('already applied');
+      expect(state().notion.result).toBe('failed');
+      expect(state().lastFailureAlertAt).toBeUndefined();
+      expect(errors.some((e) => e.startsWith('Notion read failed ('))).toBe(
+        true,
+      );
+      expect((await db.query('SELECT * FROM applied_rows')).rows).toEqual(copy);
+      expect(readFileSync(join(dir, 'state.json'), 'utf8')).not.toContain(
+        'secret_abc',
+      );
+      expect(errors.join() + telegramSent.join() + html()).not.toContain(
+        'secret_abc',
+      );
+    },
+  );
+
+  it('a timed-out read (fake timers) fails after 60 s and the run goes on', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      notion = { fail: 'hang' };
+      const p = runN();
+      await vi.waitFor(() => expect(notionCalls).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await p).toEqual({ result: 'ok' });
+      expect(state().notion.reason).toBe('timeout');
+      expect(telegramSent[0]).toContain(FOOTER);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failed read and no candidate: no digest', async () => {
+    boards.acme = ['Base 0.1'];
+    notion = { fail: '500' };
+    expect(await runN()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(0);
+  });
+
+  it('the footer order is failing, Notion, discovery (T501 wiring)', async () => {
+    boards.acme = ['Base 0.1'];
+    failBoards.add('beta');
+    await run();
+    await run();
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({
+        ...state(),
+        discovery: { day: '2026-12-18', addedUnshown: 2, sources: {} },
+      }),
+    );
+    notion = { fail: '500' };
+    await runN(); // third failure of beta
+    const t = telegramSent.at(-1)!;
+    expect(t.indexOf('Failing: Beta')).toBeLessThan(t.indexOf(FOOTER));
+    expect(t.indexOf(FOOTER)).toBeLessThan(t.indexOf('2 companies added'));
+  });
+
+  it('a failing store does not fail the run; the digest has no filter and the footer line', async () => {
+    notion = { rows: [row('A 0.9', 'In progress')] };
+    expect(
+      await runN({
+        withTransaction: (tx, fn) =>
+          fn({
+            query: ((sql: string, ...a: unknown[]) =>
+              /applied_rows/.test(sql)
+                ? Promise.reject(new Error('store'))
+                : (tx.query as (...x: unknown[]) => unknown)(
+                    sql,
+                    ...a,
+                  )) as never,
+          }),
+      }),
+    ).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('A 0.9');
+    expect(telegramSent[0]).toContain(FOOTER);
+  });
+
+  it('lock held: no request to Notion', async () => {
+    writeFileSync(
+      join(dir, 'run.lock'),
+      JSON.stringify({ pid: process.pid, startedAt: now.toISOString() }),
+    );
+    expect(await runN()).toEqual({ result: 'busy' });
+    expect(notionCalls).toEqual([]);
   });
 });
