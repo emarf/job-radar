@@ -23,6 +23,23 @@ export type DiscoveryState = {
   sources: Partial<Record<SourceName, SourceResult>>;
 };
 
+// spec 003-applied-filter data-model: old state files have no `notion` key (not read yet). Fixed codes and times only (FR-006).
+export type NotionState = {
+  at: string;
+  result: 'ok' | 'failed';
+  lastOkAt: string | null;
+  rows: number | null;
+  reason?:
+    | 'config'
+    | 'http'
+    | 'network'
+    | 'timeout'
+    | 'body'
+    | 'schema'
+    | 'incomplete';
+  httpStatus?: number;
+};
+
 export type Delivery = { at: string; error: string | null };
 
 export type RunState = {
@@ -34,6 +51,7 @@ export type RunState = {
   lastFailureAlertAt?: string | null;
   delivery?: { mac?: Delivery; telegram?: Delivery };
   discovery?: DiscoveryState;
+  notion?: NotionState;
 };
 
 export type LockInfo = { pid: number; startedAt: string };

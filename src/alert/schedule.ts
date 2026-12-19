@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { encodeXML } from 'entities';
 import type { LockInfo, RunState } from './state.ts';
 import { STUCK_AFTER_MS } from './state.ts';
+import type { NotionSettings } from '../collect/notion-settings.ts';
 
 export const LABEL = 'com.job-radar.run';
 
@@ -88,6 +89,7 @@ export type StatusInput = {
   telegramMissing: string[]; // names of missing values; empty means Telegram on
   lock: LockInfo | null; // live holder only
   now: Date;
+  notion: NotionSettings;
 };
 
 export function statusText(i: StatusInput): string {
@@ -117,6 +119,7 @@ export function statusText(i: StatusInput): string {
         : `Run in progress since ${hhmm(i.lock.startedAt)}`,
     );
   }
+  out.push(notionLine(i.notion, state.notion));
   out.push(...discoveryLines(state.discovery));
   return out.join('\n');
 }
@@ -145,4 +148,16 @@ function discoveryLines(d: RunState['discovery']): string[] {
       return [`${head}${what}, ${ymdhm(r.at)}`];
     }),
   );
+}
+
+// spec 003-applied-filter FR-005, contracts/cli.md: fixed text and times only, no reason code
+function notionLine(s: NotionSettings, n: RunState['notion']): string {
+  if (!s.on)
+    return s.missing.length === 1
+      ? `Notion: off (missing ${s.missing[0]})`
+      : 'Notion: off';
+  if (!n) return 'Notion: not read yet';
+  if (n.result === 'ok')
+    return `Notion: ok, ${n.rows ?? 0} rows, ${ymdhm(n.at)}`;
+  return `Notion: failed at ${ymdhm(n.at)}, last ok ${n.lastOkAt ? ymdhm(n.lastOkAt) : 'never'}`;
 }

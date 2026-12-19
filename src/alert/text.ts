@@ -6,6 +6,7 @@ export type DigestPosting = {
   score: number | null;
   publishedAt: Date | null;
   firstSeenAt: Date;
+  note?: string; // spec 003-applied-filter B3: from appliedNote
 };
 export type Digest = { postings: DigestPosting[]; now: Date };
 export type FailingCompany = { name: string; count: number };
@@ -62,6 +63,23 @@ export function ageText(p: DigestPosting, now: Date): string {
         ? `${Math.floor(min / 60)}h`
         : `${Math.floor(min / 1440)}d`;
   return p.publishedAt ? age : `first seen ${age}`;
+}
+
+// spec 003-applied-filter B3, FR-010: one note text for every channel; the status is Notion text, so cleaned
+export function appliedNote(m: {
+  appliedOn: string | null;
+  status: string | null;
+}): string {
+  return `already applied${m.appliedOn ? ` ${m.appliedOn}` : ''}${m.status ? `, ${cleanField(m.status)}` : ''}`;
+}
+
+// spec 003-applied-filter D11: fixed text after a failed read; goes before the discovery lines
+export function notionFooterNotes(state: {
+  notion?: { result: 'ok' | 'failed' };
+}): string[] {
+  return state.notion?.result === 'failed'
+    ? ['Notion failed: applied postings not hidden']
+    : [];
 }
 
 const plural = (n: number) => `${n} new posting${n === 1 ? '' : 's'}`;
@@ -129,7 +147,7 @@ export function telegramText(
   const footer = footerText(failing, notes);
   const lines = digest.postings.map((p, i) => {
     const link = safeUrl(p.url);
-    return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? link.replace(UNSAFE, ' ') : 'no link'}`;
+    return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? link.replace(UNSAFE, ' ') : 'no link'}${p.note ? ` · ${cleanField(p.note)}` : ''}`;
   });
   const build = (n: number) => {
     const parts = [header, ...lines.slice(0, n)];
@@ -151,7 +169,7 @@ export function notificationText(digest: Digest): {
   return {
     title: `job-radar: ${plural(digest.postings.length)}`,
     body: top
-      ? `${cleanField(top.title)} · ${cleanField(top.company)} · ${scoreText(top.score)}`
+      ? `${cleanField(top.title)} · ${cleanField(top.company)} · ${scoreText(top.score)}${top.note ? ` · ${cleanField(top.note)}` : ''}`
       : '',
   };
 }
@@ -168,7 +186,7 @@ export function listFileHtml(
       const cell = link
         ? `<a href="${esc(link)}" rel="noopener noreferrer">${esc(cleanField(link))}</a>`
         : 'no link';
-      return `<tr><td>${esc(cleanField(p.title))}</td><td>${esc(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${esc(ageText(p, digest.now))}</td><td>${cell}</td></tr>`;
+      return `<tr><td>${esc(cleanField(p.title))}</td><td>${esc(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${esc(ageText(p, digest.now))}</td><td>${cell}</td><td>${p.note ? esc(cleanField(p.note)) : ''}</td></tr>`;
     })
     .join('\n');
   const footer = footerText(failing, notes);
@@ -176,7 +194,7 @@ export function listFileHtml(
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>
 <body><h1>${title}</h1>
-<table><tr><th>Title</th><th>Company</th><th>Score</th><th>Age</th><th>Link</th></tr>
+<table><tr><th>Title</th><th>Company</th><th>Score</th><th>Age</th><th>Link</th><th>Note</th></tr>
 ${rows}
 </table>
 ${

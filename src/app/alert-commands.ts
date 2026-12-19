@@ -26,6 +26,7 @@ import {
   releaseLock,
   type LockInfo,
 } from '../alert/state.ts';
+import { readNotionSettings } from '../collect/notion-settings.ts';
 import { lagStats } from '../query/lag.ts';
 import { parseSince } from '../query/new-postings.ts';
 
@@ -198,6 +199,7 @@ export function registerAlertCommands(program: Command, d: AlertDeps): void {
           telegramMissing: tg.on ? [] : tg.missing,
           lock: await liveLock(d),
           now: d.now(),
+          notion: readNotionSettings(d.env),
         }),
       );
     });

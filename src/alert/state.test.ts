@@ -125,3 +125,21 @@ describe('failureAlertDue', () => {
     expect(failureAlertDue(at(T(12)), T(10))).toBe(true));
   it('never alerted: yes', () => expect(failureAlertDue({}, T(10))).toBe(true));
 });
+
+describe('notion state (spec 003-applied-filter FR-006)', () => {
+  it('round trips the notion key; a file without it reads as before', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'radar-state-'));
+    const notion = {
+      at: '2026-12-19T10:01:00.000Z',
+      result: 'failed' as const,
+      lastOkAt: null,
+      rows: null,
+      reason: 'http' as const,
+      httpStatus: 401,
+    };
+    writeState(dir, { lastResult: 'ok', notion });
+    expect(readState(dir).notion).toEqual(notion);
+    writeState(dir, { lastResult: 'ok' });
+    expect(readState(dir).notion).toBeUndefined();
+  });
+});
