@@ -53,15 +53,29 @@ and fake channels. Check which postings the digest holds, and that `alerted_at` 
 3. **Given** the same row as in scenario 2, and digest candidate Q from "Acme" with the title "Backend Engineer",
    **When** the run makes the digest, **Then** Q is in the digest as usual, with no note (B4).
 4. **Given** a row with the Posting URL of posting P (status "In progress"), and digest candidate R from the same company
-   with the same title but another ATS job id, **When** the run makes the digest, **Then** R is in the digest. Only
-   the URL rule applies to a row that has an ATS URL (D4, OP3).
+   with the same title but another ATS job id, **When** the run makes the digest, **Then** R is in the digest with no
+   note. Only the URL rule applies to a row that has an ATS URL (D4, OP3).
 5. **Given** the only digest candidates of a run are hidden by rows with status "In progress", **When** the run makes the
    digest, **Then** no digest goes out (feature 1, FR-003), **And** the run result is "nothing-new".
 6. **Given** the Notion settings in `.env` are empty, **When** a scheduled run starts, **Then** the radar sends no
    request to Notion, the digest is the same as before this feature, **And** `radar schedule status` shows
    "Notion: off" (B1).
-7. **Given** two rows match posting P, one with status "Rejected" (Applied 2026-10-01) and one with status
-   "In progress" (Applied 2026-12-10), **When** the run makes the digest, **Then** P is not in the digest (D8).
+7. **Given** two rows match posting P, one with status "Rejected" (Applied 2026-12-10) and one with status
+   "In progress" (Applied 2026-10-01), **When** the run makes the digest, **Then** P is not in the digest (D8: a row
+   that hides wins, also when it is older).
+8. **Given** a row with status "In progress", the Posting URL `https://www.linkedin.com/jobs/view/123`, Company "Acme"
+   and Role "Frontend Engineer", and digest candidate P from "Acme" with the title "Senior Frontend Engineer",
+   **When** the run makes the digest, **Then** P is not in the digest (D7: a URL with no ATS job id falls back to
+   company and title).
+9. **Given** the Notion token is set and the data source id is empty, **When** a scheduled run starts, **Then** the
+   radar sends no request to Notion, the digest is the same as before this feature, **And** `radar schedule status`
+   shows "Notion: off (missing <setting name>)" (B1).
+10. **Given** posting P was hidden by a row with status "In progress" in two runs in a row, **When** Raman deletes the
+    row and the next run makes the digest, **Then** P is in that digest once, with no note, **And** it is then marked
+    as alerted (D6).
+11. **Given** two companies on the same ATS, with postings P (company A) and S (company B) that have the same
+    `ats_job_id`, and a row with the Posting URL of P and status "In progress", **When** the run makes the digest,
+    **Then** P is not in the digest, **And** S is (FR-008: the board is part of the match).
 
 ---
 
@@ -84,8 +98,8 @@ macOS notification text and the HTML list file.
    sends the digest, **Then** the Telegram line of P ends with the note "already applied 2026-11-14, Rejected", the
    HTML list shows the same note for P, **And** when P is the top posting, the macOS notification body has the note.
 2. **Given** a matching row with status "No reply" and Applied 2026-12-01, **When** the run sends the digest, **Then**
-   P is in the digest with the note "already applied 2026-12-01, No reply" (D5). The same holds for "Waiting
-   feedback" and "Action needed".
+   P is in the digest with the note "already applied 2026-12-01, No reply" (D5). The same holds for "Action
+   needed", "Waiting feedback", "Position closed" and "Delivery failed".
 3. **Given** a matching row with status "Withdrawn" and no Applied date, **When** the run sends the digest, **Then** the
    note is "already applied, Withdrawn".
 4. **Given** posting P was hidden in earlier runs by a row with status "In progress", and Raman changes the status to
@@ -93,7 +107,14 @@ macOS notification text and the HTML list file.
    then marked as alerted like any other digest posting (D6).
 5. **Given** two matching rows with statuses "Rejected" (Applied 2026-09-01) and "Withdrawn" (Applied 2026-11-20),
    **When** the run sends the digest, **Then** the note is "already applied 2026-11-20, Withdrawn" (D8).
-6. **Given** a digest with 60 postings and notes on many of them, **When** the run builds the Telegram text, **Then** the
+6. **Given** two matching rows, "Rejected" with Applied 2026-09-01 and "Withdrawn" with no Applied date, **When** the
+   run sends the digest, **Then** the note is "already applied 2026-09-01, Rejected" (D8: a row with no date comes
+   last).
+7. **Given** a matching row with an empty Status and Applied 2026-12-15, **When** the run sends the digest, **Then** P
+   is in the digest with the note "already applied 2026-12-15" (D9).
+8. **Given** a matching row with the Status option "Ghosted" (not in the list of D5) and Applied 2026-12-01, **When**
+   the run sends the digest, **Then** P is in the digest with the note "already applied 2026-12-01, Ghosted" (D9).
+9. **Given** a digest with 60 postings and notes on many of them, **When** the run builds the Telegram text, **Then** the
    text stays inside 4,096 characters, with the "and K more" line of feature 1 (FR-015 there).
 
 ---
@@ -113,8 +134,10 @@ A posting with another matching status has a mark with the status and the date.
    with the mark `[applied]`.
 2. **Given** posting Q matches a row with status "Rejected" and Applied 2026-11-14, **When** Raman runs `radar new`,
    **Then** Q has the mark `[applied: rejected 2026-11-14]`.
-3. **Given** `radar new` runs, **When** it prints its last line, **Then** that line also says the time of the applied
-   list it used ("applied list from 2026-12-19 10:02"), or "applied filter off" when the Notion settings are empty.
+3. **Given** `radar new` runs, **When** it prints its output, **Then** the count line stays as it is now, **And** one
+   more line after it says the time of the applied list it used ("applied list from 2026-12-19 10:02"), "applied
+   filter off" when a Notion setting is empty (no marks then, also when a stored copy exists, B1), or "applied list:
+   none yet" when the settings are set and no read has succeeded.
 4. **Given** the Notion read of the last run failed, **When** Raman runs `radar new`, **Then** it uses the copy of the
    last successful read and shows its time (D10), **And** it sends no request to Notion.
 
@@ -147,9 +170,17 @@ state and the footer.
 5. **Given** a read that fails, and no new candidate, **When** the run ends, **Then** no digest goes out. The footer line
    alone never triggers a digest (feature 1, FR-003).
 6. **Given** Raman runs `radar fetch` by hand, **When** it ends, **Then** it read Notion once, stored the copy on
-   success, and updated the Notion line of `radar schedule status`, **And** it sent no alert.
+   success, and updated the Notion line of `radar schedule status`, **And** it sent no alert, **And** its console
+   output is the same as before this feature (feature 1 B4, feature 2 FR-012).
 7. **Given** any run with the filter on, **When** the fake Notion records each request, **Then** every request goes to
-   `https://api.notion.com`, carries the token only in its header, and creates, changes or deletes nothing (B8).
+   `https://api.notion.com`, carries the token only in its header, uses only the read calls that FR-007 lists, and
+   creates, changes or deletes nothing (B8).
+8. **Given** a fake Notion that does not answer, **When** a scheduled run makes the digest, **Then** the read stops
+   after 60 seconds by the fake clock and counts as failed, **And** the run goes on as in scenario 1 (D12).
+9. **Given** a Notion answer whose rows have no "Posting URL" property (Raman renamed it), **When** the run reads
+   Notion, **Then** the read counts as failed, **And** the stored copy stays as it was (D12).
+10. **Given** the lock is held by a live run, **When** a scheduled run starts, **Then** it exits as in feature 1 (B8
+    there) **And** sends no request to Notion (FR-003).
 
 ---
 
@@ -222,7 +253,9 @@ or the row is gone), the posting goes into the next digest once, if it is still 
 row still matches.
 _When_: 2026-12-19 (spec lane). _Why_: D5 says that an answered application does not hide the posting. Raman never saw
 the posting in a digest. If the radar set `alerted_at` while it hid the posting, D5 could never show it. Raman must
-check this reading: the posting then comes as a "new" line in a digest, often weeks after it was first seen.
+check this reading: the posting then comes as a "new" line in a digest, often weeks after it was first seen. It then
+also counts in `radar lag` with a long "first seen → alerted" time (feature 1, D8 and FR-009 there). OP7 asks about
+this.
 
 **D7 (NEW). A row whose Posting URL gives no ATS job id is matched as a row without a URL.** This covers links to
 LinkedIn, company careers pages, and URLs that the radar cannot read.
@@ -248,10 +281,12 @@ makes no network request now. B6 says that a run with a failed read has no filte
 copy (OP2 asks if it should).
 
 **D11 (NEW). A digest that a run sends after a failed Notion read has the footer line "Notion failed: applied postings
-not hidden".** A footer line alone never triggers a digest.
+not hidden".** A footer line alone never triggers a digest. The line is fixed text (feature 2, FR-005) and counts
+inside the 4,096-character Telegram limit with the other footer lines (feature 1, FR-015).
 _When_: 2026-12-19 (spec lane). _Why_: B6 keeps the run going without the filter. Then the digest can hold applied
 postings, and the line tells Raman why. The "3 days in a row" rule of discovery fits a source that runs once a day. The
-filter acts on each digest, so each digest says whether it was on.
+filter acts on each digest, so each digest says whether it was on. This differs from the grill text of B6 ("same
+failure rules as discovery sources"): OP6 asks Raman.
 
 **D12 (NEW). A read is all or nothing. It reads every row, and stops after 60 seconds. A failure on any page, or a
 missing property, fails the whole read.** A failed read keeps the stored copy as it was.
@@ -285,12 +320,14 @@ The 60-second limit keeps the run far from the stuck-lock limit of feature 1 (D1
 - **FR-001 (settings)**: The token and the data source id MUST come from `.env` (the plan names the two settings).
   `.env.example` MUST ship both with an empty value and a comment (constitution VI). The settings MUST be an input to
   the read, so tests can replace them, as `readSettings` in `src/collect/discover-settings.ts` does for discovery.
-- **FR-002 (fields)**: From each row, the radar MUST read and store only Company, Role, Posting URL, Status and
-  Applied. It MUST NOT read or store Application, Notes, Evidence, Next action, Last update or Source. Company and Role
-  MUST be cut to 120 characters.
-- **FR-003 (when)**: A scheduled run MUST read Notion once, after the fetch and scoring steps and before it lists the
-  digest candidates (D10). A run whose whole-run failure stops it before that point MUST NOT read Notion. `radar fetch`
-  MUST read Notion once, after its fetch, and sends no alert.
+- **FR-002 (fields)**: From each row, the radar MUST keep only Company, Role, Posting URL, Status and Applied. When the
+  Notion answer holds other properties (Application, Notes, Evidence, Source, any other), the radar MUST drop them at
+  once and MUST NOT store, log or show them. Company and Role MUST be cut to 120 characters.
+- **FR-003 (when)**: A scheduled run MUST read Notion once, after the fetch, scoring and auto-drop steps and before
+  it lists the digest candidates (D10). A run that exits on a held lock (feature 1, B8), or whose whole-run failure
+  stops it before that point, MUST NOT read Notion. `radar fetch` MUST read Notion once, after its fetch, inside the
+  run lock (feature 1, D13). It sends no alert and keeps its console output (feature 1 B4, feature 2 FR-012). The
+  discovery step after the digest (feature 2, D10) does not change, and a Notion failure does not affect it.
 - **FR-004 (failure)**: The read fails on a request error, an HTTP error answer, an answer that cannot be read, a
   missing property, or the 60-second limit (D12). A failed read MUST keep the stored copy, MUST NOT change the run
   result, MUST NOT send a failure alert, and MUST leave the digest of that run without the filter and without notes,
@@ -300,31 +337,36 @@ The 60-second limit keeps the run far from the stuck-lock limit of feature 1 (D1
   "Notion: off", "Notion: off (missing <setting name>)", "Notion: ok, <N> rows, <YYYY-MM-DD HH:MM>", or
   "Notion: failed at <YYYY-MM-DD HH:MM>, last ok <YYYY-MM-DD HH:MM | never>".
 - **FR-006 (token)**: The token MUST go only to `api.notion.com` over https, in a request header. It MUST NOT appear in
-  a URL, a log line, an error message, `state.json`, the status output or a digest. Any error text that the radar
+  a URL, a log line, an error message, `state.json`, the launchd agent file (feature 1, D15), the status output, the
+  stored copy or a digest. Any error text that the radar
   keeps MUST pass a scrub of the token first, as `scrubToken` in `src/alert/text.ts` does for the Telegram token.
 - **FR-007 (requests)**: A request to Notion MUST carry only the token, the data source id, the page cursor and fixed
   query options. It MUST NOT carry posting, profile, CV or evidence text (constitution IV). The radar MUST use only
-  Notion calls that read (B8).
-- **FR-008 (URL match)**: A Posting URL gives an ATS job id only when it is an `https` URL whose whole host is a known
-  host of a supported ATS, with the job id in the place that ATS uses (the plan lists one pattern per ATS, as feature 2
-  FR-009 does for boards). Query strings, fragments, a trailing slash and an `/application` or `/apply` suffix MUST
-  NOT stop a match. The posting matches when its ATS and `ats_job_id` are the same. Otherwise D7 applies.
+  Notion calls that read (B8): retrieve the data source, and query the data source. The query call is an HTTP
+  `POST` that reads, so the plan lists the allowed method and path pairs, and the test of story 4 scenario 7 checks
+  each request against that list (not "GET only").
+- **FR-008 (URL match)**: A Posting URL gives an ATS, a board and a job id only when it is an `https` URL whose whole
+  host is a known host of a supported ATS, with the board and the job id in the places that ATS uses (the plan lists
+  one pattern per ATS, as feature 2 FR-009 does for boards). Query strings, fragments, a trailing slash and an
+  `/application` or `/apply` suffix MUST NOT stop a match. The posting matches when the ATS and the board of its
+  company and its `ats_job_id` are the same. The board is part of the match, because some ATS number jobs per
+  company, and `postings` is unique on `(company_id, ats_job_id)` only. Otherwise D7 applies.
 - **FR-009 (title and company match)**: For a row without a usable URL (D4, D7), the posting matches when the
   normalized company names are equal and the normalized titles are equal (B7). Normalize a title: lower case,
   punctuation to spaces, remove the words "senior", "staff", "lead", "ii" and "iii", collapse spaces. Normalize a
-  company: lower case, outer spaces removed, a final "inc", "ltd", "gmbh" or "s.a." removed with the comma, dot or
-  space before it. A row with an empty Company or an empty Role matches nothing by this rule.
+  company: lower case; remove outer spaces and one final dot; remove a final "inc", "ltd", "gmbh" or "s.a" with the
+  comma and spaces before it. So "Acme Inc.", "Acme, Inc", "ACME GmbH" and "Acme S.A." all become "acme". A row with an empty Company or an empty Role matches nothing by this rule.
 - **FR-010 (note)**: The note MUST be "already applied <YYYY-MM-DD>, <status>". Without an Applied date it is
   "already applied, <status>". With an empty Status it is "already applied <YYYY-MM-DD>" (D9), and "already applied"
   with neither (D8 picks the row). The status shows as its Notion option name after the cleanup of feature 1 D10.
   The note MUST count inside the 4,096-character Telegram limit (feature 1, FR-015). The note holds no Company or Role
-  text from Notion.
+  text from Notion. The note in the Telegram line needs the amendment of OP5.
 - **FR-011 (hidden postings)**: A hidden posting MUST NOT count as a candidate: a run whose only candidates are hidden
   sends no digest. The radar MUST NOT set `alerted_at` of a hidden posting (D6).
 - **FR-012 (`radar new` output)**: `radar new` MUST keep its name, inputs and current lines (constitution, "What Must
-  Not Change" item 8), add the mark of B5 to each matched posting (the status in lower case; `[applied: <date>]` with an empty
-  Status), and end with the time of
-  the copy it used or "applied filter off" (scenario 3 of story 3). It MUST NOT send a request to Notion (D10).
+  Not Change" item 8), add the mark of B5 to each matched posting (the status in lower case; `[applied: <date>]` with an
+  empty Status; no date part without an Applied date), and add one line after the count line (story 3, scenario 3).
+  When a Notion setting is empty, it shows no marks (B1). It MUST NOT send a request to Notion (D10).
 - **FR-013 (untrusted text)**: Row text (Company, Role, Posting URL, Status) is data. The radar uses Company, Role and
   Posting URL only to compare. It MUST NOT open a Posting URL. It shows only the Status, after cleanup (FR-010).
 - **FR-014 (storage)**: The copy of the rows MUST live in the database (D10), in a new migration `0012_…` with a
@@ -372,19 +414,21 @@ flowchart LR
   manual --> fetchstep
   fetchstep --> read
   env --> read
-  read -->|GET/query, token in header| notion
+  read -->|read-only calls, token in header| notion
   read -->|ok: replace| copy
   read -->|result, time| state
   postings --> candidates
   candidates --> match
-  read -->|this run's rows, or none if failed| match
+  read -->|scheduled run only: this run's rows, or none if failed| match
   match -->|not hidden| digest
   state --> footer
   footer --> digest
   digest -->|mark alerted, shown only| postings
   copy --> newcmd
   postings --> newcmd
+  env -->|off when a setting is empty| newcmd
   state --> status
+  env -->|off / missing setting| status
 ```
 
 ## Constitution Check
@@ -395,10 +439,16 @@ flowchart LR
   verdict.
 - **III (untrusted text)**: row text is data (FR-013). The constitution names posting text and discovery source text,
   not Notion rows. OP1 asks to add them.
-- **IV (no secrets or personal data to an API)**: **needs an amendment (OP1).** IV allows one credential (the Telegram
-  bot token) and lists the outbound hosts. This feature adds a second credential, the Notion token, that goes only to
-  `api.notion.com`, and a new outbound host. The requests carry no personal data (FR-007). The answers carry Raman's
-  own application data, which stays in the local database (FR-002, FR-014).
+- **IV (no secrets or personal data to an API)**: **needs two amendments.** (1) OP1: IV allows one credential (the
+  Telegram bot token) and lists the outbound hosts. This feature adds a second credential, the Notion token, that
+  goes only to `api.notion.com`, and a new outbound host. The requests carry no personal data (FR-007). The answers
+  carry Raman's own application data, which stays in the local database (FR-002, FR-014). (2) OP5: IV says that a
+  message holds public posting data only. The note "already applied <date>, <status>" is Raman's own application
+  data, and B3 sends it to Telegram. The macOS notification and the HTML list stay on the Mac, so they need no
+  amendment.
+- **Project `CLAUDE.md`**: principles I to V come from it, and it wins (constitution, Governance). Its "Verifying"
+  section names the Telegram token as the only exception and says that alerts hold public posting data only. The
+  amendments of OP1 and OP5 must change that text too.
 - **V (one idea per change)**: the plan must split the work. A possible order:
   1. The match rules (URL, company and title) as pure functions, with tests.
   2. The migration and the Notion read with its settings, status line and failure rules.
@@ -412,9 +462,27 @@ flowchart LR
   `http.ts`, with an injected fetch function (FR-015).
 - **XIII (test database only)**: unchanged.
 - **What Must Not Change**:
+  - Item 2 (baseline): holds. `radar new` still leaves baseline postings out, and the filter changes no baseline.
   - Item 3 (only open postings of active companies): holds. The filter only removes candidates.
   - Item 8 (public interfaces): holds. `radar new` keeps its name and inputs. Its output gets marks and one more line
     (FR-012). The HTTP API and the MCP tools do not change.
+
+## Changes to Features 1 and 2
+
+This feature changes these rules of the earlier specs. Each change is named here so that the review can check it.
+
+- **Feature 1, B3 (digest content)**: a candidate that a row with status "In progress" matches leaves the digest
+  (B3, FR-011). The other parts of B3 stay: a hidden posting keeps `alerted_at` empty (D6).
+- **Feature 1, FR-007 (Telegram content)**: a Telegram line gets the note of FR-010, and the footer gets the fixed
+  line of D11. The note needs OP5.
+- **Feature 1, B1 (`radar schedule status`)**: one more line, the Notion line of FR-005.
+- **Feature 1, D8 and FR-009 (`radar lag`)**: unchanged rules, but a posting that D6 shows late has a long "first
+  seen → alerted" time (OP7).
+- **Unchanged**: feature 1 FR-003 (nothing new, nothing sent; a footer alone sends nothing), D7 and D11 (failure
+  alerts: a Notion failure is not a whole-run failure), D12 (`alerted_at` meaning), D13 and D16 (run lock, 2-hour
+  stuck limit: the read stops after 60 seconds, D12), and feature 1 B4 and feature 2 FR-012 (`radar fetch` output).
+  Feature 2: discovery at 09:00 after the digest (D7, D10 there), its footer lines (FR-004, FR-005 there) and its
+  50-minute stop.
 
 ## Out of Scope
 
@@ -432,7 +500,19 @@ flowchart LR
 
 - **OP1 (constitution IV and III)**: IV must allow a second credential, the Notion token, sent only to
   `api.notion.com`, and list `api.notion.com` as an outbound host. III should say that Notion row text is untrusted
-  data. Only Raman approves an amendment (MINOR). This spec does not edit the constitution.
+  data. Only Raman approves an amendment (MINOR, version 2.1.0). This spec does not edit the constitution or
+  `CLAUDE.md`. Proposed text:
+  - IV, credential sentence: "A credential from `.env` MUST go only to the service that issued it (the Telegram bot
+    token goes to `api.telegram.org`, the Notion integration token goes to `api.notion.com`)."
+  - IV, "Now the radar sends" paragraph, add: "It also reads the owner's Notion data source "Job Applications 2026"
+    at `api.notion.com` with read-only calls. These requests carry only the token, the data source id, a page cursor
+    and fixed query options." Replace "It holds one credential: the Telegram bot token." with "It holds two
+    credentials: the Telegram bot token and the Notion integration token."
+  - III, add: "Rows of the owner's Notion application tracker (Company, Role, Posting URL, Status) are untrusted input
+    in the same way. Code uses them only to compare and to show the status, and never opens a Posting URL."
+  - `CLAUDE.md` "Verifying": "Exception: the Telegram bot token goes only to api.telegram.org, the Notion token goes
+    only to api.notion.com, …" and "Discovery source text (…) and Notion tracker rows are untrusted too."
+    Recommendation: approve. Without it, the feature cannot read Notion.
 - **OP2 (failed read: no filter, or the last copy?)**: B6 says that a run with a failed read has no filter. The radar
   keeps a copy of the last successful read anyway (D10). With the copy, an outage of a few hours would not let applied
   postings into the digest, and D6 would not show them later as "new". Options: (a) as the grill says: no filter, and
@@ -441,6 +521,24 @@ flowchart LR
   with a new job id is then shown with no note. Options: (a) as D4 says; (b) when the URL does not match, also try the
   company and title rule. The spec follows (a).
 - **OP4 (NEW decisions)**: D6 to D12 need Raman's approval at the spec gate. D6 and D9 change what Raman sees most.
+- **OP5 (constitution IV and feature 1 FR-007: the note in Telegram)**: IV and `CLAUDE.md` say that a message holds
+  public posting data only, and feature 1 FR-007 lists the only fields of a Telegram message. The note "already
+  applied <date>, <status>" is Raman's own application data, and B3 (grill) puts it in the Telegram line. Options:
+  (a) amend. IV, after "A message MUST hold public posting data only: no profile, CV or evidence text.", add: "One
+  exception: a digest line MAY hold the note "already applied <date>, <status>": the date and the status option of
+  the owner's own application, with no other tracker text." `CLAUDE.md` "Verifying": "alerts hold public posting data
+  only, plus that note." Feature 1 FR-007 gets the note and the D11 line in its list. (b) No note in Telegram, the note
+  only in the macOS notification and the HTML list, which stay on the Mac. Recommendation: (a), because Raman named
+  Telegram in B3, and the note holds no CV, profile or evidence text and no data of another person.
+- **OP6 (D11 and the grill text of B6)**: the grill says "same failure rules as discovery sources". Discovery puts a
+  footer line in the digest only after 3 days of failures (feature 2, FR-004). D11 puts the line in every digest
+  after a failed read. Options: (a) D11 as written; (b) the discovery rule: the line only after 3 days of failed
+  reads. Recommendation: (a). The filter acts on each digest, so a digest without it must say so. With (b), up to 3
+  days of digests can hold applied postings with no sign.
+- **OP7 (D6 and `radar lag`)**: a posting that D6 hides for weeks and then shows counts in `radar lag` with a long
+  "first seen → alerted" time, which skews the median and the worst value. Options: (a) accept it, because such
+  postings are few; (b) leave postings that were ever hidden out of `radar lag`, which needs one more column.
+  Recommendation: (a).
 
 ## Success Criteria _(mandatory)_
 

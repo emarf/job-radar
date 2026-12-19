@@ -33,6 +33,6 @@
 
 - As in specs 001 and 002, the spec names existing project files, settings and the Notion host, because the
   constitution checks need them. The plan picks the Notion API calls (D3, Assumptions).
-- Open points OP1 to OP4 are for the spec gate. They are not [NEEDS CLARIFICATION] markers: the spec states a default
+- Open points OP1 to OP7 are for the spec gate. They are not [NEEDS CLARIFICATION] markers: the spec states a default
   for each.
 - D5 is the final text from the orchestrator (2026-12-19): only "In progress" hides.
