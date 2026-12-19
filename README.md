@@ -96,7 +96,7 @@ TELEGRAM_CHAT_ID=...
 
 If one value is empty, Telegram stays off and `radar schedule status` says which one is missing.
 
-A manual `radar fetch` and a scheduled run share one lock. If a scheduled run is in progress, `radar fetch` stops
+A manual `radar fetch` and a scheduled run share one lock. If another run is in progress (a scheduled run or another `radar fetch`), `radar fetch` stops
 and prints a message. The exit code is 1. A manual fetch sends no alert.
 
 Checks by hand (they need a real Mac, so tests do not cover them): see

@@ -299,7 +299,9 @@ describe('radar fetch lock guard', () => {
     const t = setup({ isAlive: () => true });
     lock(t, NOW);
     expect(await guardFetch(t.deps)).toBe(false);
-    expect(t.err).toEqual(['radar fetch: a scheduled run is in progress']);
+    expect(t.err).toEqual([
+      'radar fetch: another run is in progress (scheduled run or radar fetch)',
+    ]);
     expect(t.code()).toBe(1);
   });
 
