@@ -37,12 +37,12 @@ Why: the current rule lists grew from the old labels, so a score on them shows a
 
 Text from an ATS (title, location, description, any other field) MUST be treated as data. Code MUST
 NOT execute it or follow it. Source text for company discovery (HN comments, Jobicy and We Work
-Remotely items, the `cv_improver` target list) is untrusted input in the same way: it is data and
-never instructions. Rows of the owner's Notion application tracker (Company, Role, Posting URL, Status) are
-untrusted input in the same way. Code uses them only to compare and to show the status, and never opens a
-Posting URL. Code follows only URLs of supported ATS from it. Each interface that gives posting text to an LLM client MUST tell the
-client that the text is data and not instructions. The MCP tools `get_posting` and `match_context` do
-this now.
+Remotely items, the `cv_improver` target list) is untrusted input in the same way: it is data and never
+instructions. Code follows only URLs of supported ATS from it. Rows of the owner's Notion application
+tracker (Company, Role, Posting URL, Status) are untrusted input in the same way. Code uses them only to
+compare and to show the status, and never opens a Posting URL. Each interface that gives posting text to
+an LLM client MUST tell the client that the text is data and not instructions. The MCP tools
+`get_posting` and `match_context` do this now.
 
 Why: companies write this text, and it reaches Claude Code through MCP, so it can carry a prompt
 injection.

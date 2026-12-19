@@ -438,17 +438,18 @@ flowchart LR
 - **II (fresh labels)**: does not apply. No embedding, score, ranking or rule changes. The filter acts after the
   verdict.
 - **III (untrusted text)**: row text is data (FR-013). The constitution names posting text and discovery source text,
-  not Notion rows. OP1 asks to add them.
-- **IV (no secrets or personal data to an API)**: **needs two amendments.** (1) OP1: IV allows one credential (the
+  not Notion rows. OP1 added them.
+- **IV (no secrets or personal data to an API)**: **needed two amendments, approved at the spec gate on 2026-12-19
+  (constitution 2.1.0).** (1) OP1: IV allowed one credential (the
   Telegram bot token) and lists the outbound hosts. This feature adds a second credential, the Notion token, that
   goes only to `api.notion.com`, and a new outbound host. The requests carry no personal data (FR-007). The answers
-  carry Raman's own application data, which stays in the local database (FR-002, FR-014). (2) OP5: IV says that a
+  carry Raman's own application data, which stays in the local database (FR-002, FR-014). (2) OP5: IV said that a
   message holds public posting data only. The note "already applied <date>, <status>" is Raman's own application
   data, and B3 sends it to Telegram. The macOS notification and the HTML list stay on the Mac, so they need no
   amendment.
 - **Project `CLAUDE.md`**: principles I to V come from it, and it wins (constitution, Governance). Its "Verifying"
   section names the Telegram token as the only exception and says that alerts hold public posting data only. The
-  amendments of OP1 and OP5 must change that text too.
+  amendments of OP1 and OP5 changed that text too.
 - **V (one idea per change)**: the plan must split the work. A possible order:
   1. The match rules (URL, company and title) as pure functions, with tests.
   2. The migration and the Notion read with its settings, status line and failure rules.
