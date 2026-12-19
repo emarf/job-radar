@@ -8,6 +8,10 @@ import {
 } from './alert-commands.ts';
 import { registerDiscoverCommands } from './discover-commands.ts';
 import { withTransaction } from './alert-commands.ts';
+import { refreshApplied } from '../alert/applied-refresh.ts';
+import { readNotionSettings } from '../collect/notion-settings.ts';
+import { listAppliedRows, readAppliedCopy } from '../query/applied.ts';
+import { appliedLine, appliedMarks, fetchRefreshDeps } from './new-marks.ts';
 import { Command, InvalidArgumentError } from 'commander';
 import { ADAPTERS } from '../collect/adapters/index.ts';
 import { loadCompanies, type CompanyConfig } from '../collect/companies.ts';
@@ -126,6 +130,17 @@ program
         console.log(
           `${await embedPending(db, showProgress)} postings embedded`,
         );
+        // spec 003-applied-filter FR-003: refresh the Notion copy inside the lock; no output, no alert
+        await refreshApplied(
+          db,
+          fetchRefreshDeps({
+            env: process.env,
+            fetch,
+            now: () => new Date(),
+            folder: alertDeps.folder,
+            withTransaction,
+          }),
+        );
       } finally {
         await db.end();
       }
@@ -177,10 +192,16 @@ program
         all,
         version,
       );
-      for (const p of postings) {
+      // spec 003-applied-filter B5, FR-012: marks from the stored copy, one read, no Notion request
+      const settings = readNotionSettings(process.env);
+      const marks = appliedMarks(
+        postings,
+        settings.on ? await listAppliedRows(db) : [],
+      );
+      for (const [i, p] of postings.entries()) {
         const score = version ? `${p.score?.toFixed(3) ?? '  -  '} ` : '';
         console.log(
-          `${score}[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}`,
+          `${score}[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}${marks[i] && ` ${marks[i]}`}`,
         );
         console.log(
           `    #${p.id} ${p.url}${p.publishedAt ? `  published ${day(p.publishedAt)}` : ''}${p.verdict === 'ok' ? '' : `  (${p.reason})`}${needsHint(p.needs)}`,
@@ -189,6 +210,7 @@ program
       console.log(
         `\n${postings.length} new postings in the last ${since}${all ? '' : ' (drop hidden, --all to show)'}`,
       );
+      console.log(appliedLine(settings, await readAppliedCopy(db)));
     } finally {
       await db.end();
     }
