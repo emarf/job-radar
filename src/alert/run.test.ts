@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdtempSync,
   existsSync,
   readdirSync,
@@ -49,6 +50,7 @@ type NRow = {
 };
 // the fake Notion: rows, or a failure mode (spec 003-applied-filter story 4)
 let notion: { rows: NRow[] } | { fail: string };
+let blockStateWrite = false; // the Notion call makes the state folder read-only until the next Telegram send
 let notionCalls: string[];
 
 const lever = (titles: string[]) =>
@@ -134,10 +136,14 @@ function fakeNotion(
 
 const fakeFetch = (async (url: string, init?: { body?: string }) => {
   if (url.startsWith('https://api.telegram.org/')) {
+    chmodSync(dir, 0o700);
     telegramSent.push(JSON.parse(init!.body!).text);
     return { status: telegramStatus, json: async () => ({ ok: true }) };
   }
-  if (url.startsWith('https://api.notion.com/')) return fakeNotion(url, init);
+  if (url.startsWith('https://api.notion.com/')) {
+    if (blockStateWrite) chmodSync(dir, 0o500);
+    return fakeNotion(url, init);
+  }
   atsCalls++;
   const board = /postings\/([^?]+)/.exec(url)![1]!;
   if (failBoards.has(board))
@@ -936,6 +942,18 @@ describe('applied filter in the scheduled run', () => {
     }
   });
 
+  it('a failed read whose state write fails still gets the footer line (D11)', async () => {
+    blockStateWrite = true;
+    try {
+      notion = { fail: '500' };
+      expect(await runN()).toEqual({ result: 'ok' });
+      expect(telegramSent[0]).toContain(FOOTER);
+    } finally {
+      blockStateWrite = false;
+      chmodSync(dir, 0o700);
+    }
+  });
+
   it('a failed read and no candidate: no digest', async () => {
     boards.acme = ['Base 0.1'];
     notion = { fail: '500' };
@@ -959,6 +977,7 @@ describe('applied filter in the scheduled run', () => {
     notion = { fail: '500' };
     await runN(); // third failure of beta
     const t = telegramSent.at(-1)!;
+    expect(t).toContain('Failing: Beta');
     expect(t.indexOf('Failing: Beta')).toBeLessThan(t.indexOf(FOOTER));
     expect(t.indexOf(FOOTER)).toBeLessThan(t.indexOf('2 companies added'));
   });

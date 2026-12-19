@@ -47,13 +47,17 @@ export async function refreshApplied(
       await deps.withTransaction(db, (tx) =>
         replaceAppliedRows(tx, read.rows, deps.now()),
       );
-      const at = deps.now().toISOString();
-      save({ at, result: 'ok', lastOkAt: at, rows: read.rows.length });
+      try {
+        const at = deps.now().toISOString();
+        save({ at, result: 'ok', lastOkAt: at, rows: read.rows.length });
+      } catch {
+        // the state file cannot be written: the rows are stored, the run still uses them
+      }
       return { status: 'ok', rows: read.rows };
     }
     ({ reason, httpStatus } = read);
   } catch {
-    reason = 'body'; // shortcut: a store failure has no code of its own in NotionState; upgrade if status needs to tell them apart
+    reason = 'store';
   }
   console.error(`Notion read failed (${reason})`);
   try {

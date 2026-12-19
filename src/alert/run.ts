@@ -346,7 +346,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         [
           // spec 003-applied-filter D11: only after a failed read of this run
           ...(applied.status === 'failed'
-            ? notionFooterNotes(readState(deps.folder))
+            ? notionFooterNotes({ notion: { result: 'failed' } }) // not from state: that write may have failed
             : []),
           ...discoveryNotes(base.discovery), // spec 002-more-companies B9, FR-005
         ],

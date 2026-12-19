@@ -35,6 +35,7 @@ export type NotionState = {
     | 'network'
     | 'timeout'
     | 'body'
+    | 'store'
     | 'schema'
     | 'incomplete';
   httpStatus?: number;

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
@@ -122,8 +122,20 @@ describe('refreshApplied', () => {
       }),
     );
     expect(r).toEqual({ status: 'failed' });
-    expect(readState(dir).notion?.result).toBe('failed');
-    expect(errors).toHaveLength(1);
+    expect(readState(dir).notion).toMatchObject({
+      result: 'failed',
+      reason: 'store',
+    });
+    expect(errors).toEqual(['Notion read failed (store)']);
     expect(errors[0]).not.toContain('secret_abc');
+  });
+
+  it('a state write failure after a good read keeps the rows', async () => {
+    mkdirSync(join(dir, 'state.json')); // the rename onto a folder throws
+    const r = await refreshApplied(db, deps());
+    expect(r.status).toBe('ok');
+    expect(r.status === 'ok' && r.rows.length).toBe(4);
+    expect((await listAppliedRows(db)).length).toBe(4);
+    expect(errors).toEqual([]);
   });
 });
