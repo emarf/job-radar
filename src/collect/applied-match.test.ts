@@ -57,6 +57,27 @@ describe('parsePostingUrl (spec 003-applied-filter FR-008)', () => {
         parsePostingUrl(`https://boards.greenhouse.io/acme/jobs/123${tail}`),
       ).toEqual(want);
   });
+  it('ignores case in fixed path segments and the suffix (R8)', () => {
+    for (const [url, want] of [
+      [
+        'https://boards.greenhouse.io/acme/Jobs/123/Application',
+        { ats: 'greenhouse', board: 'acme', jobId: '123' },
+      ],
+      [
+        'https://acme.jobs.personio.de/Job/42/APPLY',
+        { ats: 'personio', board: 'acme', jobId: '42' },
+      ],
+      [
+        'https://acme.bamboohr.com/Careers/17',
+        { ats: 'bamboohr', board: 'acme', jobId: '17' },
+      ],
+      [
+        'https://apply.workable.com/acme/J/ABC123DEF4',
+        { ats: 'workable', board: 'acme', jobId: 'abc123def4' },
+      ],
+    ] as const)
+      expect(parsePostingUrl(url)).toEqual(want);
+  });
   it('rejects http, a longer host and unknown paths', () => {
     expect(
       parsePostingUrl('http://boards.greenhouse.io/acme/jobs/123'),
@@ -157,15 +178,21 @@ describe('matchApplied', () => {
     const r = row({ postingUrl: 'https://boards.greenhouse.io/acme/jobs/999' });
     expect(matchApplied(posting(), [r])).toEqual({ kind: 'none' });
   });
-  it('same job id on another board of the same ATS does not match', () => {
-    const r = row({
-      postingUrl: 'https://boards.greenhouse.io/other/jobs/123',
-    });
-    expect(matchApplied(posting(), [r])).toEqual({ kind: 'none' });
-    expect(matchApplied(posting({ board: 'other' }), [r])).toEqual({
-      kind: 'hide',
-    });
-  });
+  it.each([
+    ['greenhouse', 'https://boards.greenhouse.io/other/jobs/123', '123'],
+    ['personio', 'https://other.jobs.personio.de/job/42', '42'],
+  ])(
+    'same job id on another %s board does not match',
+    (ats, postingUrl, atsJobId) => {
+      const r = row({ postingUrl });
+      expect(matchApplied(posting({ ats, atsJobId }), [r])).toEqual({
+        kind: 'none',
+      });
+      expect(
+        matchApplied(posting({ ats, atsJobId, board: 'other' }), [r]),
+      ).toEqual({ kind: 'hide' });
+    },
+  );
   it('same job id on another ATS does not match', () => {
     expect(
       matchApplied(posting({ ats: 'lever' }), [row({ postingUrl: GH })]),

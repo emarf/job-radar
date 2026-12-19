@@ -19,7 +19,11 @@ export function parsePostingUrl(
   if (u.protocol !== 'https:') return null;
   const link = parseLink(u);
   if (!link) return null;
-  const seg = u.pathname.split('/').filter(Boolean);
+  // R8: path compare ignores case; ids are lowercased in done() anyway.
+  const seg = u.pathname
+    .split('/')
+    .filter(Boolean)
+    .map((s) => s.toLowerCase());
   if (seg.at(-1) === 'application' || seg.at(-1) === 'apply') seg.pop();
   const { ats, board } = link;
   const done = (jobId: string | undefined) =>
