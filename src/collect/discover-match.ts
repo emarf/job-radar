@@ -45,7 +45,7 @@ const SUB_SUFFIXES: [string, AtsName][] = [
   ['.traffit.com', 'traffit'],
 ];
 
-function parseLink(link: URL): { ats: AtsName; board: string } | null {
+export function parseLink(link: URL): { ats: AtsName; board: string } | null {
   const host = link.hostname.toLowerCase();
   const pathAts = PATH_HOSTS[host];
   if (pathAts) {
