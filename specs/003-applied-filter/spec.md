@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Draft, for the spec gate
+**Status**: Approved by Raman on 2026-12-19 (spec gate)
 
 **Input**: User description: "в репорте я хочу видеть хотя бы 5 вакансий, но без тех, на которые я уже откликнулся
 (внимательно: компания та же, но роль новая)". From the grill on 2026-12-19: hide postings already applied to,
@@ -496,49 +496,21 @@ This feature changes these rules of the earlier specs. Each change is named here
 - The applied marks in the HTTP API and the MCP tools (`new_matches`, `search_postings`).
 - Fuzzy title match (edit distance, embeddings). B7 compares normalized titles for equality.
 
-## Open Points
+## Resolved Points
 
-- **OP1 (constitution IV and III)**: IV must allow a second credential, the Notion token, sent only to
-  `api.notion.com`, and list `api.notion.com` as an outbound host. III should say that Notion row text is untrusted
-  data. Only Raman approves an amendment (MINOR, version 2.1.0). This spec does not edit the constitution or
-  `CLAUDE.md`. Proposed text:
-  - IV, credential sentence: "A credential from `.env` MUST go only to the service that issued it (the Telegram bot
-    token goes to `api.telegram.org`, the Notion integration token goes to `api.notion.com`)."
-  - IV, "Now the radar sends" paragraph, add: "It also reads the owner's Notion data source "Job Applications 2026"
-    at `api.notion.com` with read-only calls. These requests carry only the token, the data source id, a page cursor
-    and fixed query options." Replace "It holds one credential: the Telegram bot token." with "It holds two
-    credentials: the Telegram bot token and the Notion integration token."
-  - III, add: "Rows of the owner's Notion application tracker (Company, Role, Posting URL, Status) are untrusted input
-    in the same way. Code uses them only to compare and to show the status, and never opens a Posting URL."
-  - `CLAUDE.md` "Verifying": "Exception: the Telegram bot token goes only to api.telegram.org, the Notion token goes
-    only to api.notion.com, …" and "Discovery source text (…) and Notion tracker rows are untrusted too."
-    Recommendation: approve. Without it, the feature cannot read Notion.
-- **OP2 (failed read: no filter, or the last copy?)**: B6 says that a run with a failed read has no filter. The radar
-  keeps a copy of the last successful read anyway (D10). With the copy, an outage of a few hours would not let applied
-  postings into the digest, and D6 would not show them later as "new". Options: (a) as the grill says: no filter, and
-  the D11 footer; (b) use the copy when it is less than 24 hours old, else no filter. The spec follows (a).
-- **OP3 (repost with a new job id)**: D4 uses only the URL rule for a row with an ATS URL. A repost of the same role
-  with a new job id is then shown with no note. Options: (a) as D4 says; (b) when the URL does not match, also try the
-  company and title rule. The spec follows (a).
-- **OP4 (NEW decisions)**: D6 to D12 need Raman's approval at the spec gate. D6 and D9 change what Raman sees most.
-- **OP5 (constitution IV and feature 1 FR-007: the note in Telegram)**: IV and `CLAUDE.md` say that a message holds
-  public posting data only, and feature 1 FR-007 lists the only fields of a Telegram message. The note "already
-  applied <date>, <status>" is Raman's own application data, and B3 (grill) puts it in the Telegram line. Options:
-  (a) amend. IV, after "A message MUST hold public posting data only: no profile, CV or evidence text.", add: "One
-  exception: a digest line MAY hold the note "already applied <date>, <status>": the date and the status option of
-  the owner's own application, with no other tracker text." `CLAUDE.md` "Verifying": "alerts hold public posting data
-  only, plus that note." Feature 1 FR-007 gets the note and the D11 line in its list. (b) No note in Telegram, the note
-  only in the macOS notification and the HTML list, which stay on the Mac. Recommendation: (a), because Raman named
-  Telegram in B3, and the note holds no CV, profile or evidence text and no data of another person.
-- **OP6 (D11 and the grill text of B6)**: the grill says "same failure rules as discovery sources". Discovery puts a
-  footer line in the digest only after 3 days of failures (feature 2, FR-004). D11 puts the line in every digest
-  after a failed read. Options: (a) D11 as written; (b) the discovery rule: the line only after 3 days of failed
-  reads. Recommendation: (a). The filter acts on each digest, so a digest without it must say so. With (b), up to 3
-  days of digests can hold applied postings with no sign.
-- **OP7 (D6 and `radar lag`)**: a posting that D6 hides for weeks and then shows counts in `radar lag` with a long
-  "first seen → alerted" time, which skews the median and the worst value. Options: (a) accept it, because such
-  postings are few; (b) leave postings that were ever hidden out of `radar lag`, which needs one more column.
-  Recommendation: (a).
+Raman resolved all open points at the spec gate on 2026-12-19. No point is open.
+
+- **OP1**: Resolved 2026-12-19, Raman: approved. Constitution III and IV get the proposed text (amendment 2.1.0,
+  MINOR): the Notion token goes only to `api.notion.com`, the Notion read is listed in IV, two credentials, and
+  Notion tracker rows are untrusted input. `CLAUDE.md` "Verifying" is changed to match.
+- **OP2**: Resolved 2026-12-19, Raman: (a). A failed read means no filter and the D11 footer. No use of the old copy.
+- **OP3**: Resolved 2026-12-19, Raman: (a). D4 stays: only the URL rule for a row with an ATS URL.
+- **OP4**: Resolved 2026-12-19, Raman: D6 to D12 are approved as written.
+- **OP5**: Resolved 2026-12-19, Raman: (a). Constitution IV (same amendment 2.1.0) allows the note "already applied
+  <date>, <status>" in a digest line. `CLAUDE.md` "Verifying" says so. Feature 1 FR-007 got the note and the D11
+  line, with a dated line that says spec 003 changed it.
+- **OP6**: Resolved 2026-12-19, Raman: (a). D11 as written: the footer line in every digest after a failed read.
+- **OP7**: Resolved 2026-12-19, Raman: (a). A posting that D6 shows late counts in `radar lag` as it is.
 
 ## Success Criteria _(mandatory)_
 

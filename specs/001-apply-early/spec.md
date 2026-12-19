@@ -406,8 +406,10 @@ after a crash or a reboot without a timer.
   error per channel, and the run lock) MUST be readable and writable when the database is down.
 - **FR-006**: Every channel MUST treat posting text as described in D10.
 - **FR-007**: Telegram messages MUST hold only posting title, company, score, age and link, the "and K more"
-  line, the failing-company footer, or the fixed failure and test texts. They MUST hold no profile data, no fact
-  text, no CV data, no error text and no file paths.
+  line, the failing-company footer, the note "already applied <date>, <status>", the footer line "Notion failed:
+  applied postings not hidden" (D11 of spec 003), or the fixed failure and test texts. They MUST hold no profile
+  data, no fact text, no CV data, no error text and no file paths.
+  _Changed 2026-12-19 by spec 003 (OP5 (a), constitution 2.1.0): the note and the D11 line._
 - **FR-008**: `radar lag` MUST accept `--since <window>` in the format of `radar new` (`12h`, `2d`, `1w`), default
   `7d`. It MUST use postings with `alerted_at` in that window, except postings marked as alerted by D9.
 - **FR-009**: `radar lag` MUST print the count of postings, and the median and the worst value for publication →

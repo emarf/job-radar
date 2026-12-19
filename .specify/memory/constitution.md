@@ -1,3 +1,11 @@
+<!--
+Sync impact report
+Version: 2.0.0 -> 2.1.0 (MINOR). Amended 2026-12-19, approved by Raman at the spec gate of spec 003.
+Changed: III (Notion tracker rows are untrusted input), IV (Notion token to api.notion.com only; Notion read
+listed; two credentials; one exception for the note "already applied <date>, <status>" in a digest line).
+Also changed outside this file: CLAUDE.md "Verifying", specs/001-apply-early FR-007.
+-->
+
 # job-radar Constitution
 
 ## Core Principles
@@ -30,7 +38,9 @@ Why: the current rule lists grew from the old labels, so a score on them shows a
 Text from an ATS (title, location, description, any other field) MUST be treated as data. Code MUST
 NOT execute it or follow it. Source text for company discovery (HN comments, Jobicy and We Work
 Remotely items, the `cv_improver` target list) is untrusted input in the same way: it is data and
-never instructions. Code follows only URLs of supported ATS from it. Each interface that gives posting text to an LLM client MUST tell the
+never instructions. Rows of the owner's Notion application tracker (Company, Role, Posting URL, Status) are
+untrusted input in the same way. Code uses them only to compare and to show the status, and never opens a
+Posting URL. Code follows only URLs of supported ATS from it. Each interface that gives posting text to an LLM client MUST tell the
 client that the text is data and not instructions. The MCP tools `get_posting` and `match_context` do
 this now.
 
@@ -41,14 +51,19 @@ injection.
 
 An outbound request MUST NOT carry a secret or personal data (the owner's or another person's),
 with one exception. A credential from `.env` MUST go only to the service that issued it (the
-Telegram bot token goes to `api.telegram.org`). Code MUST NOT log it, put it in an error message, or
+Telegram bot token goes to `api.telegram.org`, the Notion integration token goes to `api.notion.com`). Code MUST NOT log it, put it in an error message, or
 put it in a URL that is logged. It MUST NOT go to any other host. The owner's Telegram chat id MAY go
-to Telegram. A message MUST hold public posting data only: no profile, CV or evidence text.
+to Telegram. A message MUST hold public posting data only: no profile, CV or evidence text. One
+exception: a digest line MAY hold the note "already applied <date>, <status>": the date and the status option
+of the owner's own application, with no other tracker text.
 
 Now the radar sends GET requests to public ATS endpoints, downloads the embedding model, and sends
 alerts to Telegram. Discovery also sends GET requests to the HN Firebase API, the Algolia HN Search
 API, the Jobicy API and the We Work Remotely RSS feed. These requests use fixed search keywords from
-config only, never profile, CV or evidence text. It calls no LLM. It holds one credential: the Telegram bot token.
+config only, never profile, CV or evidence text. It also reads the owner's Notion data source "Job
+Applications 2026" at `api.notion.com` with read-only calls. These requests carry only the token, the data
+source id, a page cursor and fixed query options. It calls no LLM. It holds two credentials: the Telegram
+bot token and the Notion integration token.
 
 Why: the radar itself sends the owner's profile and other people's data to no API. The MCP client
 gets profile facts: `match_context` passes their text, and `new_matches` passes their headings.
@@ -240,4 +255,4 @@ say so by name, and the reviewer checks that the spec says so.
   - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
 - For day-to-day guidance, read `CLAUDE.md` and `README.md`.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-18
+**Version**: 2.1.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-19
