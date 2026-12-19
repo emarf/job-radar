@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appliedNote,
   cleanField,
   discoveryNotes,
   failureText,
   listFileHtml,
   notificationText,
+  notionFooterNotes,
   scrubToken,
   telegramText,
   type Digest,
@@ -276,6 +278,75 @@ describe('discoveryNotes and the footer notes (spec 002-more-companies B9, FR-00
     );
     expect(listFileHtml(digest, [], ['2 companies added'])).toContain(
       '<p>2 companies added</p>',
+    );
+  });
+});
+
+describe('applied note (spec 003-applied-filter B3, D11, FR-010)', () => {
+  it('has four forms and cleans the status', () => {
+    expect(appliedNote({ appliedOn: '2026-11-14', status: 'Rejected' })).toBe(
+      'already applied 2026-11-14, Rejected',
+    );
+    expect(appliedNote({ appliedOn: null, status: 'Rejected' })).toBe(
+      'already applied, Rejected',
+    );
+    expect(appliedNote({ appliedOn: '2026-11-14', status: null })).toBe(
+      'already applied 2026-11-14',
+    );
+    expect(appliedNote({ appliedOn: null, status: null })).toBe(
+      'already applied',
+    );
+    expect(appliedNote({ appliedOn: null, status: 'A\n\tB\u202eC' })).toBe(
+      'already applied, A  B C',
+    );
+    expect(
+      appliedNote({ appliedOn: null, status: 'x'.repeat(300) }).length,
+    ).toBe('already applied, '.length + 120);
+  });
+  const noted = post({ note: 'already applied 2026-11-14, Rejected' });
+  it('ends the telegram line, the notification body and the html row', () => {
+    expect(telegramText(digest([noted]), [])).toContain(
+      'https://acme.example/1 · already applied 2026-11-14, Rejected',
+    );
+    expect(telegramText(digest([post()]), [])).toMatch(/1\.[^\n]*example\/1$/m);
+    expect(notificationText(digest([noted])).body).toBe(
+      'Senior Engineer · Acme · 0.742 · already applied 2026-11-14, Rejected',
+    );
+    const h = listFileHtml(digest([post({ note: '<b>&' }), post()]), []);
+    expect(h).toContain('<th>Note</th>');
+    expect(h).toContain('<td>&lt;b&gt;&amp;</td></tr>');
+    expect(h).toContain('<td></td></tr>');
+  });
+  it('60 noted postings stay inside 4096 characters with "and K more"', () => {
+    const many = Array.from({ length: 60 }, (_, i) =>
+      post({ title: `Job ${i}`, note: 'already applied 2026-11-14, Rejected' }),
+    );
+    const t = telegramText(digest(many), []);
+    expect(t.length).toBeLessThanOrEqual(4096);
+    expect(t).toMatch(/and \d+ more/);
+  });
+  it('footer line after a failed read only, between failing and discovery', () => {
+    const failed = {
+      at: 'x',
+      result: 'failed' as const,
+      lastOkAt: null,
+      rows: null,
+    };
+    expect(notionFooterNotes({ notion: failed })).toEqual([
+      'Notion failed: applied postings not hidden',
+    ]);
+    expect(notionFooterNotes({})).toEqual([]);
+    expect(notionFooterNotes({ notion: { ...failed, result: 'ok' } })).toEqual(
+      [],
+    );
+    const notes = [
+      ...notionFooterNotes({ notion: failed }),
+      ...discoveryNotes({ addedUnshown: 1, sources: {} }),
+    ];
+    expect(
+      telegramText(digest([post()]), [{ name: 'Beta', count: 3 }], notes),
+    ).toMatch(
+      /Failing: Beta \(3\)\nNotion failed: applied postings not hidden\n1 company added$/,
     );
   });
 });

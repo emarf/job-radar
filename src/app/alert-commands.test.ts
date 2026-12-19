@@ -122,6 +122,23 @@ describe('schedule', () => {
     expect(text).toContain('Run in progress since 10:00');
   });
 
+  it('status prints the Notion line from the environment (spec 003-applied-filter FR-005)', async () => {
+    const off = setup();
+    await off.run('schedule', 'status');
+    expect(off.out.join('\n')).toContain('Notion: off\n');
+    const half = setup({ env: { NOTION_TOKEN: 'secret_abc' } });
+    await half.run('schedule', 'status');
+    expect(half.out.join('\n')).toContain(
+      'Notion: off (missing NOTION_DATA_SOURCE_ID)',
+    );
+    const on = setup({
+      env: { NOTION_TOKEN: 'secret_abc', NOTION_DATA_SOURCE_ID: 'abc' },
+    });
+    await on.run('schedule', 'status');
+    expect(on.out.join('\n')).toContain('Notion: not read yet');
+    expect(on.out.join('\n')).not.toContain('secret_abc');
+  });
+
   it('status prints the discovery lines (spec 002-more-companies FR-015)', async () => {
     const t = setup();
     const at = new Date('2026-12-18T09:05:00').toISOString();

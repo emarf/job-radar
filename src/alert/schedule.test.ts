@@ -66,9 +66,18 @@ describe('schedule', () => {
   });
 });
 
+const ON = { on: true as const, token: 't', dataSourceId: 'd' };
+
 describe('statusText', () => {
   const now = new Date(2026, 11, 18, 17, 0);
-  const base = { on: true, state: {}, telegramMissing: [], lock: null, now };
+  const base = {
+    on: true,
+    state: {},
+    telegramMissing: [],
+    lock: null,
+    now,
+    notion: ON,
+  };
   const at = (h: number) => new Date(2026, 11, 18, h, 0).toISOString();
   it('shows last error, delivery error and Telegram off with names', () => {
     const t = statusText({
@@ -109,6 +118,7 @@ describe('statusText discovery lines', () => {
     telegramMissing: [],
     lock: null,
     now: new Date(2026, 11, 18, 17, 0),
+    notion: ON,
   };
   const at = new Date(2026, 11, 18, 9, 5).toISOString();
   it('says not run yet without discovery state', () => {
@@ -136,5 +146,75 @@ describe('statusText discovery lines', () => {
       'Discovery Jobicy: failed 2 days in a row, 2026-12-18 09:05',
       'Discovery WWR: off',
     ]);
+  });
+});
+
+describe('statusText Notion line (spec 003-applied-filter FR-005)', () => {
+  const base = {
+    on: true,
+    state: {},
+    telegramMissing: [],
+    lock: null,
+    now: new Date(2026, 11, 19, 12, 0),
+  };
+  const t = (h: number, m: number) =>
+    new Date(2026, 11, 19, h, m).toISOString();
+  const line = (i: Parameters<typeof statusText>[0]) =>
+    statusText(i)
+      .split('\n')
+      .filter((l) => l.startsWith('Notion'));
+  it('prints the seven fixed texts', () => {
+    const off = (missing: string[]) => ({ on: false as const, missing });
+    expect(
+      line({ ...base, notion: off(['NOTION_TOKEN', 'NOTION_DATA_SOURCE_ID']) }),
+    ).toEqual(['Notion: off']);
+    expect(line({ ...base, notion: off(['NOTION_DATA_SOURCE_ID']) })).toEqual([
+      'Notion: off (missing NOTION_DATA_SOURCE_ID)',
+    ]);
+    expect(line({ ...base, notion: off(['NOTION_TOKEN']) })).toEqual([
+      'Notion: off (missing NOTION_TOKEN)',
+    ]);
+    expect(line({ ...base, notion: ON })).toEqual(['Notion: not read yet']);
+    const st = (n: object) => ({
+      ...base,
+      notion: ON,
+      state: { notion: n } as never,
+    });
+    expect(
+      line(st({ at: t(10, 1), result: 'ok', lastOkAt: t(10, 1), rows: 214 })),
+    ).toEqual(['Notion: ok, 214 rows, 2026-12-19 10:01']);
+    expect(
+      line(
+        st({
+          at: t(10, 1),
+          result: 'failed',
+          lastOkAt: t(9, 1),
+          rows: 3,
+          reason: 'http',
+          httpStatus: 401,
+        }),
+      ),
+    ).toEqual(['Notion: failed at 2026-12-19 10:01, last ok 2026-12-19 09:01']);
+    expect(
+      line(
+        st({
+          at: t(10, 1),
+          result: 'failed',
+          lastOkAt: null,
+          rows: null,
+          reason: 'timeout',
+        }),
+      ),
+    ).toEqual(['Notion: failed at 2026-12-19 10:01, last ok never']);
+  });
+  it('sits after the lock line and before the discovery lines', () => {
+    const out = statusText({
+      ...base,
+      notion: ON,
+      lock: { pid: 1, startedAt: t(11, 0) },
+    }).split('\n');
+    const i = out.indexOf('Notion: not read yet');
+    expect(out[i - 1]).toMatch(/^Run in progress/);
+    expect(out[i + 1]).toMatch(/^Discovery/);
   });
 });
