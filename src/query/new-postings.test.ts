@@ -56,6 +56,12 @@ describe('listNewPostings', () => {
     expect(postings.map((p) => p.title)).toEqual(['OK job']);
   });
 
+  it('returns ats, board and atsJobId for the applied match', async () => {
+    const [p] = await listNewPostings(db, parseSince('2d', NOW), false);
+
+    expect([p.ats, p.board, p.atsJobId]).toEqual(['lever', 'test-co', 'ok']);
+  });
+
   it('shows drop with includeDropped, ok first', async () => {
     const postings = await listNewPostings(db, parseSince('2d', NOW), true);
 
