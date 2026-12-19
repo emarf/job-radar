@@ -1,0 +1,43 @@
+{
+  "object": "list",
+  "has_more": true,
+  "next_cursor": "cursor-two",
+  "request_status": { "type": "complete" },
+  "results": [
+    {
+      "object": "page",
+      "id": "aaaaaaaa-0000-0000-0000-000000000001",
+      "properties": {
+        "Company": { "type": "title", "title": [{ "plain_text": "Acme " }, { "plain_text": "Labs" }] },
+        "Role": { "type": "rich_text", "rich_text": [{ "plain_text": "Frontend Engineer" }] },
+        "Posting URL": { "type": "url", "url": "https://boards.greenhouse.io/acme/jobs/123" },
+        "Status": { "type": "status", "status": { "name": "In progress" } },
+        "Applied": { "type": "date", "date": { "start": "2026-11-14T10:00:00.000+01:00" } },
+        "Notes": { "type": "rich_text", "rich_text": [{ "plain_text": "private note" }] },
+        "Evidence": { "type": "rich_text", "rich_text": [{ "plain_text": "private evidence" }] }
+      }
+    },
+    {
+      "object": "page",
+      "id": "aaaaaaaa-0000-0000-0000-000000000002",
+      "properties": {
+        "Company": { "type": "title", "title": [{ "plain_text": "Beta Inc" }] },
+        "Role": { "type": "rich_text", "rich_text": [{ "plain_text": "Backend Engineer" }] },
+        "Posting URL": { "type": "url", "url": null },
+        "Status": { "type": "status", "status": null },
+        "Applied": { "type": "date", "date": null }
+      }
+    },
+    {
+      "object": "page",
+      "id": "aaaaaaaa-0000-0000-0000-000000000003",
+      "properties": {
+        "Company": { "type": "title", "title": [{ "plain_text": "Gamma GmbH" }] },
+        "Role": { "type": "rich_text", "rich_text": [{ "plain_text": "Data Engineer" }] },
+        "Posting URL": { "type": "url", "url": "https://example.com/jobs/9" },
+        "Status": { "type": "select", "select": { "name": "Some New Option" } },
+        "Applied": { "type": "date", "date": { "start": "2026-12-01" } }
+      }
+    }
+  ]
+}
