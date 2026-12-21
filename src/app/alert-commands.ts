@@ -12,6 +12,7 @@ import {
   type FetchFn,
   type Runner,
 } from '../alert/notify.ts';
+import { summaryOn } from '../alert/summary.ts';
 import { guardManualFetch, runScheduled, type RunDeps } from '../alert/run.ts';
 import {
   plistPath,
@@ -200,6 +201,7 @@ export function registerAlertCommands(program: Command, d: AlertDeps): void {
           lock: await liveLock(d),
           now: d.now(),
           notion: readNotionSettings(d.env),
+          hourlySummary: summaryOn(d.env),
         }),
       );
     });

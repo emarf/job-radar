@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { RunState } from './state.ts';
 import {
   agentPlist,
   plistPath,
@@ -77,6 +78,7 @@ describe('statusText', () => {
     lock: null,
     now,
     notion: ON,
+    hourlySummary: true,
   };
   const at = (h: number) => new Date(2026, 11, 18, h, 0).toISOString();
   it('shows last error, delivery error and Telegram off with names', () => {
@@ -119,6 +121,7 @@ describe('statusText discovery lines', () => {
     lock: null,
     now: new Date(2026, 11, 18, 17, 0),
     notion: ON,
+    hourlySummary: true,
   };
   const at = new Date(2026, 11, 18, 9, 5).toISOString();
   it('says not run yet without discovery state', () => {
@@ -156,6 +159,7 @@ describe('statusText Notion line (spec 003-applied-filter FR-005)', () => {
     telegramMissing: [],
     lock: null,
     now: new Date(2026, 11, 19, 12, 0),
+    hourlySummary: true,
   };
   const t = (h: number, m: number) =>
     new Date(2026, 11, 19, h, m).toISOString();
@@ -215,6 +219,47 @@ describe('statusText Notion line (spec 003-applied-filter FR-005)', () => {
     }).split('\n');
     const i = out.indexOf('Notion: not read yet');
     expect(out[i - 1]).toMatch(/^Run in progress/);
-    expect(out[i + 1]).toMatch(/^Discovery/);
+    expect(out[i + 1]).toMatch(/^Hourly summary/); // spec 004 FR-008
+    expect(out[i + 2]).toMatch(/^Discovery/);
+  });
+});
+
+// spec 004-hourly-summary FR-008
+describe('statusText hourly summary line', () => {
+  const base = {
+    on: true,
+    state: {} as RunState,
+    telegramMissing: [],
+    lock: null,
+    now: new Date(2026, 11, 21, 15, 0),
+    notion: ON,
+    hourlySummary: true,
+  };
+  const line = (i: Parameters<typeof statusText>[0]) =>
+    statusText(i)
+      .split('\n')
+      .filter((l) => l.startsWith('Hourly summary'));
+  it('off', () => {
+    expect(line({ ...base, hourlySummary: false })).toEqual([
+      'Hourly summary: off',
+    ]);
+  });
+  it('on, no report yet', () => {
+    expect(line(base)).toEqual(['Hourly summary: on, no report yet']);
+  });
+  it('on, last report in local time, no error text', () => {
+    const state = {
+      reportWindowEnd: new Date(2026, 11, 21, 14, 0).toISOString(),
+      lastError: 'secret boom',
+    };
+    expect(line({ ...base, state })).toEqual([
+      'Hourly summary: on, last report 2026-12-21 14:00',
+    ]);
+  });
+  it('sits right after the Notion line', () => {
+    const out = statusText(base).split('\n');
+    expect(out[out.indexOf('Notion: not read yet') + 1]).toBe(
+      'Hourly summary: on, no report yet',
+    );
   });
 });

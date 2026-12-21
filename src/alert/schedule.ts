@@ -90,6 +90,7 @@ export type StatusInput = {
   lock: LockInfo | null; // live holder only
   now: Date;
   notion: NotionSettings;
+  hourlySummary: boolean; // summaryOn(env), passed by the command
 };
 
 export function statusText(i: StatusInput): string {
@@ -120,6 +121,14 @@ export function statusText(i: StatusInput): string {
     );
   }
   out.push(notionLine(i.notion, state.notion));
+  // spec 004-hourly-summary FR-008: fixed text and a time only, no error text
+  out.push(
+    !i.hourlySummary
+      ? 'Hourly summary: off'
+      : state.reportWindowEnd
+        ? `Hourly summary: on, last report ${ymdhm(state.reportWindowEnd)}`
+        : 'Hourly summary: on, no report yet',
+  );
   out.push(...discoveryLines(state.discovery));
   return out.join('\n');
 }
