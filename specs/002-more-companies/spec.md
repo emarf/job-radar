@@ -346,6 +346,8 @@ clock.
 _When_: 2026-12-18 (spec lane). _Why_: D5 says "no `ok` posting within 60 days". With a clock that never starts
 again, a company with one `ok` posting in its first week would stay forever, and the list would only grow. Raman must
 check this reading.
+_2026-12-21, spec 005: the words stay, and `ok` follows spec 005 D11. A posting that the check rejects no longer keeps a
+discovered company in the list. One that it finds good does. The rules for discovery posts do not change._
 
 **D13 (NEW). The 14-day rule applies to the first successful fetch after each add, also after a re-add.** After a
 company comes back (91 days or more after a drop), its first successful fetch marks as baseline each posting that is
@@ -354,6 +356,8 @@ flags. "`ok` postings so far" in `radar discover` counts the company's non-basel
 or closed.
 _When_: 2026-12-18 (spec lane). _Why_: an inactive company is not fetched. On its return, every posting that opened in
 the 90 days or more would be new, and up to 3 months of old postings would reach the digest.
+_2026-12-21, spec 005: the words stay, and `ok` follows spec 005 D11. A posting that the check rejects no longer keeps a
+discovered company in the list. One that it finds good does. The rules for discovery posts do not change._
 
 ## Requirements _(mandatory)_
 
@@ -401,6 +405,8 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
 - **B7 (auto-drop)**: The radar MUST drop an auto-added company when 60 days pass with no new `ok` posting (D12), or
   when its last 3 fetches in a row got "board not found" (D11). A dropped company MUST NOT be added again for 90 days.
   A company removed with `radar discover remove` MUST never be added again.
+  _2026-12-21, spec 005: the words stay, and `ok` follows spec 005 D11. A posting that the check rejects no longer keeps
+  a discovered company in the list. One that it finds good does. The rules for discovery posts do not change._
 - **B8 (CLI)**: `radar discover` MUST list the active auto-added companies. Each line shows name, ATS and board,
   source, reason (post title and link), `ok` postings so far (D13) and days left before the auto-drop.
   `radar discover remove <name>` MUST drop the named company for good. It works on an active or a dropped auto-added

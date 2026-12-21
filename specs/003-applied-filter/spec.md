@@ -371,6 +371,8 @@ The 60-second limit keeps the run far from the stuck-lock limit of feature 1 (D1
   Not Change" item 8), add the mark of B5 to each matched posting (the status in lower case; `[applied: <date>]` with an
   empty Status; no date part without an Applied date), and add one line after the count line (story 3, scenario 3).
   When a Notion setting is empty, it shows no marks (B1). It MUST NOT send a request to Notion (D10).
+  _2026-12-21, spec 005: a posting with an experience verdict also shows its reason, when its verdict is `ok` too (spec
+  005 FR-009). Other lines stay._
 - **FR-013 (untrusted text)**: Row text (Company, Role, Posting URL, Status) is data. The radar uses Company, Role and
   Posting URL only to compare. It MUST NOT open a Posting URL. It shows only the Status, after cleanup (FR-010).
 - **FR-014 (storage)**: The copy of the rows MUST live in the database (D10), in a new migration `0012_…` with a

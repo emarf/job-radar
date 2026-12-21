@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft, waits for the spec gate
+**Status**: Approved by Raman on 2026-12-21 (spec gate)
 
 **Input**: User description: "improve quality next, as planned. Some postings that are not `ok` can be good ones that
 were marked wrong. Rely more on my experience, which changes as I prepare and learn new things." From the grill on
@@ -265,7 +265,8 @@ arguments, its input and its environment.
 ## Decisions
 
 Raman made D1 to D10 in the grill on 2026-12-21. Their bold text follows the grill record. D11 to D23 are **NEW**: the
-spec lane and its review added them on 2026-12-21 to close gaps. Raman must approve them at the spec gate (OP7).
+spec lane and its review added them on 2026-12-21 to close gaps. Raman approved them at the spec gate on 2026-12-21
+(OP7).
 
 **D1. job-radar is now a useful job-search tool first, not a learning project.** `../fde/PLAN.md` (learn and pair modes,
 stage order) does not bind this feature. Fleet lanes write all the code.
@@ -346,9 +347,9 @@ check does. It writes no experience verdict. The output also says how many label
 sees if the check is better than today.
 _When_: 2026-12-21 (spec lane). _Why_: D9 leaves the number to the spec. A wrong "fits" costs Raman a look at one
 posting. A wrong rejection loses the posting without a trace, so it has its own limit. Thirty labels give a rough
-number: with 24 of 30, the real agreement can be anywhere from about 63% to 90% (95% interval). OP2 asks Raman. The date
-rule comes from constitution II and `CLAUDE.md`: fresh labels are made after the design they judge. So a change of the
-instructions or the model stops checks until Raman has labeled 30 newer postings (OP8).
+number: with 24 of 30, the real agreement can be anywhere from about 63% to 90% (95% interval). Raman approved this
+threshold (OP2). The date rule comes from constitution II and `CLAUDE.md`: fresh labels are made after the design they
+judge. So a change of the instructions or the model stops checks until Raman has labeled 30 newer postings (OP8).
 
 **D14 (NEW). Labels for the eval are made blind, and Raman's own answer is final.**
 
@@ -507,6 +508,12 @@ label` MUST write the label and the experience verdict together.
   shape, and what Claude Code adds to the request by itself, and that the call uses the subscription and not an API key.
   The PR records the result.
 
+### Setup before the first real check
+
+Raman runs `radar facts` once and reads the list: no fact may hold his name, contacts or a client's secret. The
+private-marker list does not catch names. All fact sources in `profile.yaml` go to the check (OP6). This is a step for
+Raman, not code.
+
 ### What this feature reuses
 
 - `labels` and `setLabel` (`src/match/evaluate.ts`): the labels of D14 and D10. New: the origin of a label.
@@ -600,14 +607,15 @@ flowchart LR
   The PR that turns the check on names its count and its oldest `created_at` (FR-012 prints both). A later change of the
   instructions or the model needs labels made after that change (D13, OP8). II does not name this check in its list of
   parts, but `CLAUDE.md` asks fresh labels for every AI feature and wins for principle II, so no amendment is needed.
-  **One sentence of II is out of date**: it says that `setLabel` sets a new `created_at` when a label changes and that
-  `radar eval` has no filter. The code now keeps `created_at` (`src/match/evaluate.ts`) and has `radar eval --since`.
-  OP1 corrects this.
+  **One sentence of II was out of date**: it said that `setLabel` sets a new `created_at` when a label changes and that
+  `radar eval` has no filter. The code keeps `created_at` (`src/match/evaluate.ts`) and has `radar eval --since`.
+  Constitution 3.0.0 corrects this (OP1).
 - **III (untrusted text)**: holds. The instructions mark posting text as data (FR-005), Claude Code has no tools (D16),
   and the answer has a fixed shape that the radar validates (FR-007). The reason counts as untrusted too (D20).
-- **IV (no secrets or personal data to an API)**: **needs an amendment (OP1).** Today it says that the radar calls no
-  LLM, that no profile or evidence text leaves, and that a message holds public posting data only. Posting text can also
-  hold a recruiter's name or e-mail that the company published, and IV forbids another person's data too.
+- **IV (no secrets or personal data to an API)**: **amended in 3.0.0 (OP1).** Before the amendment it said that the
+  radar calls no LLM, that no profile or evidence text leaves, and that a message holds public posting data only.
+  Posting text can also hold a recruiter's name or e-mail that the company published, and IV forbade another person's
+  data too.
 - **V (one idea per change)**: the plan must split the work. A possible order:
   1. The experience verdict in the database and in `verdict` (D11), with the selection query.
   2. The rubric, the input text and the Claude Code runner, as pure parts and a fake.
@@ -623,7 +631,7 @@ flowchart LR
   PostgreSQL 16, so the migration drops and adds `verdict` and `verdict_reason`. No
   stored verdict input is lost. The same migration does the one-time clear of D23, which its down section cannot undo.
 - **XI (one verdict column)**: every filter still reads `verdict`. The selection query and the count N read the location
-  verdict, and the text of XI names only two rules. **Needs an amendment (OP1).** D2 cannot work without it.
+  verdict, and before 3.0.0 the text of XI named only two rules. **Amended in 3.0.0 (OP1).** D2 cannot work without it.
 - **XII, XIII**: XII does not apply. XIII is unchanged.
 - **What Must Not Change**: item 2 (baseline) holds: a baseline posting is never checked. Item 3 holds. Item 5 holds:
   private facts are skipped, and gaps are marked as gaps. Item 7 holds: the MCP texts do not change. Item 8 holds: the
@@ -631,7 +639,7 @@ flowchart LR
 
 ## Changes to Features 1 to 4
 
-This spec does not edit the earlier specs. After the spec gate, each changed rule gets a dated line, as before.
+After the spec gate (2026-12-21), a dated line was added to each changed rule, as before.
 
 - **Feature 1, D4 and B3 (an alert covers new postings with verdict `ok`)**: the words stay. `ok` now follows D11. The
   title rule no longer drops a posting with a fitting location for good: after a check, the experience verdict decides.
@@ -675,104 +683,27 @@ This spec does not edit the earlier specs. After the spec gate, each changed rul
 - A new check when only the posting text changed, and a command that takes back an answer.
 - The content of the rubric and of the 30 labels. Both are Raman's.
 
-## Open Points
+## Resolved Points
 
-Each point has a default in this spec, which is also the recommendation.
+Raman resolved all open points at the spec gate on 2026-12-21, with every recommendation. No point is open.
 
-**OP1. Constitution amendment (and the same change in `CLAUDE.md`).** D3 and D7 need the change of IV, and D2 needs the
-exception in XI, before any code. II only loses an out-of-date sentence. The proposed version is 3.0.0 (MAJOR: "changes
-its meaning"). IV says today that the radar sends the owner's profile to no API and calls no LLM, and both stop being
-true. The earlier exceptions (2.1.0, 2.2.0) were MINOR, because the profile still stayed on the Mac. **Recommendation:
-approve the text below as it is.** The alternative is a check that gets no facts, only the rubric, but then it cannot
-follow D6.
-
-- **IV, first paragraph.** Replace "with one exception. A credential from `.env`" with "with two exceptions. First, a
-  credential from `.env`". After "The owner's Telegram chat id MAY go to Telegram." add:
-
-  > Second, the experience check (`radar check` and its eval) MAY send to Anthropic, through Claude Code (`claude -p`,
-  > on the owner's subscription), only these: the rubric file, the facts that `loadFacts` returns (never a fact with a
-  > private marker), and the stored text of a posting as its company published it, which can name a contact person. It
-  > MUST run only when the owner starts it in a terminal and confirms it, never on a schedule. It MUST NOT send the
-  > owner's name, contacts, CV files, labels, Notion rows or a value from `.env`.
-
-- **IV, first paragraph, at the end.** Add:
-
-  > A third exception: a digest line MAY hold the one-line reason of the experience check (at most 120 characters). It
-  > can name the owner's skills and years of experience, with no other profile, CV or evidence text.
-
-- **IV, second paragraph.** Replace "It calls no LLM." with:
-
-  > The scheduled run and `radar fetch` call no LLM. Only the experience check does, through Claude Code, which uses its
-  > own sign-in. The radar holds no Anthropic credential.
-
-- **IV, "Why".** Replace the first sentence with:
-
-  > the owner's evidence goes only to Anthropic, only when the owner asks, and other people's data goes nowhere except
-  > as a part of public posting text.
-
-- **II (out-of-date sentence).** Replace the text from "The PR MUST record the result and how the set was limited" to
-  the end of the paragraph with:
-
-  > The PR MUST record the result and how the set was limited (`radar eval --since`). `setLabel` keeps `created_at` when
-  > a label changes, so a relabeled old posting stays old.
-
-- **XI.** Add to the rule:
-
-  > `verdict` also holds the experience verdict (spec 005, D11), which only the experience check and the owner's answers
-  > write. One exception: the query that selects postings for the check, its label session and the count of unchecked
-  > postings reads `location_verdict`, because `verdict` hides the title drops that the check must see.
-
-  In its "Why", replace "from both rules" with "from both rules and the experience verdict".
-
-- **`CLAUDE.md`, "Verifying".** After "hidden-as-applied count of the hourly summary." add:
-
-  > Second exception: the experience check (`radar check` and its eval), which only I start, sends the rubric, the
-  > evidence-base facts and posting text to Anthropic through `claude -p`, never my name, contacts, CV files or `.env`
-  > values. A digest line may hold its one-line reason.
-
-**OP2. The threshold (D13).** (a) 80% agreement and at most 10% of the fits rejected. (b) 80% agreement only. (c) A
-higher bar, 90%. **Recommendation: (a).** With (b), a check could reject half of the good postings and still pass. With
-30 labels, (c) allows 3 differences in total, and Raman's own answers may vary more than that on hard postings.
-
-**OP3. Postings with an unclear location (D12).** (a) The check takes only the location `ok`. (b) It also takes
-`unclear` (for example "Poland, remote not stated"). **Recommendation: (a)** for this feature. The check decides fit by
-experience, and a posting with an unclear location would stay `unclear` after a "fits", so it would still not reach a
-digest. `radar new` shows these postings today. If good ones are lost there, that is a change to the location rule.
-
-**OP4. A changed rubric also offers rejected postings again (D15).** D6 names only the evidence base. (a) The rubric
-counts too. (b) Only the evidence base. **Recommendation: (a).** If Raman removes a deal-breaker, the postings it
-rejected should get a second look. The prompt shows the number, and "new" skips them.
-
-**OP5. The model (D16).** (a) Start with `claude-sonnet-5-6`, and try `claude-opus-5-6` only if the eval fails.
-(b) Start with Opus. **Recommendation: (a).** Checks use the same plan limit as Raman's other Claude Code work, and the
-eval shows if the smaller model is good enough. A change to Opus needs new labels under the default of OP8.
-
-**OP6. All fact sources go to the check (FR-005).** `loadFacts` returns every source in `profile.yaml`, and the spec
-lane cannot read that file. **Recommendation: yes, send them all**, after Raman runs `radar facts` once and reads the
-list: no fact may hold his name, contacts or a client's secret. The private-marker list does not catch names.
-
-**OP7. The NEW decisions D11 to D23.** **Recommendation: approve as written.** Five of them differ from the words that
-Raman confirmed, so each one needs his yes:
-
-- **D17 and B2.** B2 says that the check stops when `claude -p` fails. D17 stops after two failures in a row.
-  **Recommendation: D17.** A used-up limit costs one extra failed call. With a stop at the first failure, one posting
-  that always fails blocks all the others.
-- **D14 and D4.** D4 says that reports work as today until a check runs. A yes or no from `radar check label` also
-  decides the posting, so a "yes" can be in the next report, and a "no" can leave it, before the first check.
-  **Recommendation: keep D14.** It is Raman's own answer, no model decided it, and the posting needs no second question.
-- **FR-009 and B5.** B5 says that `radar new` shows the verdict and reason of a rejected posting. Here only
-  `radar new --all` and `radar show` do. **Recommendation: keep `--all`.** Plain `radar new` hides every other drop too,
-  and constitution XI wants one filter.
-- **D14 and D10.** D10 saves the answers to unsure questions as labels for the eval. They get their own line and do not
-  count for the pass. **Recommendation: keep.** They are only the hard cases.
-- **D23 and feature 1 D9.** Old title-dropped postings lose the mark "alerted". **Recommendation: approve.** Without it,
-  a good title-dropped posting from before about 18 December cannot reach a report.
-
-**OP8. Labels after a change of the instructions or the model (D13).** (a) 30 new labels after each change, as
-constitution II and `CLAUDE.md` ask. Checks stop until enough new postings have come in and Raman has labeled them.
-(b) The same 30 labels can judge later versions too. This is less work, but the instructions then get tuned to those 30
-postings, and II needs one more amendment. **Recommendation: (a).** Change the instructions rarely. The rubric is the
-part to edit often, and it needs no new labels.
+- **OP1**: Resolved 2026-12-21, Raman: approved. Constitution 3.0.0 (MAJOR) changes IV and XI and removes the
+  out-of-date sentence of II. `CLAUDE.md` "Verifying" holds the same second exception.
+- **OP2**: Resolved 2026-12-21, Raman: (a). An eval passes with at least 80% agreement and at most 10% of the fits
+  rejected (D13).
+- **OP3**: Resolved 2026-12-21, Raman: (a). The check takes only the location `ok` (D12).
+- **OP4**: Resolved 2026-12-21, Raman: (a). A changed rubric also offers rejected postings again (D15).
+- **OP5**: Resolved 2026-12-21, Raman: (a). Start with `claude-sonnet-5-6`. Try `claude-opus-5-6` only if the eval
+  fails. A change to Opus needs new labels (OP8).
+- **OP6**: Resolved 2026-12-21, Raman: yes. All fact sources go to the check, after Raman reads `radar facts` once (see
+  "Setup before the first real check").
+- **OP7**: Resolved 2026-12-21, Raman: D11 to D23 are approved as written. This includes the five differences from the
+  words that Raman confirmed: D17 and B2 (stop after two failed calls in a row), D14 and D4 (a label answer decides the
+  posting before the first check), FR-009 and B5 (only `radar new --all` and `radar show` show a rejected posting), D14
+  and D10 (answers to unsure questions do not count for the pass), D23 and feature 1 D9 (old title-dropped postings lose
+  the mark "alerted").
+- **OP8**: Resolved 2026-12-21, Raman: (a). 30 new labels after each change of the instructions or the model. Checks
+  stop until Raman has labeled them.
 
 ## Success Criteria _(mandatory)_
 

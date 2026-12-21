@@ -231,10 +231,15 @@ server can come later if `radar lag` shows misses.
 **D3. Alerts go to a macOS notification and to a Telegram bot message.** Telegram gets only public posting data
 (title, company, link, score, age) and never CV or profile data. The bot token is in `.env`.
 _When_: 2026-12-17. _Why_: Raman's choice: the Mac when he works, the phone when he does not.
+_2026-12-21, spec 005: a posting can have the line "fits: <reason>". This is an exception to "no profile data, no fact
+text" (constitution 3.0.0, IV)._
 
 **D4. An alert covers only new postings with verdict `ok`** (not `unclear`, not baseline, not closed), sorted by
 score, with the score shown. Noise in `ok` is tuned in feature 3, not by an alert threshold.
 _When_: 2026-12-17. _Why_: the eval is too weak for a threshold: P@10 70% against 67% random, on 15 labels.
+_2026-12-21, spec 005: `ok` now follows spec 005 D11. After a check, the experience verdict replaces the title rule for
+a posting with a fitting location. Before a check, the title rule drops it as before, and the summary counter shows that
+it waits._
 
 **D5. The fetch runs every hour. A run never starts while the previous one runs. No quiet hours.**
 _When_: 2026-12-17. _Why_: Raman's choice: start with one hour. A 30-minute interval can come later.
@@ -257,12 +262,15 @@ when the ATS gives it). `radar lag` reports the median and the worst time for pu
 over the last N days, and lists adapters without `published_at`. Application tracking is out of scope (Notion
 tracker).
 _When_: 2026-12-17. _Why_: it tells whether hourly is enough before a move to 30 minutes or a server.
+_2026-12-21, spec 005: same rules. A posting that a check finds good days later has a long "first seen → alerted" time._
 
 **D9 (NEW). Postings that exist before the feature ships count as alerted and stay out of `radar lag`.**
 The change that adds `alerted_at` marks every posting already in the database as alerted, in a way that
 `radar lag` can tell apart from a real alert.
 _When_: 2026-12-17 (spec lane). _Why_: without it, the first digest would list every open `ok` posting from
 earlier manual fetches (hundreds), and their "alert" times would make the lag numbers useless.
+_2026-12-21, spec 005: no longer true for the title-dropped postings of spec 005 D23. `radar lag` counts them when a
+digest sends them._
 
 **D10 (NEW). Posting text is shown as text in every channel, never run or interpreted.** Title, location and link
 come from ATS boards, so they are untrusted input (constitution III). The company name comes from `companies.yaml`,
@@ -372,17 +380,23 @@ after a crash or a reboot without a timer.
   `alerted_at`, sorted by score, highest first. Sending the digest MUST set `alerted_at` on each posting in it
   (D12). A posting with `alerted_at` set MUST never appear in a later digest, also after its content hash changes
   or after it closes and comes back.
+  _2026-12-21, spec 005: `ok` now follows spec 005 D11. After a check, the experience verdict replaces the title rule
+  for a posting with a fitting location. Before a check, the title rule drops it as before, and the summary counter
+  shows that it waits._
 - **B4**: A manual `radar fetch` MUST send no alert, MUST print the same output as today (except D13), and MUST
   leave `alerted_at` empty on the postings it finds, so that the next scheduled digest lists them.
 - **B5**: The macOS notification MUST show the count of postings and the top posting (title, company, score). A
   click on it MUST open a local file with the full list of that digest: title, company, score, age and link for
   each posting.
+  _2026-12-21, spec 005: the HTML list also shows the reason of the experience check (spec 005 D20)._
 - **B6**: Telegram MUST get one message per digest with each posting's title, company, score, age and link, sorted
   by score. When the message would pass Telegram's limit of 4,096 characters, it MUST hold the top postings by
   score that fit, then a line "and K more". The bot token and the chat id MUST come from `.env`. If one of them is
   missing, the run MUST send only the macOS notification, and `radar schedule status` MUST say that Telegram is
   off. `radar notify test` MUST send a test alert to both channels and report the result for each.
   _2026-12-21, spec 004 (D8, FR-007): a digest message ends with the summary lines. The "and K more" rule cuts posting lines first._
+  _2026-12-21, spec 005: a posting can have the line "fits: <reason>". This is an exception to "no profile data, no fact
+  text" (constitution 3.0.0, IV)._
 - **B7**: The run MUST NOT start Docker. If the database is not reachable, the failure alert MUST say to start it
   (`pnpm run db:up`), with the repeat rule of D7.
 - **B8**: Two runs MUST never overlap. The lock MUST hold the process id and the start time of its holder (D16).
@@ -417,12 +431,16 @@ after a crash or a reboot without a timer.
   data, no fact text, no CV data, no error text and no file paths.
   _Changed 2026-12-19 by spec 003 (OP5 (a), constitution 2.1.0): the note and the D11 line._
   _Changed 2026-12-21 by spec 004 (OP2 (a), constitution 2.2.0): the first lines and summary lines of spec 004 FR-003, with the count of postings hidden as applied._
+  _2026-12-21, spec 005: a posting can have the line "fits: <reason>". This is an exception to "no profile data, no fact
+  text" (constitution 3.0.0, IV)._
 - **FR-008**: `radar lag` MUST accept `--since <window>` in the format of `radar new` (`12h`, `2d`, `1w`), default
   `7d`. It MUST use postings with `alerted_at` in that window, except postings marked as alerted by D9.
 - **FR-009**: `radar lag` MUST print the count of postings, and the median and the worst value for publication →
   first seen, first seen → alerted, and publication → alerted. Postings without `published_at` count only in
   first seen → alerted. Postings with `published_at` later than `first_seen_at` MUST stay out of the two
   publication intervals, and the output MUST say how many it left out.
+  _2026-12-21, spec 005: same rules. A posting that a check finds good days later has a long "first seen → alerted"
+  time._
 - **FR-010**: `radar lag` MUST list each ATS adapter that has alerted postings without `published_at` in the
   window, with their count.
 - **FR-011**: The existing CLI commands MUST keep their names and inputs. The new commands are `radar schedule

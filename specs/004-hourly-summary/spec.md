@@ -297,6 +297,8 @@ D5, D7, D8), whether or not a digest showed them before. H is a part of F, not a
 _When_: 2026-12-21 (spec lane). _Why_: B3 lists these numbers but not the set. One set that an existing query returns
 lets a test check every number, and `radar new --all` shows the same set by hand (its `--since` takes only `12h`, `2d`
 or `1w`, so the hand check is rough).
+_2026-12-21, spec 005: new line "not checked by experience: <N>" before the Notion line, part "experience <E>" after
+"role" when E > 0, and T = L + R + E + U + F (spec 005 D21)._
 
 **D6 (NEW). The companies line counts this run's fetch step: the active companies fetched, as "N ok, M failed".**
 _When_: 2026-12-21 (spec lane). _Why_: each run fetches every active company, so this run's step is the latest state of
@@ -324,6 +326,8 @@ always stay.
 _When_: 2026-12-21 (spec lane). _Why_: B1 says one message per run. Raman asked for a short summary. The summary lines
 already hold the failed count, the discovery failures and the Notion state. The "companies added" footer line keeps
 its rule of feature 2 (B9: it shows in a digest once).
+_2026-12-21, spec 005: the same shapes, with the line "not checked by experience: <N>" among the summary lines, after
+"fit, hidden as applied"._
 
 **D9 (NEW). The summary goes to Telegram only, and only once.** A summary-only message that Telegram does not accept
 is dropped. The run result stays "nothing-new", no failure alert goes out, and the run state records the Telegram
@@ -347,6 +351,8 @@ case). Any other value, an empty value or no setting keeps it on.** Off means th
 no summary-only message, no summary lines in a digest, and no hourly failure text (D10).
 _When_: 2026-12-21 (spec lane). _Why_: B6 says "default on, e.g. HOURLY_SUMMARY=0". A typo must not turn the summary
 off by surprise.
+_2026-12-21, spec 005: summary off still means no summary line. The digest keeps the reason line, which is now a part of
+feature 1._
 
 ## Requirements _(mandatory)_
 
@@ -360,6 +366,8 @@ off by surprise.
 - **B3 (numbers)**: The summary MUST hold: companies fetched (ok and failed); new postings seen, and of them dropped
   by location, dropped by role, unclear and fit; fit but hidden as applied ("In progress"); the Notion state; the
   discovery state of today (companies added, failed sources) (D5, D6, D7).
+  _2026-12-21, spec 005: new line "not checked by experience: <N>" before the Notion line, part "experience <E>" after
+  "role" when E > 0, and T = L + R + E + U + F (spec 005 D21)._
 - **B4 (no queue)**: When Telegram fails (no network in a DarkWake), the summary MUST be dropped, not queued. The next
   run MUST send a fresh summary that covers the longer window. A digest with postings MUST keep the retry behavior of
   today (feature 1, D12) (D9).
@@ -386,14 +394,19 @@ off by surprise.
   summary lines MUST follow the footer lines, after the line `summary since <start>`. `<start>` is `HH:MM` on the same
   local day and `YYYY-MM-DD HH:MM` on an earlier one. `<sources>` lists the fixed names "target list", "HN", "Jobicy",
   "WWR" in that order, joined with ", ". All times are local time.
+  _2026-12-21, spec 005: new line "not checked by experience: <N>" before the Notion line, part "experience <E>" after
+  "role" when E > 0, and T = L + R + E + U + F (spec 005 D21)._
 
 - **FR-004 (content)**: The summary MUST hold only fixed words, numbers, local times and the fixed source names. It MUST
   NOT hold a company name, a title, a link, Notion row text or error text. The hidden count H is allowed by constitution IV 2.2.0
   (OP2).
+  _2026-12-21, spec 005: holds. Both additions are a number and fixed words._
 - **FR-005 (counts)**: T, L, R, U and F MUST come from the set of D5, in the window of D4 (after the start, at or
   before the end), with T = L + R + U + F and H ≤ F. N and M MUST come from this
   run's fetch step (D6). The SQL that counts goes in `src/query` (constitution VII). It reads `role_reason` only to
   split the drops into role and location, and takes the set of drops from `verdict` (constitution XI).
+  _2026-12-21, spec 005: new line "not checked by experience: <N>" before the Notion line, part "experience <E>" after
+  "role" when E > 0, and T = L + R + E + U + F (spec 005 D21)._
 - **FR-006 (window state)**: The run state MUST keep the end time of the window of the last report that reached
   Telegram: the start time of that run (D4). Only a Telegram `ok` answer to a summary-only message or to a digest with summary lines MUST move it.
   A failed send, a manual `radar fetch`, a failure text (D10) and a run with the summary off MUST NOT move it.
