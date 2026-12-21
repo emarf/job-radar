@@ -143,3 +143,12 @@ describe('notion state (spec 003-applied-filter FR-006)', () => {
     expect(readState(dir).notion).toBeUndefined();
   });
 });
+
+describe('reportWindowEnd (spec 004-hourly-summary D4)', () => {
+  it('round-trips with and without the field', () => {
+    writeState(dir, { lastResult: 'ok' });
+    expect(readState(dir).reportWindowEnd).toBeUndefined();
+    writeState(dir, { reportWindowEnd: T(10).toISOString() });
+    expect(readState(dir).reportWindowEnd).toBe(T(10).toISOString());
+  });
+});
