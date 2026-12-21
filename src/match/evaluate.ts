@@ -28,17 +28,19 @@ export function recallOfFits(
 
 // Stores or replaces the candidate's label for a posting. A relabel keeps the original created_at,
 // so the label age (radar eval --since) stays honest.
+// spec 005-experience-fit D14: a label with no origin was not made blind, so it clears an old one.
 export async function setLabel(
   db: Db,
   postingId: number,
   label: Label,
   note: string | null,
+  origin: 'check-label' | 'check-answer' | null = null,
 ): Promise<void> {
   await db.query(
-    `INSERT INTO labels (posting_id, label, note) VALUES ($1, $2, $3)
+    `INSERT INTO labels (posting_id, label, note, origin) VALUES ($1, $2, $3, $4)
      ON CONFLICT (posting_id) DO UPDATE
-       SET label = EXCLUDED.label, note = EXCLUDED.note`,
-    [postingId, label, note],
+       SET label = EXCLUDED.label, note = EXCLUDED.note, origin = EXCLUDED.origin`,
+    [postingId, label, note, origin],
   );
 }
 

@@ -151,6 +151,21 @@ describe('evaluate', () => {
     ]);
   });
 
+  it('stores the origin, and a relabel without one clears it', async () => {
+    const stored = async () =>
+      (await db.query('SELECT origin, created_at FROM labels')).rows[0];
+    await setLabel(db, ids[0], 'no', null, 'check-label');
+    const first = await stored();
+    expect(first.origin).toBe('check-label');
+
+    await setLabel(db, ids[0], 'fit', null);
+
+    expect(await stored()).toEqual({
+      origin: null,
+      created_at: first.created_at,
+    });
+  });
+
   it('with since counts only labels created at or after it', async () => {
     await setLabel(db, ids[0], 'fit', null);
     await setLabel(db, ids[1], 'no', null);

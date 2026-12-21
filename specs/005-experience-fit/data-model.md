@@ -66,7 +66,7 @@ All take open postings of active companies, except the eval items.
 | Open question | `unsure` (D19)                                                                                       |
 | Label         | as New, and no label. Order `md5(id::text)` (R9)                                                     |
 | Eval items    | labels with origin `check-label` from `DESIGN_DATE` on, closed postings too                          |
-| Hard cases    | the newest 30 labels with origin `check-answer`, by `experience_at`                                  |
+| Hard cases    | the newest 30 labels with origin `check-answer`, by `experience_at`, closed postings too             |
 
 Backlog start: `COALESCE(first_check_at, now) - 14 days`. The count N is the size of the New selection (D21).
 
