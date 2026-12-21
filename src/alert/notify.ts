@@ -8,6 +8,7 @@ import {
   telegramText,
   type Digest,
   type FailingCompany,
+  type SummaryInput,
 } from './text.ts';
 
 export const SEND_TIMEOUT_MS = 15_000; // spec 001-apply-early D12
@@ -189,13 +190,14 @@ export function deliver(
   digest: Digest,
   failing: FailingCompany[],
   notes: string[] = [],
+  summary?: SummaryInput, // spec 004-hourly-summary D8: Telegram text only
 ): Promise<DeliveryReport> {
   return sendAll(
     c,
     digest.now,
     listFileHtml(digest, failing, notes),
     notificationText(digest),
-    telegramText(digest, failing, notes),
+    telegramText(digest, failing, notes, summary),
   );
 }
 

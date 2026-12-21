@@ -8,9 +8,12 @@ import {
   notificationText,
   notionFooterNotes,
   scrubToken,
+  summaryLines,
+  summaryOnlyText,
   telegramText,
   type Digest,
   type DigestPosting,
+  type SummaryInput,
 } from './text.ts';
 
 const now = new Date('2026-12-18T12:00:00Z');
@@ -348,5 +351,123 @@ describe('applied note (spec 003-applied-filter B3, D11, FR-010)', () => {
     ).toMatch(
       /Failing: Beta \(3\)\nNotion failed: applied postings not hidden\n1 company added$/,
     );
+  });
+});
+
+// spec 004-hourly-summary D8, FR-003, FR-004, FR-007
+const sum = (o: Partial<SummaryInput> = {}): SummaryInput => ({
+  since: new Date(2026, 11, 21, 13, 0),
+  companies: { ok: 118, failed: 2 },
+  counts: { total: 9, location: 4, role: 3, unclear: 1, fit: 1 },
+  hidden: 1,
+  notion: 'ok',
+  discovery: { kind: 'ok', added: 2, failedSources: [] },
+  ...o,
+});
+const at = new Date(2026, 11, 21, 14, 0);
+
+describe('summaryOnlyText', () => {
+  it('story 1 scenario 1: exact text', () => {
+    expect(summaryOnlyText(sum(), at)).toBe(
+      [
+        'job-radar 14:00: nothing new since 13:00',
+        'companies: 118 ok, 2 failed',
+        'new postings: 9 (location 4, role 3, unclear 1, fit 1)',
+        'fit, hidden as applied: 1',
+        'Notion: ok',
+        'discovery today: 2 added',
+      ].join('\n'),
+    );
+  });
+
+  it('scenario 2: zero postings, no hidden line', () => {
+    const out = summaryOnlyText(
+      sum({
+        counts: { total: 0, location: 0, role: 0, unclear: 0, fit: 0 },
+        hidden: 0,
+      }),
+      at,
+    );
+    expect(out).toContain('new postings: 0 (location 0, role 0');
+    expect(out).not.toContain('hidden');
+  });
+
+  it('hidden line stays out when Notion is off or failed, or hidden is null', () => {
+    for (const s of [
+      sum({ notion: 'off', hidden: 3 }),
+      sum({ notion: 'failed', hidden: 3 }),
+      sum({ hidden: null }),
+    ])
+      expect(summaryOnlyText(s, at)).not.toContain('hidden');
+    expect(summaryOnlyText(sum({ notion: 'off', hidden: null }), at)).toContain(
+      'Notion: off',
+    );
+  });
+
+  it('earlier day: start shows the date', () => {
+    expect(
+      summaryOnlyText(sum({ since: new Date(2026, 11, 20, 22, 40) }), at),
+    ).toMatch(/^job-radar 14:00: nothing new since 2026-12-20 22:40\n/);
+  });
+
+  it('discovery words', () => {
+    const d = (discovery: SummaryInput['discovery']) =>
+      summaryLines(sum({ discovery })).at(-1);
+    expect(d({ kind: 'not-run' })).toBe('discovery today: not run yet');
+    expect(d({ kind: 'failed' })).toBe('discovery today: failed');
+    expect(
+      d({ kind: 'ok', added: 0, failedSources: ['target list', 'HN'] }),
+    ).toBe('discovery today: 0 added, failed: target list, HN');
+  });
+
+  it('every line is one of the FR-003 lines', () => {
+    const allowed = [
+      /^companies: \d+ ok, \d+ failed$/,
+      /^new postings: \d+ \(location \d+, role \d+, unclear \d+, fit \d+\)$/,
+      /^fit, hidden as applied: \d+$/,
+      /^Notion: (ok|failed|off)$/,
+      /^discovery today: (not run yet|\d+ added(, failed: .+)?|failed)$/,
+      /^job-radar \d\d:\d\d: nothing new since (\d{4}-\d\d-\d\d )?\d\d:\d\d$/,
+    ];
+    for (const line of summaryOnlyText(sum(), at).split('\n'))
+      expect(
+        allowed.some((r) => r.test(line)),
+        line,
+      ).toBe(true);
+  });
+});
+
+describe('telegramText with a summary', () => {
+  it('summary follows the footer after "summary since"', () => {
+    const out = telegramText(
+      digest([post()]),
+      [{ name: 'Beta', count: 3 }],
+      [],
+      sum({ since: new Date(now.getTime() - 3_600_000) }), // same local day as the digest
+    );
+    expect(out).toMatch(
+      /Failing: Beta \(3\)\nsummary since \d\d:\d\d\ncompanies: 118 ok, 2 failed\n/,
+    );
+    expect(out.endsWith('discovery today: 2 added')).toBe(true);
+  });
+
+  it('60 long lines: inside 4096, summary whole, posting lines cut', () => {
+    const posts = Array.from({ length: 60 }, (_, i) =>
+      post({
+        title: 'T'.repeat(200) + i,
+        url: 'https://x.example/' + 'a'.repeat(300),
+      }),
+    );
+    const out = telegramText(digest(posts), [], [], sum());
+    expect(out.length).toBeLessThanOrEqual(4096);
+    expect(out).toMatch(/\nand \d+ more\n/);
+    expect(out.endsWith(summaryLines(sum()).join('\n'))).toBe(true);
+  });
+
+  it('without a summary the text is the old one', () => {
+    expect(telegramText(digest([post()]), [], [])).toBe(
+      telegramText(digest([post()]), [], [], undefined),
+    );
+    expect(telegramText(digest([post()]), [])).not.toContain('summary since');
   });
 });

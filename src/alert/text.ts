@@ -137,11 +137,69 @@ function failingLine(failing: FailingCompany[]): string {
   return footerLine(items, shown);
 }
 
+// spec 004-hourly-summary data-model: local type, the counts come from src/query/summary-counts.ts
+export type SummaryInput = {
+  since: Date;
+  companies: { ok: number; failed: number };
+  counts: {
+    total: number;
+    location: number;
+    role: number;
+    unclear: number;
+    fit: number;
+  };
+  hidden: number | null; // null = unknown; line left out when null or 0
+  notion: 'ok' | 'failed' | 'off';
+  discovery:
+    | { kind: 'not-run' }
+    | { kind: 'failed' }
+    | { kind: 'ok'; added: number; failedSources: string[] };
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const hhmm = (at: Date) => `${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+
+// spec 004-hourly-summary FR-003: HH:MM on the same local day, else YYYY-MM-DD HH:MM
+function startText(since: Date, now: Date): string {
+  const sameDay = since.toDateString() === now.toDateString();
+  return sameDay
+    ? hhmm(since)
+    : `${since.getFullYear()}-${pad2(since.getMonth() + 1)}-${pad2(since.getDate())} ${hhmm(since)}`;
+}
+
+// spec 004-hourly-summary FR-003, FR-004: fixed words and numbers only
+export function summaryLines(s: SummaryInput): string[] {
+  const c = s.counts;
+  const d = s.discovery;
+  return [
+    `companies: ${s.companies.ok} ok, ${s.companies.failed} failed`,
+    `new postings: ${c.total} (location ${c.location}, role ${c.role}, unclear ${c.unclear}, fit ${c.fit})`,
+    ...(s.notion === 'ok' && s.hidden !== null && s.hidden > 0
+      ? [`fit, hidden as applied: ${s.hidden}`]
+      : []),
+    `Notion: ${s.notion}`,
+    d.kind === 'not-run'
+      ? 'discovery today: not run yet'
+      : d.kind === 'failed'
+        ? 'discovery today: failed'
+        : `discovery today: ${d.added} added${d.failedSources.length ? `, failed: ${d.failedSources.join(', ')}` : ''}`,
+  ];
+}
+
+// spec 004-hourly-summary D8: no footer lines in a summary-only message
+export function summaryOnlyText(s: SummaryInput, now: Date): string {
+  return [
+    `job-radar ${hhmm(now)}: nothing new since ${startText(s.since, now)}`,
+    ...summaryLines(s),
+  ].join('\n');
+}
+
 // spec 001-apply-early D6, B6, FR-007, FR-015
 export function telegramText(
   digest: Digest,
   failing: FailingCompany[],
   notes: string[] = [],
+  summary?: SummaryInput,
 ): string {
   const header = `job-radar: ${plural(digest.postings.length)}`;
   const footer = footerText(failing, notes);
@@ -153,6 +211,12 @@ export function telegramText(
     const parts = [header, ...lines.slice(0, n)];
     if (n < lines.length) parts.push(`and ${lines.length - n} more`);
     if (footer) parts.push(footer);
+    // spec 004-hourly-summary D8, FR-007: the summary stays whole; posting lines are cut first
+    if (summary)
+      parts.push(
+        `summary since ${startText(summary.since, digest.now)}`,
+        ...summaryLines(summary),
+      );
     return parts.join('\n');
   };
   let n = lines.length;
@@ -208,9 +272,6 @@ ${
 </body></html>
 `;
 }
-
-const hhmm = (at: Date) =>
-  `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 
 // spec 001-apply-early D7: fixed texts, no error text
 export function failureText(kind: FailureKind, at: Date): string {
