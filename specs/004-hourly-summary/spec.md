@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Approved by Raman on 2026-12-21 (spec gate)
 
 **Input**: User description: "я хочу, чтобы у меня в telegram был отчет каждый час, когда мак активен, есть что-то
 новое или нет, отчет должен быть всегда". From the grill on 2026-12-21: every scheduled run sends one Telegram
@@ -525,8 +525,7 @@ flowchart LR
 ## Changes to Features 1 to 3
 
 This feature changes these rules of the earlier specs. Each change is named here so that the review can check it.
-The spec lane does not edit the earlier specs. After the spec gate, the plan lane adds a dated line to each changed
-rule, as spec 003 did for feature 1 FR-007.
+After the spec gate (2026-12-21), a dated line was added to each changed rule, as spec 003 did for feature 1 FR-007.
 
 - **Feature 1, FR-003**: reversed for Telegram while the summary is on. Proposed text: "A run that finds no digest
   candidates MUST send nothing to macOS. When the hourly summary is on (spec 004, D11), it MUST send the summary of
@@ -575,37 +574,17 @@ rule, as spec 003 did for feature 1 FR-007.
 - Company names, titles or links in a summary-only message.
 - The summary in the HTTP API, the MCP tools or `radar new`.
 
-## Open Points
+## Resolved Points
 
-- **OP1 (D10, failed runs)**: decision 1 says "every scheduled run". Should a failed run send a Telegram message every
-  hour?
-  - (a) No change: the failure alert of feature 1 at most once per 6 hours, nothing else. A long outage is silent after
-    the first alert.
-  - (b) As D10 says: the full alert when due, else the fixed failure text to Telegram only, every run.
-  - **Recommendation: (b).** It is the literal reading of decision 1, it adds no new text (the failure texts exist), and
-    macOS keeps the 6-hour rule. In a DarkWake the text does not reach Telegram and is dropped, like a summary.
-- **OP2 (constitution IV, hidden count)**: the count "fit, hidden as applied" is Raman's own application data in a
-  Telegram message.
-  - (a) Amend IV (MINOR, 2.1.0 → 2.2.0). Proposed text, after the sentence about the note: "A second exception: the
-    hourly summary MAY hold the count of postings that the applied filter hid, with no other tracker data. The other
-    summary numbers (fetch counts, posting counts by verdict, the Notion and discovery state) are counts and fixed words
-    about public postings and the radar's own work, and they need no exception." `CLAUDE.md` "Verifying" gets the
-    same addition: "… plus the note "already applied <date>, <status>" and the hidden-as-applied count of the hourly
-    summary." As the constitution's Governance section says, the amendment is a separate change after the spec gate,
-    and only Raman approves it.
-  - (b) Leave the hidden count out of Telegram. It shows only in `radar schedule status`. B3 then is not met.
-  - **Recommendation: (a).** Raman asked for the number (B3). It goes only to his own chat, as the note of spec 003
-    does, and it holds less than the note: no date, no status, no row.
-- **OP3 (NEW decisions)**: Raman must approve D4 to D11, or change them. The points that change behavior most are D8
-  (no footer lines in a summary-only message) and D7 (discovery shows the step of the previous run). The spec review
-  of 2026-12-21 made three of them exact: D4 (the window runs from run start to run start, so the times read "since
-  13:00"), D5 (the set is that of `listNewPostings`, because `radar new --since` takes no clock time) and D7 (the
-  same-day discovery retry of feature 2). Two smaller points to confirm:
-  - FR-009: when the count query fails in a run with no digest, that run sends nothing. This is the one gap in
-    "every run sends a report". **Recommendation: keep.** The count follows a database read that just worked, so the
-    case is rare, and a failure text would need a new kind.
-  - FR-008 (the "Hourly summary" status line) was not in the grill. **Recommendation: keep.** With
-    `HOURLY_SUMMARY=0` it is the only place that shows why no summary comes.
+Raman resolved all open points at the spec gate on 2026-12-21, with every recommendation. No point is open.
+
+- **OP1**: Resolved 2026-12-21, Raman: (b). D10 as written: a failed run sends the full failure alert when due, else the
+  fixed failure text to Telegram only, every run. macOS keeps the 6-hour rule.
+- **OP2**: Resolved 2026-12-21, Raman: (a). Constitution IV gets the proposed text (amendment 2.2.0, MINOR): the hourly
+  summary MAY hold the count of postings that the applied filter hid, with no other tracker data. `CLAUDE.md`
+  "Verifying" gets the same addition.
+- **OP3**: Resolved 2026-12-21, Raman: D4 to D11 are approved as written. FR-008 (the "Hourly summary" status line) is
+  kept. FR-009 (a run with no digest and a failed count query sends nothing) is kept.
 
 ## Success Criteria _(mandatory)_
 
