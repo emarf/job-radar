@@ -41,15 +41,17 @@ export function realTerminal(
       new Promise((resolve) => {
         if (closed) return resolve(null);
         const rl = createInterface({ input, output });
+        let answered = false;
+        // our own rl.close() ends here too; only a close without an answer means the input is closed
         rl.on('close', () => {
-          closed = true;
+          if (!answered) closed = true;
           resolve(null);
         });
         // in a terminal, readline takes Ctrl-C for itself: give it back to the process
         rl.on('SIGINT', () => process.kill(process.pid, 'SIGINT'));
         rl.question(`${question} `, (reply) => {
+          answered = true;
           resolve(reply);
-          rl.removeAllListeners('close');
           rl.close();
         });
       }),

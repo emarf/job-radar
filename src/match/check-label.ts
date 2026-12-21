@@ -1,4 +1,4 @@
-import { cleanField } from '../alert/text.ts';
+import { cleanField, UNSAFE } from '../alert/text.ts';
 import type { Db } from '../db.ts';
 import {
   listEvalItems,
@@ -10,10 +10,6 @@ import { DESIGN_DATE } from './check-input.ts';
 import { saveOwnerAnswer } from './experience-store.ts';
 import type { Label } from './evaluate.ts';
 import type { Terminal } from './terminal.ts';
-
-// the link is untrusted text, but the owner opens it, so it is never cut (cleanField cuts at 120)
-const UNSAFE_IN_LINK =
-  /[\p{Cc}\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/gu;
 
 // spec 005-experience-fit D14, research.md R9: the owner labels fresh postings blind, so only the title,
 // company, location and link are shown. The half that has fewer counted labels goes next; a tie takes the
@@ -46,7 +42,8 @@ export async function labelSession(
     if (!posting) break;
     const { company, title, location, url } = posting;
     for (const line of [title, company, location]) term.print(cleanField(line));
-    term.print(url.replace(UNSAFE_IN_LINK, ' '));
+    // the link is untrusted, but the owner opens it, so never cut (cleanField cuts at 120)
+    term.print(url.replace(UNSAFE, ' '));
     const reply = await askOne(term, 'Fit? [y / n / s]', ['y', 'n', 's']);
     if (reply === null) break;
     if (reply === 's') continue;

@@ -255,6 +255,27 @@ describe('the prompt and the calls', () => {
     expect(rows).toEqual([]);
   });
 
+  // B2, story 6 scenario 3
+  it('saves each verdict before the next call', async () => {
+    await posting('A', { seen: daysAgo(1) });
+    await posting('B', { seen: daysAgo(2) });
+    const stored: unknown[] = [];
+
+    await runCheck(db, terminal('y'), {
+      now: () => NOW,
+      withTransaction: (tx, fn) => fn(tx),
+      rubric: RUBRIC,
+      facts: FACTS,
+      run: async (...args) => {
+        stored.push(await experience());
+        return run(...args);
+      },
+      env: {},
+    });
+
+    expect(stored).toEqual([{}, { A: 'fits/check' }]);
+  });
+
   // story 6 scenarios 1, 3, 9; SC-006
   it('stops after two failed calls, keeps the work and offers the rest', async () => {
     for (let i = 0; i < 5; i++)

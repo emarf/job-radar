@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { acquireLock, releaseLock } from '../alert/state.ts';
-import { cleanField } from '../alert/text.ts';
+import { cleanField, UNSAFE } from '../alert/text.ts';
 import type { Db } from '../db.ts';
 import {
   listNewToCheck,
@@ -62,10 +62,6 @@ export function loadCheckInput(
   const { facts } = loadFacts(loadProfile(profilePath));
   return { rubric, facts };
 }
-
-// the link is untrusted text, but the owner opens it, so it is never cut (cleanField cuts at 120)
-const UNSAFE_IN_LINK =
-  /[\p{Cc}\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/gu;
 
 type Options = {
   now: () => Date;
@@ -169,7 +165,8 @@ async function ask(
 ): Promise<void> {
   for (const q of questions) {
     for (const line of [q.title, q.company]) term.print(cleanField(line));
-    term.print(q.url.replace(UNSAFE_IN_LINK, ' '));
+    // the link is untrusted, but the owner opens it, so never cut (cleanField cuts at 120)
+    term.print(q.url.replace(UNSAFE, ' '));
     term.print(q.reason); // cleaned when it was stored
     const reply = await askOne(term, 'Fit? [y / n / s]', ['y', 'n', 's']);
     if (reply === null) return;

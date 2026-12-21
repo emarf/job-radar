@@ -123,7 +123,8 @@ Setup, one time:
    No API key and none of your user settings must enter the call. A second call asks what else Claude Code sent. If
    that answer shows private data, stop.
 3. Run `pnpm radar facts` and read the list. No fact can hold a name, contacts or a client's secret. The list of
-   private words does not catch names.
+   private words does not catch names. The list shows only the first 140 characters of each fact, but the whole fact
+   goes to Anthropic. Read your fact files too.
 4. Copy `examples/rubric.example.md` to `rubric.md` and edit it. Git ignores `rubric.md`.
 5. Run `pnpm radar check label` and answer for about 30 postings. It shows no verdict, so the labels are your own.
 6. Run `pnpm radar check eval`. It must print `result: pass`: the check agrees with at least 80% of your labels and

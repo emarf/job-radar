@@ -147,6 +147,21 @@ describe('realTerminal', () => {
     expect(String(output.read())).toContain('Fit? ');
   });
 
+  // a readline that stays on the input echoes each later key once more
+  it('leaves no listener on the input between questions', async () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true });
+    const output = Object.assign(new PassThrough(), { isTTY: true });
+    const term = realTerminal(input, output);
+
+    for (let i = 0; i < 3; i++) {
+      const reply = term.ask('Fit?');
+      input.write('y\r');
+      expect(await reply).toBe('y');
+      expect(input.listenerCount('keypress')).toBe(0);
+      expect(String(output.read()).match(/y/g)).toHaveLength(1);
+    }
+  });
+
   // a stream that says it is a terminal puts readline in terminal mode, where it takes the keys itself
   it('passes Ctrl-C to the process, and gives null on Ctrl-D', async () => {
     const input = Object.assign(new PassThrough(), { isTTY: true });
