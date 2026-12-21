@@ -130,6 +130,32 @@ describe('search', () => {
     expect(titles(hits).filter((t) => t === 'Data Engineer')).toHaveLength(1);
   });
 
+  it('returns equally distant postings in id order', async () => {
+    const { rows } = await db.query<{ id: number }>(
+      `INSERT INTO postings (company_id, ats_job_id, title, description_text, url, content_hash,
+         location_verdict, first_seen_at, last_seen_at)
+       SELECT c.id, 'tie' || n, 'Tie ' || n, '', 'https://x/tie' || n, 'tie' || n, 'ok', now(), now()
+       FROM companies c, generate_series(1, 5) n WHERE c.board = 'test-co' RETURNING id`,
+    );
+    const ids = rows.map((r) => r.id).sort((a, b) => a - b);
+    // Same vector for all five, stored highest id first: without a tie-breaker that order leaks out.
+    for (const id of [...ids].reverse()) {
+      await db.query(
+        `INSERT INTO posting_embeddings (posting_id, content_hash, embedding, model)
+         SELECT $1, content_hash, embedding, model FROM posting_embeddings
+         WHERE posting_id = (SELECT id FROM postings WHERE ats_job_id = 'ui' AND company_id =
+           (SELECT id FROM companies WHERE board = 'test-co'))`,
+        [id],
+      );
+    }
+
+    const hits = await search(db, 'zzqx', {}, 50);
+
+    expect(
+      hits.filter((h) => h.title.startsWith('Tie ')).map((h) => h.postingId),
+    ).toEqual(ids);
+  });
+
   it('hides postings of inactive companies', async () => {
     await db.query(
       "UPDATE companies SET active = false WHERE board = 'test-co'",
