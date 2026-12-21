@@ -243,12 +243,14 @@ _When_: 2026-12-17. _Why_: Raman's choice: start with one hour. A 30-minute inte
 Telegram message (every posting with title, company, score and link, sorted by score). No alert when a run finds
 nothing new.**
 _When_: 2026-12-17. _Why_: one message per run keeps the alerts useful. A message per posting would be noise.
+_2026-12-21, spec 004: "No alert when a run finds nothing new" now holds for macOS only. Telegram gets the hourly summary (spec 004 D1)._
 
 **D7. Failures.** A whole-run failure (database or Docker down, network, crash, a stuck run: D16) sends one alert
 to both channels.
 The alert repeats at most once per 6 hours while the failure continues. One company that fails sends no alert.
 After 3 failed fetches in a row, that company appears in a footer line of the next digest.
 _When_: 2026-12-17. _Why_: a silent schedule is the worst outcome.
+_2026-12-21, spec 004 (D10, OP1 (b)): the failure alert keeps its 6-hour rule. While it is not due, each failed run sends the fixed failure text to Telegram only._
 
 **D8. Measure the lag.** Store `alerted_at` per posting. The digest shows the posting age (from `published_at`
 when the ATS gives it). `radar lag` reports the median and the worst time for publication → first seen → alerted
@@ -362,6 +364,7 @@ after a crash or a reboot without a timer.
   every hour and starts a missed run once after wake. `radar schedule off` MUST unload and remove that agent.
   `radar schedule status` MUST show whether the schedule is on, the last run time and its result, and whether
   Telegram is on. Running `on` twice MUST leave exactly one agent.
+  _2026-12-21, spec 004 (FR-008): `radar schedule status` shows one more line, the hourly summary state._
 - **B2**: A scheduled run MUST, in this order, fetch all active companies (the same fetch and sync as
   `radar fetch`), embed the new postings, score them with the current profile version from `profile.yaml`, and
   send the digest.
@@ -379,6 +382,7 @@ after a crash or a reboot without a timer.
   score that fit, then a line "and K more". The bot token and the chat id MUST come from `.env`. If one of them is
   missing, the run MUST send only the macOS notification, and `radar schedule status` MUST say that Telegram is
   off. `radar notify test` MUST send a test alert to both channels and report the result for each.
+  _2026-12-21, spec 004 (D8, FR-007): a digest message ends with the summary lines. The "and K more" rule cuts posting lines first._
 - **B7**: The run MUST NOT start Docker. If the database is not reachable, the failure alert MUST say to start it
   (`pnpm run db:up`), with the repeat rule of D7.
 - **B8**: Two runs MUST never overlap. The lock MUST hold the process id and the start time of its holder (D16).
@@ -398,18 +402,21 @@ after a crash or a reboot without a timer.
   postings, with "no score" in place of the number.
 - **FR-003**: A run that finds no digest candidates MUST send nothing. The failing-company footer alone MUST NOT
   trigger a digest (D11).
+  _2026-12-21, spec 004 (D1, D11): reversed for Telegram while the hourly summary is on. A run with no digest candidates sends the summary to Telegram. macOS still gets nothing, and footer lines alone still trigger no digest._
 - **FR-004**: A whole-run failure (D11) MUST send a failure alert to every channel that is on, unless the last
   failure alert went out less than 6 hours before. The run MUST record the time of each failure alert that at
   least one channel delivered (D12). A recorded time in the future (the clock moved back) MUST count as more than
   6 hours before.
 - **FR-005**: The run state (last run start and end, result, failure kind, last failure alert time, last delivery
   error per channel, and the run lock) MUST be readable and writable when the database is down.
+  _2026-12-21, spec 004 (FR-006, FR-014): the run state also holds the report window end. The Telegram delivery entry also records the result of a summary-only message and of a failure text._
 - **FR-006**: Every channel MUST treat posting text as described in D10.
 - **FR-007**: Telegram messages MUST hold only posting title, company, score, age and link, the "and K more"
   line, the failing-company footer, the note "already applied <date>, <status>", the footer line "Notion failed:
   applied postings not hidden" (D11 of spec 003), or the fixed failure and test texts. They MUST hold no profile
   data, no fact text, no CV data, no error text and no file paths.
   _Changed 2026-12-19 by spec 003 (OP5 (a), constitution 2.1.0): the note and the D11 line._
+  _Changed 2026-12-21 by spec 004 (OP2 (a), constitution 2.2.0): the first lines and summary lines of spec 004 FR-003, with the count of postings hidden as applied._
 - **FR-008**: `radar lag` MUST accept `--since <window>` in the format of `radar new` (`12h`, `2d`, `1w`), default
   `7d`. It MUST use postings with `alerted_at` in that window, except postings marked as alerted by D9.
 - **FR-009**: `radar lag` MUST print the count of postings, and the median and the worst value for publication →

@@ -57,6 +57,7 @@ and fake channels. Check which postings the digest holds, and that `alerted_at` 
    note. Only the URL rule applies to a row that has an ATS URL (D4, OP3).
 5. **Given** the only digest candidates of a run are hidden by rows with status "In progress", **When** the run makes the
    digest, **Then** no digest goes out (feature 1, FR-003), **And** the run result is "nothing-new".
+   _2026-12-21, spec 004: no digest still goes out and the result stays "nothing-new". Telegram now gets the summary._
 6. **Given** the Notion settings in `.env` are empty, **When** a scheduled run starts, **Then** the radar sends no
    request to Notion, the digest is the same as before this feature, **And** `radar schedule status` shows
    "Notion: off" (B1).
@@ -169,6 +170,7 @@ state and the footer.
    its state and logs, **Then** neither `state.json`, the console output, nor the digest holds `secret_abc` (FR-006).
 5. **Given** a read that fails, and no new candidate, **When** the run ends, **Then** no digest goes out. The footer line
    alone never triggers a digest (feature 1, FR-003).
+   _2026-12-21, spec 004: no digest still goes out. Telegram now gets the summary, with the Notion line "Notion: failed"._
 6. **Given** Raman runs `radar fetch` by hand, **When** it ends, **Then** it read Notion once, stored the copy on
    success, and updated the Notion line of `radar schedule status`, **And** it sent no alert, **And** its console
    output is the same as before this feature (feature 1 B4, feature 2 FR-012).
@@ -224,6 +226,7 @@ orchestrator). The text below is the final one. The bold text of D1 to D5 follow
 **D1. No minimum count and no filler.** When nothing new fits, nothing is sent. Feature 1 FR-003 stays. The "at least
 5" request is dropped.
 _When_: 2026-12-19. _Why_: Raman: "если нет так нет".
+_2026-12-21, spec 004 (D1): its second and third sentences are replaced for Telegram while the hourly summary is on: a run with nothing new that fits sends the summary. "No minimum count and no filler" stays: a summary holds no posting._
 
 **D2. Before any rule change, a read-only lane (T32) audits false drops by the location and role rules.** This
 feature changes no rule.
@@ -363,6 +366,7 @@ The 60-second limit keeps the run far from the stuck-lock limit of feature 1 (D1
   text from Notion. The note in the Telegram line needs the amendment of OP5.
 - **FR-011 (hidden postings)**: A hidden posting MUST NOT count as a candidate: a run whose only candidates are hidden
   sends no digest. The radar MUST NOT set `alerted_at` of a hidden posting (D6).
+  _2026-12-21, spec 004: still no digest. Telegram now gets the summary._
 - **FR-012 (`radar new` output)**: `radar new` MUST keep its name, inputs and current lines (constitution, "What Must
   Not Change" item 8), add the mark of B5 to each matched posting (the status in lower case; `[applied: <date>]` with an
   empty Status; no date part without an Applied date), and add one line after the count line (story 3, scenario 3).
