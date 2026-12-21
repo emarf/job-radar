@@ -13,7 +13,7 @@ import {
   type FetchFn,
   type Runner,
 } from './notify.ts';
-import type { Digest } from './text.ts';
+import type { Digest, SummaryInput } from './text.ts';
 
 const now = new Date('2026-12-18T12:00:00Z');
 const digest: Digest = {
@@ -235,6 +235,39 @@ describe('deliver (D12)', () => {
       .calls[0]![1] as string[];
     const file = new URL(argv[argv.indexOf('-open') + 1]!).pathname;
     expect(readFileSync(file, 'utf8')).toContain('2 companies added');
+  });
+
+  // spec 004-hourly-summary D8: summary goes to Telegram only
+  it('summary: Telegram text has it, notification and list file do not', async () => {
+    const summary: SummaryInput = {
+      since: new Date(now.getFullYear(), now.getMonth(), now.getDate()), // local midnight: same local day in every time zone
+      companies: { ok: 1, failed: 0 },
+      counts: { total: 0, location: 0, role: 0, unclear: 0, fit: 0 },
+      hidden: null,
+      notion: 'off',
+      discovery: { kind: 'not-run' },
+    };
+    const run = async (s?: SummaryInput) => {
+      const c = chans();
+      await deliver(c, digest, [], [], s);
+      const argv = (c.runner as unknown as ReturnType<typeof vi.fn>).mock
+        .calls[0]![1] as string[];
+      const file = new URL(argv[argv.indexOf('-open') + 1]!).pathname;
+      const body = JSON.parse(
+        (c.fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1]
+          .body,
+      ).text as string;
+      return {
+        argv: argv.slice(0, argv.indexOf('-open')),
+        html: readFileSync(file, 'utf8'),
+        body,
+      };
+    };
+    const [a, b] = [await run(), await run(summary)];
+    expect(b.body).toMatch(/\nsummary since \d\d:\d\d\n/);
+    expect(a.body).not.toContain('summary since');
+    expect(b.argv).toEqual(a.argv);
+    expect(b.html).toBe(a.html);
   });
 
   it('Telegram down, Mac fine: delivered', async () => {
