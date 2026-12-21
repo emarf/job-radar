@@ -54,6 +54,7 @@ export type RunState = {
   delivery?: { mac?: Delivery; telegram?: Delivery };
   discovery?: DiscoveryState;
   notion?: NotionState;
+  reportWindowEnd?: string; // spec 004-hourly-summary D4: ISO end of the last report window that reached Telegram; old files have none
 };
 
 export type LockInfo = { pid: number; startedAt: string };
