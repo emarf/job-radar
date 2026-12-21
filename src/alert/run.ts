@@ -254,7 +254,12 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       ][]) {
         const bad = r.result === 'failed' || r.result === 'missing';
         // a source that already failed earlier today was counted once: no second failed day
-        const counted = sameDay && pending(prev.sources[name]);
+        // retry marks a carried-over yesterday result (catch path) or an ok target: not counted today
+        const was = prev.sources[name];
+        const counted =
+          sameDay &&
+          (was?.result === 'failed' || was?.result === 'missing') &&
+          was.retry !== true;
         sources[name] = {
           ...r,
           failedDays: !bad
@@ -272,7 +277,20 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       };
     } catch {
       // SC-004: no failure alert, same run result; spec 002-more-companies D7: status shows the failure
-      next = { ...prev, day: today, stepFailed: today };
+      // a new day starts without yesterday's results: only its failed sources stay, marked retry, so the
+      // next attempt reads every source and counts the failed day itself (their failedDays carry over)
+      const carried = Object.fromEntries(
+        Object.entries(prev.sources)
+          .filter(([, r]) => r.result === 'failed' || r.result === 'missing')
+          .map(([n, r]) => [n, { ...r, retry: true }]),
+      );
+      next = {
+        ...prev,
+        day: today,
+        stepFailed: today,
+        addedToday,
+        ...(!sameDay && { sources: carried }),
+      };
     }
     writeState(deps.folder, { ...readState(deps.folder), discovery: next });
   }

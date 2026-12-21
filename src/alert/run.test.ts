@@ -858,6 +858,43 @@ describe('discovery in the scheduled run', () => {
       await run();
       expect(runDiscovery).toHaveBeenCalledTimes(2);
     });
+
+    it('a target source that ended ok with retry and then fails counts one failed day', async () => {
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('ok', 0, {
+          target: { at: 'x', result: 'ok', failedDays: 0, retry: true },
+        }),
+      );
+      now = at(9, 5);
+      await run();
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('ok', 0, {
+          target: { at: 'x', result: 'failed', failedDays: 1 },
+        }),
+      );
+      now = at(10, 5);
+      await run();
+      expect(state().discovery.sources.target.failedDays).toBe(1);
+    });
+
+    it('a first attempt of a new day that throws does not carry yesterday as today', async () => {
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('failed', 0, { jobicy: jobicyOk }),
+      );
+      now = at(9, 5);
+      await run();
+      vi.mocked(runDiscovery).mockRejectedValueOnce(new Error('db'));
+      now = new Date(2026, 11, 19, 9, 5);
+      await run();
+      expect(state().discovery.stepFailed).toBe('2026-12-19');
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('failed', 0, { jobicy: jobicyOk }),
+      );
+      now = new Date(2026, 11, 19, 10, 5);
+      await run();
+      expect(vi.mocked(runDiscovery).mock.calls[2][1].skip).toEqual([]); // jobicy was not read today
+      expect(state().discovery.sources.hn.failedDays).toBe(2); // yesterday's and today's
+    });
   });
 
   it('a company dropped in this run is not in the digest or the failing footer (D10)', async () => {
