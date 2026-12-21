@@ -1,5 +1,12 @@
 <!--
 Sync impact report
+Version: 2.2.0 -> 3.0.0 (MAJOR). Amended 2026-12-21, approved by Raman at the spec gate of spec 005.
+Changed: IV (two more exceptions: the experience check MAY send the rubric, facts and posting text to Anthropic
+through `claude -p`, and a digest line MAY hold its one-line reason; only the check calls an LLM; new "Why" sentence),
+II (out-of-date sentence about `setLabel` and `radar eval` replaced), XI (`verdict` also holds the experience verdict;
+one query reads `location_verdict`).
+Also changed outside this file: CLAUDE.md "Verifying", specs/001 to specs/004 (dated lines).
+Earlier report:
 Version: 2.1.0 -> 2.2.0 (MINOR). Amended 2026-12-21, approved by Raman at the spec gate of spec 004.
 Changed: IV (one more exception: the hourly summary MAY hold the count of postings that the applied filter hid;
 the other summary numbers need no exception).
@@ -28,13 +35,11 @@ Why: a reviewer can run a test or an eval again, but cannot check a claim that s
 
 ### II. AI Changes Need Fresh Labels
 
-This principle covers a change to embeddings, scoring, search ranking, or the role, location or
-needs rules. Such a change is judged on labels made after its design, not on the 107 old labels. The
-PR MUST name that label set: its count and its `created_at` cutoff. Lanes have no real database, so
-the owner runs the eval on that label set only. The PR MUST record the result and how the set was
-limited (`pnpm radar eval` has no label filter now). `setLabel` sets `created_at = now()` when a label
-changes (`evaluate.ts`), so a `created_at` cutoff counts relabeled old postings as fresh. The PR MUST
-name the relabeled postings or exclude them.
+This principle covers a change to embeddings, scoring, search ranking, or the role, location or needs rules.
+Such a change is judged on labels made after its design, not on the 107 old labels. The PR MUST name that
+label set: its count and its `created_at` cutoff. Lanes have no real database, so the owner runs the eval on
+that label set only. The PR MUST record the result and how the set was limited (`radar eval --since`).
+`setLabel` keeps `created_at` when a label changes, so a relabeled old posting stays old.
 
 Why: the current rule lists grew from the old labels, so a score on them shows a fit to old data.
 
@@ -54,27 +59,36 @@ injection.
 
 ### IV. No Secrets or Personal Data to an API
 
-An outbound request MUST NOT carry a secret or personal data (the owner's or another person's),
-with one exception. A credential from `.env` MUST go only to the service that issued it (the
-Telegram bot token goes to `api.telegram.org`, the Notion integration token goes to `api.notion.com`). Code MUST NOT log it, put it in an error message, or
-put it in a URL that is logged. It MUST NOT go to any other host. The owner's Telegram chat id MAY go
-to Telegram. A message MUST hold public posting data only: no profile, CV or evidence text. One
-exception: a digest line MAY hold the note "already applied <date>, <status>": the date and the status option
-of the owner's own application, with no other tracker text. A second exception: the
-hourly summary MAY hold the count of postings that the applied filter hid, with no other tracker data. The other
-summary numbers (fetch counts, posting counts by verdict, the Notion and discovery state) are counts and fixed words
-about public postings and the radar's own work, and they need no exception.
+An outbound request MUST NOT carry a secret or personal data (the owner's or another person's), with two
+exceptions. First, a credential from `.env` MUST go only to the service that issued it (the Telegram bot token
+goes to `api.telegram.org`, the Notion integration token goes to `api.notion.com`). Code MUST NOT log it, put
+it in an error message, or put it in a URL that is logged. It MUST NOT go to any other host. The owner's
+Telegram chat id MAY go to Telegram. Second, the experience check (`radar check` and its eval) MAY send to
+Anthropic, through Claude Code (`claude -p`, on the owner's subscription), only these: the rubric file, the
+facts that `loadFacts` returns (never a fact with a private marker), and the stored text of a posting as its
+company published it, which can name a contact person. It MUST run only when the owner starts it in a terminal
+and confirms it, never on a schedule. It MUST NOT send the owner's name, contacts, CV files, labels, Notion
+rows or a value from `.env`. A message MUST hold public posting data only: no profile, CV or evidence text.
+One exception: a digest line MAY hold the note "already applied <date>, <status>": the date and the status
+option of the owner's own application, with no other tracker text. A second exception: the hourly summary MAY
+hold the count of postings that the applied filter hid, with no other tracker data. The other summary numbers
+(fetch counts, posting counts by verdict, the Notion and discovery state) are counts and fixed words about
+public postings and the radar's own work, and they need no exception. A third exception: a digest line MAY
+hold the one-line reason of the experience check (at most 120 characters). It can name the owner's skills and
+years of experience, with no other profile, CV or evidence text.
 
-Now the radar sends GET requests to public ATS endpoints, downloads the embedding model, and sends
-alerts to Telegram. Discovery also sends GET requests to the HN Firebase API, the Algolia HN Search
-API, the Jobicy API and the We Work Remotely RSS feed. These requests use fixed search keywords from
-config only, never profile, CV or evidence text. It also reads the owner's Notion data source "Job
-Applications 2026" at `api.notion.com` with read-only calls. These requests carry only the token, the data
-source id, a page cursor and fixed query options. It calls no LLM. It holds two credentials: the Telegram
+Now the radar sends GET requests to public ATS endpoints, downloads the embedding model, and sends alerts to
+Telegram. Discovery also sends GET requests to the HN Firebase API, the Algolia HN Search API, the Jobicy API
+and the We Work Remotely RSS feed. These requests use fixed search keywords from config only, never profile,
+CV or evidence text. It also reads the owner's Notion data source "Job Applications 2026" at `api.notion.com`
+with read-only calls. These requests carry only the token, the data source id, a page cursor and fixed query
+options. The scheduled run and `radar fetch` call no LLM. Only the experience check does, through Claude Code,
+which uses its own sign-in. The radar holds no Anthropic credential. It holds two credentials: the Telegram
 bot token and the Notion integration token.
 
-Why: the radar itself sends the owner's profile and other people's data to no API. The MCP client
-gets profile facts: `match_context` passes their text, and `new_matches` passes their headings.
+Why: the owner's evidence goes only to Anthropic, only when the owner asks, and other people's data goes
+nowhere except as a part of public posting text. The MCP client gets profile facts: `match_context` passes
+their text, and `new_matches` passes their headings.
 
 ### V. One Idea per Change
 
@@ -131,9 +145,12 @@ Why: a database that applied a file does not run it again, so an edit gives two 
 
 A query that hides dropped postings MUST filter on the generated column `verdict`, never on
 `role_reason` or `location_verdict`. In code, only `syncCompany` writes `role_reason` and `location_verdict`.
+`verdict` also holds the experience verdict (spec 005, D11), which only the experience check and the owner's answers
+write. One exception: the query that selects postings for the check, its label session and the count of unchecked
+postings reads `location_verdict`, because `verdict` hides the title drops that the check must see.
 
-Why: Postgres computes `verdict` from both rules, so a query cannot apply one rule and forget the
-other (migration 0008).
+Why: Postgres computes `verdict` from both rules and the experience verdict, so a query cannot apply one rule
+and forget the other (migration 0008).
 
 ### XII. One Shape for Every ATS Adapter
 
@@ -263,4 +280,4 @@ say so by name, and the reviewer checks that the spec says so.
   - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
 - For day-to-day guidance, read `CLAUDE.md` and `README.md`.
 
-**Version**: 2.2.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-21
+**Version**: 3.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-21

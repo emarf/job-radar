@@ -3,6 +3,10 @@
 All times are local. `<start>` is `HH:MM` on the same local day as the run, else `YYYY-MM-DD HH:MM`. These texts hold
 only fixed words, numbers, local times and the fixed source names (FR-004).
 
+_2026-12-21, spec 005 (D21): the summary lines get "not checked by experience: <N>" after "fit, hidden as applied" and
+before the Notion line, also when N is 0. The line "new postings" gets the part "experience <E>" after "role" when E is above
+zero._
+
 ## Summary-only message (no digest candidate)
 
 ```text
