@@ -48,7 +48,9 @@ agreed. That workspace stays for interview prep; this project is worked on separ
   (profile, evidence base, postings, target-companies list). The repo ships example files only.
 - Pay, residence-permit and other private notes from his profile are never turned into facts or returned by a tool.
 - No scraping of sites without a public API (LinkedIn, justjoin.it, pracuj.pl). No LinkedIn automation of any kind.
-- No LLM calls inside the radar and no Claude API key: explanations are written by Claude Code through MCP.
+- No Claude API key. The one LLM call inside the radar is `radar check`: Raman starts it by hand, and it uses
+  `claude -p` on his subscription (specs/005-experience-fit, since 2026-12-21). The hourly run calls no LLM.
+  Explanations are written by Claude Code through MCP.
 - Commits: explicit `git add <paths>`, never `git add -A`; don't push unless he asks.
 
 ### Where things are
@@ -320,7 +322,7 @@ Migrations are `db/migrations/000N_name.sql`, applied with `pnpm db:migrate up` 
 - Repo: `~/work/job-radar`, public later. Never commit `companies.yaml`, `profile.yaml`, `.env`, or any file copied from `cv_improver/career/`.
 - No scraping of sites without a public API (justjoin.it, LinkedIn, pracuj.pl).
 - At most one listing fetch per company per run, plus the detail and paging requests that fetch needs; runs are manual (CLI).
-- No LLM calls inside the radar; no Claude API key.
+- No LLM calls inside the radar, except `radar check`, which only Raman starts. No Claude API key.
 - Pay, residence-permit and other private notes are never chunked, stored as facts, or returned by a tool.
 - Location verdicts: `ok` for Warsaw (any mode) or remote from Poland/EU; `drop` for on-site/hybrid elsewhere, "US only"/US time zones, or a required language he does not speak; `unclear` when the posting says nothing.
 - Plain SQL with `pg`; no ORM.

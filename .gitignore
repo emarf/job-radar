@@ -2,6 +2,6 @@
 .env
 companies.yaml
 profile.yaml
-rubric.md
+/rubric.md
 
 node_modules/

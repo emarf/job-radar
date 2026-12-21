@@ -22,7 +22,7 @@ const FIELD_MAX = 120;
 
 // spec 001-apply-early D10: control chars, line breaks, tabs, direction marks → one space; cut to 120.
 // Covers C0/C1 controls, U+2028/2029, bidi marks (U+200E/F, U+202A-E, U+2066-9, U+061C).
-const UNSAFE =
+export const UNSAFE =
   /[\p{Cc}\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/gu;
 export function cleanField(text: string): string {
   const one = text.replace(UNSAFE, ' ');
