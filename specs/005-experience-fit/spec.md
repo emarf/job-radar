@@ -278,7 +278,8 @@ stop dropping postings silently.** The location rule stays.
 _When_: 2026-12-21. _Why_: Raman: "check all new ones with a fitting location".
 
 **D3. The check runs with `claude -p` on Raman's subscription, with no API key. It runs only when Raman starts it, never
-on the hourly schedule.** The hourly reports stay every hour. Constitution IV needs an amendment (OP1).
+on the hourly schedule.** The hourly reports stay every hour. Constitution IV needed an amendment for this. It was
+amended in 3.0.0 on 2026-12-21 (OP1).
 _When_: 2026-12-21. _Why_: Raman: "checks must run under my control when I need them; reports always (hourly), checks
 when I need".
 
