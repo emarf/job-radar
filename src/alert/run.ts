@@ -13,6 +13,7 @@ import type { AppliedRow } from '../collect/applied-types.ts';
 import { loadProfile } from '../match/profile.ts';
 import { matchAll } from '../match/match.ts';
 import { listDigestCandidates, listFailingCompanies } from '../query/digest.ts';
+import { countWindow, listWindowFit } from '../query/summary-counts.ts';
 import { markAlerted } from './alerted.ts';
 import { refreshApplied } from './applied-refresh.ts';
 import {
@@ -25,6 +26,12 @@ import {
   type FetchFn,
   type Runner,
 } from './notify.ts';
+import {
+  countHidden,
+  discoverySummary,
+  reportWindow,
+  summaryOn,
+} from './summary.ts';
 import {
   acquireLock,
   failureAlertDue,
@@ -40,7 +47,9 @@ import {
   failureText,
   notionFooterNotes,
   scrubToken,
+  summaryOnlyText,
   type FailureKind,
+  type SummaryInput,
 } from './text.ts';
 
 export type RunDeps = {
@@ -361,13 +370,52 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         failureKind: null,
         lastError: null,
       };
+      // spec 004-hourly-summary FR-001, FR-009: a failed build means no summary, never a failed run
+      let summary: SummaryInput | undefined;
+      if (summaryOn(deps.env) && tg.on) {
+        try {
+          const { start, end } = reportWindow(base, now);
+          const notionState = applied.status;
+          const [counts, fit] = await Promise.all([
+            countWindow(db, start, end),
+            listWindowFit(db, start, end),
+          ]);
+          summary = {
+            since: start,
+            companies: { ok: companies.length - failed, failed }, // D6
+            counts,
+            hidden: notionState === 'ok' ? countHidden(fit, rows) : null,
+            notion: notionState,
+            discovery: discoverySummary(base.discovery, now),
+          };
+        } catch {
+          console.error('hourly summary failed; the run goes on');
+        }
+      }
       if (candidates.length === 0) {
         // FR-003: nothing new, nothing sent; a footer alone never triggers a digest
-        writeState(deps.folder, {
+        const next: RunState = {
           ...base,
           lastRunEndedAt: deps.now().toISOString(),
           lastResult: 'nothing-new',
-        });
+        };
+        if (summary && tg.on) {
+          // spec 004-hourly-summary D2, D3, D9: Telegram only; the window moves only when Telegram accepted it
+          const sent = await sendTelegram(
+            deps.fetch as unknown as FetchFn,
+            tg.config,
+            summaryOnlyText(summary, now),
+          );
+          next.delivery = {
+            ...base.delivery,
+            telegram: {
+              at: now.toISOString(),
+              error: sent.ok ? null : sent.error,
+            },
+          };
+          if (sent.ok) next.reportWindowEnd = now.toISOString();
+        }
+        writeState(deps.folder, next);
         await dailyDiscovery(db, yaml, profile.spokenLanguages);
         return { result: 'nothing-new' };
       }
@@ -388,6 +436,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
             : []),
           ...discoveryNotes(base.discovery), // spec 002-more-companies B9, FR-005
         ],
+        summary,
       );
       if (report.anyDelivered) {
         // D12: every posting of the digest, also the ones behind "and K more"
@@ -410,6 +459,9 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
           ? null
           : clean(report.mac.error ?? report.telegram?.error ?? 'delivery'),
         delivery: delivery(report),
+        // spec 004-hourly-summary D4, D9: only a delivered Telegram text moves the window
+        ...(summary &&
+          report.telegram?.ok && { reportWindowEnd: now.toISOString() }),
         // B9: the added line shows once; only a delivered digest has shown it
         ...(report.anyDelivered &&
           base.discovery && {
