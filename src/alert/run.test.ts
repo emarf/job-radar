@@ -17,6 +17,7 @@ import { connect } from '../db.ts';
 import { dropDueCompanies } from '../collect/autodrop.ts';
 import { runDiscovery } from '../collect/discover.ts';
 import { matchAll } from '../match/match.ts';
+import { saveCheckVerdict } from '../match/experience-store.ts';
 import { guardManualFetch, runScheduled, type RunDeps } from './run.ts';
 
 vi.mock('../enrich/embed.ts', () => ({ embedPending: vi.fn(async () => 0) }));
@@ -181,6 +182,18 @@ const alerted = async () =>
       'SELECT title FROM postings WHERE alerted_at IS NOT NULL AND NOT alert_baseline ORDER BY title',
     )
   ).rows.map((r) => r.title);
+// stores a "fits" verdict on one posting that an earlier run fetched
+const setFits = async (title: string) => {
+  const { rows } = await db.query('SELECT id FROM postings WHERE title = $1', [
+    title,
+  ]);
+  await saveCheckVerdict(
+    db,
+    rows[0].id,
+    { verdict: 'fits', reason: 'React work matches', fingerprint: 'f' },
+    now,
+  );
+};
 const later = (h: number) => (now = new Date(T0.getTime() + h * H));
 
 beforeEach(async () => {
@@ -251,6 +264,20 @@ describe('digest', () => {
     expect(telegramSent).toHaveLength(1);
     expect(macSent).toHaveLength(1);
     expect(state().lastResult).toBe('nothing-new');
+  });
+
+  // spec 005-experience-fit story 1 scenario 1, story 3 scenario 6, B5
+  it('a title-dropped posting that fits is sent once with its reason', async () => {
+    boards.acme = ['Base 0.1', 'R 0.9'];
+    await run();
+    expect(telegramSent).toHaveLength(0);
+    await setFits('R 0.9');
+    expect(await run()).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('R 0.9');
+    expect(telegramSent[0]).toContain('fits: React work matches');
+    expect(telegramSent[0]).not.toContain('not checked');
+    expect(await run()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(1);
   });
 
   it('a changed hash does not list an alerted posting again; a manual sync leaves alerted_at null', async () => {
@@ -954,6 +981,17 @@ describe('applied filter in the scheduled run', () => {
     expect(telegramSent[0]).not.toContain('A 0.9');
     expect(telegramSent[0]).toContain('1 new posting');
     expect(await alerted()).toEqual(['B 0.8']);
+  });
+
+  // spec 005-experience-fit story 1 scenario 7, B6
+  it('a posting that fits stays hidden while its row is In progress', async () => {
+    boards.acme = ['Base 0.1', 'R 0.9'];
+    await runN();
+    await setFits('R 0.9');
+    notion = { rows: [row('R 0.9', 'In progress')] };
+    expect(await runN()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(0);
+    expect(await alerted()).toEqual([]);
   });
 
   it('hides by Posting URL, and the board is part of the match (scenario 11)', async () => {
