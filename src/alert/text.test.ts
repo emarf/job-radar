@@ -443,7 +443,9 @@ describe('telegramText with a summary', () => {
       digest([post()]),
       [{ name: 'Beta', count: 3 }],
       [],
-      sum({ since: new Date(now.getTime() - 3_600_000) }), // same local day as the digest
+      sum({
+        since: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+      }), // local midnight: same local day as the digest in every time zone
     );
     expect(out).toMatch(
       /Failing: Beta \(3\)\nsummary since \d\d:\d\d\ncompanies: 118 ok, 2 failed\n/,

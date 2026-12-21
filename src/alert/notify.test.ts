@@ -240,7 +240,7 @@ describe('deliver (D12)', () => {
   // spec 004-hourly-summary D8: summary goes to Telegram only
   it('summary: Telegram text has it, notification and list file do not', async () => {
     const summary: SummaryInput = {
-      since: new Date(now.getTime() - 3_600_000),
+      since: new Date(now.getFullYear(), now.getMonth(), now.getDate()), // local midnight: same local day in every time zone
       companies: { ok: 1, failed: 0 },
       counts: { total: 0, location: 0, role: 0, unclear: 0, fit: 0 },
       hidden: null,
