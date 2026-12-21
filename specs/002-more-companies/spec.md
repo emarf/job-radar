@@ -302,6 +302,7 @@ discovery failure never fails the fetch run and sends no failure alert. `radar s
 that fails 3 days in a row gets a digest footer line.
 _When_: 2026-12-18. _Why_: the sources change slowly (HN once a month, the feeds a few items a day). The scheduled run
 already exists, so discovery needs no second launchd agent.
+_Amended 2026-12-21: a step with a failed source is retried in the next scheduled runs of the same day; Raman._
 
 **D8 (NEW). The discovered list and its memory live in the database. The scheduled run and the manual `radar fetch`
 both fetch `companies.yaml` plus the active discovered companies.** The list holds each added company with its
@@ -420,6 +421,11 @@ the 90 days or more would be new, and up to 3 months of old postings would reach
 - **FR-001**: The daily trigger MUST follow D7 and D10. It runs in the first scheduled run after 09:00 local time that
   has no whole-run failure, once per local day, after the digest step. It stops after 20 minutes, or 50 minutes after
   the run started, whichever comes first.
+  _Amended 2026-12-21 (D7)_: when a source result is failed or missing, or target-list probes got no answer, the next
+  scheduled runs of the same local day run the step again until every source is ok, none or off, or the day ends.
+  Sources that succeeded today are not read again. The 20-company cap counts across all attempts of the day. A source
+  that fails and then succeeds the same day ends the day as ok and adds no failed day. A manual `radar fetch` does not
+  run discovery.
 - **FR-002**: A discovery failure MUST NOT change the run result, MUST NOT send a failure alert, and MUST NOT stop the
   digest. A failure of one source MUST NOT stop the other sources. A source fails when its request fails or its answer
   cannot be read. A probe failure for one company is not a source failure.

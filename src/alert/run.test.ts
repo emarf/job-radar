@@ -753,6 +753,113 @@ describe('discovery in the scheduled run', () => {
     expect(state().discovery.sources.hn.failedDays).toBe(0);
   });
 
+  // spec 002-more-companies D7 (amended 2026-12-21): a step with a failed source is retried the same day
+  describe('retry of a failed step the same day', () => {
+    const res = (
+      hn: 'failed' | 'ok',
+      added = 0,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      added,
+      sources: {
+        hn: { at: 'x', result: hn, failedDays: hn === 'failed' ? 1 : 0 },
+        ...extra,
+      },
+    });
+    const jobicyOk = { at: 'x', result: 'ok' as const, failedDays: 0 };
+
+    it('a failed first attempt and an ok second attempt end the day as ok, no failed day', async () => {
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('failed', 0, { jobicy: jobicyOk }),
+      );
+      now = at(9, 5);
+      await run();
+      expect(state().discovery.sources.hn.failedDays).toBe(1);
+      vi.mocked(runDiscovery).mockResolvedValueOnce(res('ok', 4) as never);
+      now = at(10, 5);
+      await run();
+      expect(runDiscovery).toHaveBeenCalledTimes(2);
+      const second = vi.mocked(runDiscovery).mock.calls[1][1];
+      expect(second.skip).toEqual(['jobicy']); // the ok source is not read again
+      expect(second.limit).toBe(20);
+      expect(state().discovery.sources.hn).toMatchObject({
+        result: 'ok',
+        failedDays: 0,
+      });
+      expect(state().discovery.sources.jobicy.result).toBe('ok');
+      expect(state().discovery.addedUnshown).toBe(4);
+      now = at(11, 5);
+      await run();
+      expect(runDiscovery).toHaveBeenCalledTimes(2); // all ok: no third attempt
+    });
+
+    it('a fully ok first attempt has no second attempt', async () => {
+      vi.mocked(runDiscovery).mockResolvedValueOnce(res('ok'));
+      now = at(9, 5);
+      await run();
+      now = at(10, 5);
+      await run();
+      expect(runDiscovery).toHaveBeenCalledTimes(1);
+    });
+
+    it('the 20 per day cap counts across attempts', async () => {
+      vi.mocked(runDiscovery).mockResolvedValueOnce(res('failed', 12));
+      now = at(9, 5);
+      await run();
+      vi.mocked(runDiscovery).mockResolvedValueOnce(res('ok', 5));
+      now = at(10, 5);
+      await run();
+      expect(vi.mocked(runDiscovery).mock.calls[1][1].limit).toBe(8);
+      expect(state().discovery.addedUnshown).toBe(17);
+    });
+
+    it('a failure on every attempt of the day counts as one failed day', async () => {
+      vi.mocked(runDiscovery).mockResolvedValue(res('failed'));
+      for (const h of [9, 10, 11]) {
+        now = at(h, 5);
+        await run();
+      }
+      expect(state().discovery.sources.hn.failedDays).toBe(1);
+      now = new Date(2026, 11, 19, 9, 5);
+      await run();
+      expect(state().discovery.sources.hn.failedDays).toBe(2);
+    });
+
+    it('the next day starts fresh: all sources read, full cap', async () => {
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('failed', 12, { jobicy: jobicyOk }),
+      );
+      now = at(9, 5);
+      await run();
+      vi.mocked(runDiscovery).mockResolvedValueOnce(res('ok'));
+      now = new Date(2026, 11, 19, 9, 5);
+      await run();
+      const d = vi.mocked(runDiscovery).mock.calls[1][1];
+      expect(d.skip).toEqual([]);
+      expect(d.limit).toBe(20);
+    });
+
+    it('target probes with no answer are retried the same day', async () => {
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('ok', 0, {
+          target: { at: 'x', result: 'ok', failedDays: 0, retry: true },
+        }),
+      );
+      now = at(9, 5);
+      await run();
+      vi.mocked(runDiscovery).mockResolvedValueOnce(
+        res('ok', 0, { target: { at: 'x', result: 'ok', failedDays: 0 } }),
+      );
+      now = at(10, 5);
+      await run();
+      expect(vi.mocked(runDiscovery).mock.calls[1][1].skip).toEqual(['hn']);
+      expect(state().discovery.sources.target.retry).toBeUndefined();
+      now = at(11, 5);
+      await run();
+      expect(runDiscovery).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('a company dropped in this run is not in the digest or the failing footer (D10)', async () => {
     failBoards.add('beta');
     await run();

@@ -212,13 +212,26 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
   ): Promise<void> {
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const before = readState(deps.folder);
-    if (now.getHours() < 9 || before.discovery?.day === today) return;
+    if (now.getHours() < 9) return;
+    // spec 002-more-companies D7 (amended 2026-12-21): a failed source, or target probes with no answer,
+    // run the step again in the next runs of the same day; sources that succeeded are not read again
+    const sameDay = before.discovery?.day === today;
+    const pending = (r?: SourceResult) =>
+      r?.result === 'failed' || r?.result === 'missing' || r?.retry === true;
+    if (sameDay && !Object.values(before.discovery!.sources).some(pending))
+      return;
     const prev: DiscoveryState = before.discovery ?? {
       day: '',
       addedUnshown: 0,
       sources: {},
     };
-    let next: DiscoveryState = { ...prev, day: today }; // a failed step counts as today's step
+    const skip = sameDay
+      ? (Object.entries(prev.sources) as [SourceName, SourceResult][])
+          .filter(([, r]) => !pending(r))
+          .map(([name]) => name)
+      : [];
+    const addedToday = sameDay ? (prev.addedToday ?? 0) : 0;
+    let next: DiscoveryState = { ...prev, day: today, addedToday }; // a failed step counts as today's step
     try {
       const start = deps.now();
       const result = await runDiscovery(db, {
@@ -227,6 +240,8 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         settings: readSettings(deps.env),
         yaml,
         spokenLanguages,
+        skip,
+        limit: Math.max(0, 20 - addedToday), // spec 002-more-companies B5: 20 a day over all attempts
         deadline: new Date(
           Math.min(start.getTime() + 20 * 60_000, now.getTime() + 50 * 60_000),
         ),
@@ -238,16 +253,21 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         SourceResult,
       ][]) {
         const bad = r.result === 'failed' || r.result === 'missing';
+        // a source that already failed earlier today was counted once: no second failed day
+        const counted = sameDay && pending(prev.sources[name]);
         sources[name] = {
           ...r,
-          failedDays: bad
-            ? (prev.sources[name]?.failedDays ?? 0) + r.failedDays
-            : 0,
+          failedDays: !bad
+            ? 0
+            : counted
+              ? (prev.sources[name]?.failedDays ?? 0)
+              : (prev.sources[name]?.failedDays ?? 0) + r.failedDays,
         };
       }
       next = {
         day: today,
         addedUnshown: prev.addedUnshown + result.added,
+        addedToday: addedToday + result.added,
         sources,
       };
     } catch {

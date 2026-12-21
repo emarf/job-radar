@@ -592,3 +592,52 @@ describe('runDiscovery story 5', () => {
     expect(r.added).toBe(1);
   });
 });
+
+// spec 002-more-companies D7 (amended 2026-12-21): the retry attempts of a day
+describe('runDiscovery retry attempts', () => {
+  it('skip: a skipped source is not read and has no result', async () => {
+    const { fetchFn, urls } = router({ hn: true, jobicy: jobicy([]) });
+    const r = await runDiscovery(
+      db,
+      deps({ fetch: fetchFn, skip: ['hn', 'jobicy'] }),
+    );
+    expect(urls.some((u) => u.includes('hn.algolia.com'))).toBe(false);
+    expect(urls.some((u) => u.includes('jobicy.com'))).toBe(false);
+    expect(r.sources.hn).toBeUndefined();
+    expect(r.sources.jobicy).toBeUndefined();
+    expect(r.sources.wwr).toBeDefined();
+  });
+  it('limit: the cap of this attempt replaces the 20', async () => {
+    const jobs = Array.from({ length: 5 }, (_, i) => ({
+      id: i + 1,
+      co: `Co${i}`,
+    }));
+    const boards: Boards = Object.fromEntries(
+      jobs.map((j, i) => [j.co, { ok: i + 1 }]),
+    );
+    const d = deps({
+      net: { jobicy: jobicy(jobs) },
+      probe: fakeProbe(boards),
+      limit: 3,
+    });
+    expect((await runDiscovery(db, d)).added).toBe(3);
+  });
+  it('a target probe with no answer marks the target result retry', async () => {
+    const p = targetFile(['Acme Example', 'Beta Example']);
+    const probe: DiscoveryDeps['probe'] = async (item) =>
+      item.company === 'Beta Example' ? { kind: 'retry' } : { kind: 'none' };
+    const r = await runDiscovery(
+      db,
+      deps({ settings: { ...readSettings({}), targetPath: p }, probe }),
+    );
+    expect(r.sources.target).toMatchObject({ result: 'ok', retry: true });
+  });
+  it('target probes all answered: no retry mark', async () => {
+    const p = targetFile(['Acme Example']);
+    const r = await runDiscovery(
+      db,
+      deps({ settings: { ...readSettings({}), targetPath: p } }),
+    );
+    expect(r.sources.target?.retry).toBeUndefined();
+  });
+});
