@@ -1227,24 +1227,25 @@ describe('hourly summary', () => {
     failBoards.add('beta');
     await run(); // failure counts build up under the old setting
     await run();
+    // companies added and not shown yet: the digest footer would show them (scenario 16)
+    setState({
+      discovery: { day: '2026-12-21', addedUnshown: 2, sources: {} },
+    });
     telegramSent = [];
     await runS();
     expect(telegramSent[0]).not.toContain('Failing');
+    expect(telegramSent[0]).not.toContain('companies added');
+    expect(state().discovery.addedUnshown).toBe(2);
     expect(telegramSent[0]).toContain('companies: 1 ok, 1 failed');
   });
 
   it('manual fetch and the 14:00 run: each posting counts once', async () => {
-    boards.acme = ['Base 0.1', 'P 0.9'];
     const [acme] = loadCompanies(join(dir, 'companies.yaml'));
+    boards.acme = ['Base 0.1', 'O 0.9']; // first seen at 13:00: the window starts there, not counted again
+    await runFetch(db, acme!, fakeFetch, at(13));
+    boards.acme = ['Base 0.1', 'O 0.9', 'P 0.9'];
     await runFetch(db, acme!, fakeFetch, at(13, 30));
-    await db.query(
-      "UPDATE postings SET alerted_at = $1 WHERE title = 'P 0.9'",
-      [at(13, 30)],
-    );
-    boards.acme = ['Base 0.1', 'P 0.9', 'Q 0.8'];
-    await db.query(
-      "UPDATE postings SET alerted_at = NULL WHERE title = 'P 0.9'",
-    );
+    boards.acme = ['Base 0.1', 'O 0.9', 'P 0.9', 'Q 0.8'];
     await runS();
     expect(telegramSent[0]).toContain(
       'new postings: 2 (location 0, role 0, unclear 0, fit 2)',
@@ -1373,7 +1374,126 @@ describe('hourly summary', () => {
     failBoards.add('beta');
     await runS();
     const t = telegramSent[0]!;
-    for (const w of ['Acme', 'Beta', 'Secretco', 'http', BOT])
+    for (const w of ['Acme', 'Beta', 'Lsecret', 'HTTP', 'http', BOT])
       expect(t).not.toContain(w);
+  });
+});
+
+// spec 004-hourly-summary D10, FR-011, FR-014: a failed run that sends no full alert still tells Telegram
+describe('hourly failure text', () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 21, h, m);
+  const ON = { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42' };
+  const openDb = async () => {
+    throw new Error('connect ECONNREFUSED');
+  };
+  const failAt = (h: number, env: Record<string, string> = ON) => {
+    now = at(h);
+    return run({ env, openDb });
+  };
+
+  beforeEach(() => {
+    now = at(10);
+    const st = state();
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({ ...st, reportWindowEnd: at(9).toISOString() }),
+    );
+  });
+
+  it('10:00 full alert to both; 11:00 to 15:00 Telegram text only; 16:00 full alert again', async () => {
+    await failAt(10);
+    expect(telegramSent).toHaveLength(1);
+    expect(macSent).toHaveLength(1);
+    const text = telegramSent[0];
+    for (const h of [11, 12, 13, 14, 15]) {
+      await failAt(h);
+      expect(state().lastFailureAlertAt).toBe(at(10).toISOString());
+      expect(state().delivery.telegram.at).toBe(at(h).toISOString());
+    }
+    expect(macSent).toHaveLength(1);
+    expect(telegramSent).toHaveLength(6);
+    expect(telegramSent[1]).toContain('pnpm run db:up'); // the fixed text of its kind
+    expect(telegramSent[1]).not.toContain('ECONNREFUSED');
+    expect(telegramSent[1]).not.toBe(text); // carries its own time
+    await failAt(16);
+    expect(macSent).toHaveLength(2);
+    expect(telegramSent).toHaveLength(7);
+    expect(state().lastFailureAlertAt).toBe(at(16).toISOString());
+  });
+
+  it('a failure text leaves the mac entry and the report window alone', async () => {
+    await failAt(10);
+    const mac = state().delivery.mac;
+    await failAt(11);
+    expect(state().delivery.mac).toEqual(mac);
+    expect(state().reportWindowEnd).toBe(at(9).toISOString());
+    expect(state().lastResult).toBe('failed');
+  });
+
+  it('the first summary after recovery starts at the last report with numbers', async () => {
+    await failAt(10);
+    await failAt(11);
+    telegramSent = [];
+    now = at(12);
+    await run({ env: ON });
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).toContain('nothing new since 09:00');
+  });
+
+  it('a failed Telegram send is dropped: nothing else changes (story 3 scenario 4)', async () => {
+    await failAt(10);
+    telegramStatus = 500;
+    expect(await failAt(11)).toEqual({ result: 'failed', kind: 'database' });
+    expect(state().lastFailureAlertAt).toBe(at(10).toISOString());
+    expect(state().delivery.telegram.error).toContain('500');
+    expect(macSent).toHaveLength(1);
+    expect(state().reportWindowEnd).toBe(at(9).toISOString());
+  });
+
+  it('a run on the lock sends and writes nothing', async () => {
+    await failAt(10);
+    writeFileSync(
+      join(dir, 'run.lock'),
+      JSON.stringify({
+        pid: 99999,
+        startedAt: new Date(at(11).getTime() - 10 * 60_000).toISOString(),
+      }),
+    );
+    const before = readFileSync(join(dir, 'state.json'), 'utf8');
+    telegramSent = [];
+    now = at(11);
+    expect(await run({ env: ON })).toEqual({ result: 'busy' });
+    expect(telegramSent).toEqual([]);
+    expect(readFileSync(join(dir, 'state.json'), 'utf8')).toBe(before);
+  });
+
+  it('a stuck run follows the same rule', async () => {
+    writeFileSync(
+      join(dir, 'run.lock'),
+      JSON.stringify({
+        pid: 99999,
+        startedAt: new Date(at(10).getTime() - 3 * H).toISOString(),
+      }),
+    );
+    now = at(10);
+    await run({ env: ON });
+    now = at(11);
+    await run({ env: ON });
+    expect(telegramSent).toHaveLength(2);
+    expect(macSent).toHaveLength(1);
+  });
+
+  it.each(['0', 'off'])('HOURLY_SUMMARY=%s: no failure text', async (v) => {
+    await failAt(10, { ...ON, HOURLY_SUMMARY: v });
+    await failAt(11, { ...ON, HOURLY_SUMMARY: v });
+    expect(telegramSent).toHaveLength(1);
+  });
+
+  it('Telegram off: no failure text, the mac rule is unchanged', async () => {
+    const env = { TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '' };
+    await failAt(10, env);
+    await failAt(11, env);
+    expect(telegramSent).toEqual([]);
+    expect(macSent).toHaveLength(1);
   });
 });

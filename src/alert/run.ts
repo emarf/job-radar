@@ -189,6 +189,21 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       ]);
       next.delivery = delivery({ mac, telegram });
       if (mac.ok || telegram?.ok) next.lastFailureAlertAt = now.toISOString();
+    } else if (summaryOn(deps.env) && channels.telegram) {
+      // spec 004-hourly-summary D10, FR-011, FR-014: not due, so Telegram gets the fixed text only.
+      // A failed send is dropped. mac, lastFailureAlertAt and reportWindowEnd stay as they are.
+      const sent = await sendTelegram(
+        deps.fetch as unknown as FetchFn,
+        channels.telegram,
+        failureText(kind, at),
+      );
+      next.delivery = {
+        ...state.delivery,
+        telegram: {
+          at: now.toISOString(),
+          error: sent.ok ? null : sent.error,
+        },
+      };
     }
     writeState(deps.folder, next);
     return { result: 'failed', kind };
@@ -393,7 +408,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         }
       }
       if (candidates.length === 0) {
-        // FR-003: nothing new, nothing sent; a footer alone never triggers a digest
+        // FR-003: nothing new, nothing sent (except the Telegram summary-only message below); a footer alone never triggers a digest
         const next: RunState = {
           ...base,
           lastRunEndedAt: deps.now().toISOString(),
