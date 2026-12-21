@@ -249,4 +249,44 @@ describe('syncCompany', () => {
     );
     expect(rows[0]).toEqual({ remote: true, location_verdict: 'ok' });
   });
+  // spec 005-experience-fit D11: sync never writes the experience columns
+  it('keeps the experience verdict, and the location rule stays above it', async () => {
+    const pm = makePosting('pm', { title: 'Senior Product Manager' });
+    await syncCompany(db, companyId, [pm], DAY1);
+    await db.query(
+      `UPDATE postings SET experience_verdict = 'fits', experience_reason = 'React',
+         experience_at = $2, experience_source = 'check', experience_fingerprint = 'f'
+       WHERE company_id = $1`,
+      [companyId, DAY1],
+    );
+    const row = async () =>
+      (
+        await db.query(
+          `SELECT experience_verdict, experience_reason, experience_at, experience_source,
+                  experience_fingerprint, verdict
+           FROM postings WHERE company_id = $1`,
+          [companyId],
+        )
+      ).rows[0];
+    const kept = {
+      experience_verdict: 'fits',
+      experience_reason: 'React',
+      experience_at: DAY1,
+      experience_source: 'check',
+      experience_fingerprint: 'f',
+    };
+    expect(await row()).toEqual({ ...kept, verdict: 'ok' });
+
+    await syncCompany(
+      db,
+      companyId,
+      [{ ...pm, location: 'Remote - US', remote: true }],
+      DAY2,
+    );
+    expect(await row()).toEqual({ ...kept, verdict: 'drop' });
+
+    await syncCompany(db, companyId, [], DAY2);
+    await syncCompany(db, companyId, [pm], DAY3);
+    expect(await row()).toEqual({ ...kept, verdict: 'ok' });
+  });
 });
