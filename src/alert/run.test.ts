@@ -166,7 +166,8 @@ const deps = (o: Partial<RunDeps> = {}): RunDeps => ({
     if (macFails) throw new Error('mac down');
     macSent.push([file, ...args].join(' '));
   }) as never,
-  env: { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42' },
+  // the hourly summary is off here: the tests of features 1 to 3 keep their expectations (spec 004 SC-006)
+  env: { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42', HOURLY_SUMMARY: '0' },
   companiesPath: join(dir, 'companies.yaml'),
   profilePath: join(dir, 'profile.yaml'),
   ...o,
@@ -207,7 +208,7 @@ beforeEach(async () => {
   // stands in for embedding and scoring: verdict and score come from the title
   vi.mocked(matchAll).mockImplementation(async (d) => {
     await d.query(
-      "UPDATE postings SET role_reason = NULL, location_verdict = CASE WHEN title LIKE 'U%' THEN 'unclear' ELSE 'ok' END WHERE true",
+      "UPDATE postings SET role_reason = CASE WHEN title LIKE 'R%' THEN 'r' END, location_verdict = CASE WHEN title LIKE 'U%' THEN 'unclear' WHEN title LIKE 'L%' THEN 'drop' ELSE 'ok' END WHERE true",
     );
     await d.query(
       `INSERT INTO matches (posting_id, profile_version, score, top_fact_ids)
@@ -920,6 +921,7 @@ describe('applied filter in the scheduled run', () => {
     TELEGRAM_CHAT_ID: '42',
     NOTION_TOKEN: 'secret_abc',
     NOTION_DATA_SOURCE_ID: '11111111-2222-3333-4444-555566667777',
+    HOURLY_SUMMARY: '0',
   };
   const runN = (o: Partial<RunDeps> = {}) => run({ env: NOTION_ENV, ...o });
   const row = (role: string, status: string, on = '2026-12-10'): NRow => ({
@@ -1153,5 +1155,225 @@ describe('applied filter in the scheduled run', () => {
     );
     expect(await runN()).toEqual({ result: 'busy' });
     expect(notionCalls).toEqual([]);
+  });
+});
+
+// spec 004-hourly-summary: the summary in the scheduled run
+describe('hourly summary', () => {
+  const at = (h: number, m = 0, d = 21) => new Date(2026, 11, d, h, m);
+  const ON = { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42' };
+  const runS = (env: Record<string, string | undefined> = ON, o = {}) =>
+    run({ env, ...o });
+  const setState = (patch: object) =>
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({ ...state(), ...patch }),
+    );
+  const NOTION = {
+    ...ON,
+    NOTION_TOKEN: 'secret_abc',
+    NOTION_DATA_SOURCE_ID: '11111111-2222-3333-4444-555566667777',
+  };
+  let errors: string[];
+  beforeEach(() => {
+    errors = [];
+    vi.spyOn(console, 'error').mockImplementation(
+      (m) => void errors.push(String(m)),
+    );
+    now = at(14);
+    setState({ reportWindowEnd: at(13).toISOString() });
+  });
+  const failCounts = () =>
+    ({
+      openDb: async () => ({
+        query: ((sql: string, ...a: unknown[]) =>
+          /first_seen_at > \$1/.test(sql)
+            ? Promise.reject(new Error('count boom'))
+            : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
+        end: async () => {},
+      }),
+    }) as Partial<RunDeps>;
+
+  it('no candidate: one Telegram message with the numbers, no macOS call, window moves', async () => {
+    boards.acme = ['Base 0.1', 'L1 0.1', 'L2 0.1', 'R1 0.1', 'U1 0.1', 'F 0.9'];
+    notion = {
+      rows: [
+        {
+          company: 'Acme',
+          role: 'F 0.9',
+          status: 'In progress',
+          on: '2026-12-10',
+        },
+      ],
+    };
+    expect(await runS(NOTION)).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toEqual([
+      [
+        'job-radar 14:00: nothing new since 13:00',
+        'companies: 2 ok, 0 failed',
+        'new postings: 5 (location 2, role 1, unclear 1, fit 1)',
+        'fit, hidden as applied: 1',
+        'Notion: ok',
+        'discovery today: not run yet',
+      ].join('\n'),
+    ]);
+    expect(macSent).toEqual([]);
+    expect(state().reportWindowEnd).toBe(now.toISOString());
+    expect(state().delivery.telegram.error).toBeNull();
+    expect(state().delivery.mac).toBeUndefined();
+  });
+
+  it('no footer line in a summary-only message', async () => {
+    failBoards.add('beta');
+    await run(); // failure counts build up under the old setting
+    await run();
+    telegramSent = [];
+    await runS();
+    expect(telegramSent[0]).not.toContain('Failing');
+    expect(telegramSent[0]).toContain('companies: 1 ok, 1 failed');
+  });
+
+  it('manual fetch and the 14:00 run: each posting counts once', async () => {
+    boards.acme = ['Base 0.1', 'P 0.9'];
+    const [acme] = loadCompanies(join(dir, 'companies.yaml'));
+    await runFetch(db, acme!, fakeFetch, at(13, 30));
+    await db.query(
+      "UPDATE postings SET alerted_at = $1 WHERE title = 'P 0.9'",
+      [at(13, 30)],
+    );
+    boards.acme = ['Base 0.1', 'P 0.9', 'Q 0.8'];
+    await db.query(
+      "UPDATE postings SET alerted_at = NULL WHERE title = 'P 0.9'",
+    );
+    await runS();
+    expect(telegramSent[0]).toContain(
+      'new postings: 2 (location 0, role 0, unclear 0, fit 2)',
+    );
+  });
+
+  it('a failing count query: nothing sent, no failure alert, window stays', async () => {
+    expect(await runS(ON, failCounts())).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toEqual([]);
+    expect(state().reportWindowEnd).toBe(at(13).toISOString());
+    expect(errors).toEqual(['hourly summary failed; the run goes on']);
+  });
+
+  it('a failing count query: the digest goes out without the summary, window stays', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    expect(await runS(ON, failCounts())).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('A 0.9');
+    expect(telegramSent[0]).not.toContain('summary since');
+    expect(state().reportWindowEnd).toBe(at(13).toISOString());
+  });
+
+  it('summary-only: a failed Telegram send adds no alert and keeps the window', async () => {
+    telegramStatus = 500;
+    expect(await runS()).toEqual({ result: 'nothing-new' });
+    expect(state().reportWindowEnd).toBe(at(13).toISOString());
+    expect(state().delivery.telegram.error).toContain('500');
+    expect(state().lastFailureAlertAt).toBeUndefined();
+    expect(macSent).toEqual([]);
+  });
+
+  it('a failed 23:00 send, then 08:00 reports since 22:00 with the whole night', async () => {
+    setState({ reportWindowEnd: at(22, 0, 20).toISOString() });
+    now = at(23, 0, 20);
+    boards.acme = ['Base 0.1', 'N1 0.9'];
+    const fit = 'new postings: 1 (location 0, role 0, unclear 0, fit 1)';
+    // hidden by a Notion row, so the run has no candidate and stays summary-only
+    notion = {
+      rows: [
+        {
+          company: 'Acme',
+          role: 'N1 0.9',
+          status: 'In progress',
+          on: '2026-12-10',
+        },
+      ],
+    };
+    telegramStatus = 500;
+    await runS(NOTION);
+    expect(state().reportWindowEnd).toBe(at(22, 0, 20).toISOString());
+    telegramStatus = 200;
+    telegramSent = [];
+    now = at(8, 0);
+    await runS(NOTION);
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).toContain('nothing new since 2026-12-20 22:00');
+    expect(telegramSent[0]).toContain(fit);
+  });
+
+  it('with a digest: one message with the tail; mac text and list file are as without the summary', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9', 'L1 0.1'];
+    expect(await runS()).toEqual({ result: 'ok' });
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).toContain('summary since 13:00');
+    expect(telegramSent[0]).toContain(
+      'new postings: 2 (location 1, role 0, unclear 0, fit 1)',
+    );
+    expect(macSent[0]).not.toContain('summary');
+    expect(state().reportWindowEnd).toBe(now.toISOString());
+  });
+
+  it('digest: Telegram fails, mac works: postings alerted, window stays', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    telegramStatus = 500;
+    expect(await runS()).toEqual({ result: 'ok' });
+    expect(await alerted()).toEqual(['A 0.9']);
+    expect(state().reportWindowEnd).toBe(at(13).toISOString());
+  });
+
+  it('a candidate first seen before the window is a line, not a count', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    now = at(11);
+    await run(); // alerted before the window under the old setting; reset to simulate a re-listed posting
+    now = at(14);
+    await db.query(
+      "UPDATE postings SET alerted_at = NULL WHERE title = 'A 0.9'",
+    );
+    telegramSent = [];
+    await runS();
+    expect(telegramSent[0]).toContain('A 0.9');
+    expect(telegramSent[0]).toContain(
+      'new postings: 0 (location 0, role 0, unclear 0, fit 0)',
+    );
+  });
+
+  it('no stored window: the last hour', async () => {
+    const st = state();
+    delete st.reportWindowEnd;
+    writeFileSync(join(dir, 'state.json'), JSON.stringify(st));
+    await runS();
+    expect(telegramSent[0]).toContain('nothing new since 13:00');
+  });
+
+  it.each(['0', 'false', 'OFF'])(
+    'HOURLY_SUMMARY=%s: nothing sent, window stays',
+    async (v) => {
+      await runS({ ...ON, HOURLY_SUMMARY: v });
+      expect(telegramSent).toEqual([]);
+      expect(state().reportWindowEnd).toBe(at(13).toISOString());
+    },
+  );
+
+  it.each([undefined, '', '1'])('HOURLY_SUMMARY=%s: summary on', async (v) => {
+    await runS({ ...ON, HOURLY_SUMMARY: v });
+    expect(telegramSent).toHaveLength(1);
+  });
+
+  it('Telegram off: nothing is sent anywhere', async () => {
+    await runS({ TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '' });
+    expect(telegramSent).toEqual([]);
+    expect(macSent).toEqual([]);
+    expect(state().reportWindowEnd).toBe(at(13).toISOString());
+  });
+
+  it('a summary-only text holds no company, title, link or token', async () => {
+    boards.acme = ['Base 0.1', 'Lsecret 0.1'];
+    failBoards.add('beta');
+    await runS();
+    const t = telegramSent[0]!;
+    for (const w of ['Acme', 'Beta', 'Secretco', 'http', BOT])
+      expect(t).not.toContain(w);
   });
 });
