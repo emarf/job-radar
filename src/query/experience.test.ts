@@ -24,10 +24,10 @@ const day = (d: number, h = 12) => new Date(2026, 11, d, h, 0);
 beforeEach(async () => {
   db = await connect();
   await db.query('BEGIN');
-  // selections read the whole table: hide what other sessions left in the shared test database
-  await db.query('UPDATE companies SET active = false');
-  await db.query('DELETE FROM labels');
-  await db.query('DELETE FROM check_record');
+  // session copies: selections see only this test's rows, and writes and migration DDL lock nothing shared
+  for (const t of ['companies', 'postings', 'labels', 'check_record'])
+    await db.query(`CREATE TEMP TABLE ${t} (LIKE public.${t} INCLUDING ALL)`);
+  await db.query('SET LOCAL search_path TO pg_temp, public');
   companyId = await company('Acme');
 });
 
@@ -293,7 +293,9 @@ describe('migration 0013', () => {
     (
       await db.query(
         `SELECT table_name || '.' || column_name AS c FROM information_schema.columns
-         WHERE table_name IN ('postings', 'labels', 'check_record') ORDER BY 1`,
+         WHERE table_name IN ('postings', 'labels', 'check_record')
+           AND table_schema = (SELECT nspname FROM pg_namespace WHERE oid = pg_my_temp_schema())
+         ORDER BY 1`,
       )
     ).rows.map((r) => r.c);
 
