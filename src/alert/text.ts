@@ -1,4 +1,6 @@
-// Types are local on purpose: this file imports nothing from other lanes.
+import { privateMarker } from '../match/profile.ts';
+
+// Types are local on purpose.
 export type DigestPosting = {
   title: string;
   company: string;
@@ -7,6 +9,7 @@ export type DigestPosting = {
   publishedAt: Date | null;
   firstSeenAt: Date;
   note?: string; // spec 003-applied-filter B3: from appliedNote
+  fitReason?: string | null; // spec 005-experience-fit D20
 };
 export type Digest = { postings: DigestPosting[]; now: Date };
 export type FailingCompany = { name: string; count: number };
@@ -45,6 +48,16 @@ const esc = (s: string) =>
         c
       ]!,
   );
+
+// spec 005-experience-fit D20: a model wrote the reason after it read a stranger's text and the facts, and
+// Telegram turns URLs and @name into links, so such a reason is not sent
+function fitLine(p: DigestPosting): string {
+  const r = p.fitReason;
+  if (!r) return '';
+  return /:\/\/|www\.|@/i.test(r) || privateMarker(r)
+    ? 'fits: reason not shown, see radar show'
+    : `fits: ${cleanField(r)}`;
+}
 
 const scoreText = (s: number | null) =>
   s === null ? 'no score' : s.toFixed(3);
@@ -145,10 +158,12 @@ export type SummaryInput = {
     total: number;
     location: number;
     role: number;
+    experience?: number; // spec 005-experience-fit D21
     unclear: number;
     fit: number;
   };
   hidden: number | null; // null = unknown; line left out when null or 0
+  unchecked?: number; // spec 005-experience-fit D21: postings a check would take as new
   notion: 'ok' | 'failed' | 'off';
   discovery:
     | { kind: 'not-run' }
@@ -173,10 +188,13 @@ export function summaryLines(s: SummaryInput): string[] {
   const d = s.discovery;
   return [
     `companies: ${s.companies.ok} ok, ${s.companies.failed} failed`,
-    `new postings: ${c.total} (location ${c.location}, role ${c.role}, unclear ${c.unclear}, fit ${c.fit})`,
+    `new postings: ${c.total} (location ${c.location}, role ${c.role}${c.experience ? `, experience ${c.experience}` : ''}, unclear ${c.unclear}, fit ${c.fit})`,
     ...(s.notion === 'ok' && s.hidden !== null && s.hidden > 0
       ? [`fit, hidden as applied: ${s.hidden}`]
       : []),
+    ...(s.unchecked === undefined
+      ? []
+      : [`not checked by experience: ${s.unchecked}`]),
     `Notion: ${s.notion}`,
     d.kind === 'not-run'
       ? 'discovery today: not run yet'
@@ -205,7 +223,9 @@ export function telegramText(
   const footer = footerText(failing, notes);
   const lines = digest.postings.map((p, i) => {
     const link = safeUrl(p.url);
-    return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? link.replace(UNSAFE, ' ') : 'no link'}${p.note ? ` · ${cleanField(p.note)}` : ''}`;
+    const fit = fitLine(p);
+    // one array entry, so the cut below drops the posting and its reason together
+    return `${i + 1}. ${scoreText(p.score)} · ${cleanField(p.title)} · ${cleanField(p.company)} · ${ageText(p, digest.now)} · ${link ? link.replace(UNSAFE, ' ') : 'no link'}${p.note ? ` · ${cleanField(p.note)}` : ''}${fit && `\n${fit}`}`;
   });
   const build = (n: number) => {
     const parts = [header, ...lines.slice(0, n)];
@@ -250,7 +270,13 @@ export function listFileHtml(
       const cell = link
         ? `<a href="${esc(link)}" rel="noopener noreferrer">${esc(cleanField(link))}</a>`
         : 'no link';
-      return `<tr><td>${esc(cleanField(p.title))}</td><td>${esc(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${esc(ageText(p, digest.now))}</td><td>${cell}</td><td>${p.note ? esc(cleanField(p.note)) : ''}</td></tr>`;
+      return `<tr><td>${esc(cleanField(p.title))}</td><td>${esc(cleanField(p.company))}</td><td>${scoreText(p.score)}</td><td>${esc(ageText(p, digest.now))}</td><td>${cell}</td><td>${[
+        p.note && cleanField(p.note),
+        fitLine(p),
+      ]
+        .filter(Boolean)
+        .map((t) => esc(t as string))
+        .join('<br>')}</td></tr>`;
     })
     .join('\n');
   const footer = footerText(failing, notes);

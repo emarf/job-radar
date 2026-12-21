@@ -6,6 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs';
+import { countUnchecked } from '../query/experience.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
@@ -16,6 +17,7 @@ import { connect } from '../db.ts';
 import { dropDueCompanies } from '../collect/autodrop.ts';
 import { runDiscovery } from '../collect/discover.ts';
 import { matchAll } from '../match/match.ts';
+import { saveCheckVerdict } from '../match/experience-store.ts';
 import { guardManualFetch, runScheduled, type RunDeps } from './run.ts';
 
 vi.mock('../enrich/embed.ts', () => ({ embedPending: vi.fn(async () => 0) }));
@@ -180,6 +182,18 @@ const alerted = async () =>
       'SELECT title FROM postings WHERE alerted_at IS NOT NULL AND NOT alert_baseline ORDER BY title',
     )
   ).rows.map((r) => r.title);
+// stores a "fits" verdict on one posting that an earlier run fetched
+const setFits = async (title: string) => {
+  const { rows } = await db.query('SELECT id FROM postings WHERE title = $1', [
+    title,
+  ]);
+  await saveCheckVerdict(
+    db,
+    rows[0].id,
+    { verdict: 'fits', reason: 'React work matches', fingerprint: 'f' },
+    now,
+  );
+};
 const later = (h: number) => (now = new Date(T0.getTime() + h * H));
 
 beforeEach(async () => {
@@ -250,6 +264,20 @@ describe('digest', () => {
     expect(telegramSent).toHaveLength(1);
     expect(macSent).toHaveLength(1);
     expect(state().lastResult).toBe('nothing-new');
+  });
+
+  // spec 005-experience-fit story 1 scenario 1, story 3 scenario 6, B5
+  it('a title-dropped posting that fits is sent once with its reason', async () => {
+    boards.acme = ['Base 0.1', 'R 0.9'];
+    await run();
+    expect(telegramSent).toHaveLength(0);
+    await setFits('R 0.9');
+    expect(await run()).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('R 0.9');
+    expect(telegramSent[0]).toContain('fits: React work matches');
+    expect(telegramSent[0]).not.toContain('not checked');
+    expect(await run()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(1);
   });
 
   it('a changed hash does not list an alerted posting again; a manual sync leaves alerted_at null', async () => {
@@ -955,6 +983,17 @@ describe('applied filter in the scheduled run', () => {
     expect(await alerted()).toEqual(['B 0.8']);
   });
 
+  // spec 005-experience-fit story 1 scenario 7, B6
+  it('a posting that fits stays hidden while its row is In progress', async () => {
+    boards.acme = ['Base 0.1', 'R 0.9'];
+    await runN();
+    await setFits('R 0.9');
+    notion = { rows: [row('R 0.9', 'In progress')] };
+    expect(await runN()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(0);
+    expect(await alerted()).toEqual([]);
+  });
+
   it('hides by Posting URL, and the board is part of the match (scenario 11)', async () => {
     boards.beta = ['Base 0.1', 'S 0.7'];
     boards.acme = ['Base 0.1', 'P 0.9'];
@@ -1207,12 +1246,14 @@ describe('hourly summary', () => {
       ],
     };
     expect(await runS(NOTION)).toEqual({ result: 'nothing-new' });
+    const unchecked = await countUnchecked(db, now);
     expect(telegramSent).toEqual([
       [
         'job-radar 14:00: nothing new since 13:00',
         'companies: 2 ok, 0 failed',
         'new postings: 5 (location 2, role 1, unclear 1, fit 1)',
         'fit, hidden as applied: 1',
+        `not checked by experience: ${unchecked}`,
         'Notion: ok',
         'discovery today: not run yet',
       ].join('\n'),
@@ -1221,6 +1262,36 @@ describe('hourly summary', () => {
     expect(state().reportWindowEnd).toBe(now.toISOString());
     expect(state().delivery.telegram.error).toBeNull();
     expect(state().delivery.mac).toBeUndefined();
+  });
+
+  // spec 005-experience-fit D4, D21: the count is every posting a check would take, not only the window's
+  it('counts the unchecked postings, also title-dropped and older than the window', async () => {
+    const before = await countUnchecked(db, now);
+    boards.acme = ['Base 0.1', 'A 0.9', 'R1 0.1', 'L1 0.1'];
+    await runS();
+    expect(telegramSent[0]).toContain(
+      `not checked by experience: ${before + 2}`,
+    );
+    now = at(15);
+    telegramSent = [];
+    await runS();
+    expect(telegramSent[0]).toContain(
+      `not checked by experience: ${before + 2}`,
+    );
+  });
+
+  it('a failing unchecked count: no summary, same run result', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const openDb = async () => ({
+      query: ((sql: string, ...a: unknown[]) =>
+        /FROM check_record/.test(sql)
+          ? Promise.reject(new Error('count boom'))
+          : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
+      end: async () => {},
+    });
+    expect(await runS(ON, { openDb })).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).not.toContain('summary since');
+    expect(errors).toEqual(['hourly summary failed; the run goes on']);
   });
 
   it('no footer line in a summary-only message', async () => {

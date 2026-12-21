@@ -231,3 +231,31 @@ describe('migration 0010', () => {
     ]);
   });
 });
+
+// spec 005-experience-fit D20, FR-008
+describe('fitReason', () => {
+  const check = (id: number, verdict: string) =>
+    db.query(
+      `UPDATE postings SET experience_verdict = $2, experience_reason = 'why',
+         experience_at = now(), experience_source = 'owner' WHERE id = $1`,
+      [id, verdict],
+    );
+
+  it('is the reason of a "fits" verdict only', async () => {
+    const c = await company('Acme');
+    await check(await posting(c, 'fits'), 'fits');
+    await check(await posting(c, 'unsure'), 'unsure');
+    await check(await posting(c, 'no'), 'no');
+    await posting(c, 'unchecked');
+
+    const got = (await listDigestCandidates(db, 'v1'))
+      .map((p) => [p.title, p.fitReason])
+      .sort();
+
+    expect(got).toEqual([
+      ['fits', 'why'],
+      ['unchecked', null],
+      ['unsure', null],
+    ]);
+  });
+});

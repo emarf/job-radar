@@ -20,7 +20,13 @@ import { embedPending } from '../enrich/embed.ts';
 import { effectiveCompanies } from '../collect/discovered.ts';
 import { markActiveCompanies, runFetch } from '../collect/fetch.ts';
 import { probe, slugCandidates } from '../collect/probe.ts';
-import { listNewPostings, parseSince } from '../query/new-postings.ts';
+import {
+  experienceLine,
+  listNewPostings,
+  parseSince,
+  reasonNote,
+} from '../query/new-postings.ts';
+import { getExperience } from '../query/experience.ts';
 import { listMatches } from '../query/matches.ts';
 import { getPosting } from '../query/postings.ts';
 import { matchAll } from '../match/match.ts';
@@ -204,7 +210,7 @@ program
           `${score}[${p.verdict}] ${p.company} — ${p.title} — ${p.location || 'no location'}${marks[i] && ` ${marks[i]}`}`,
         );
         console.log(
-          `    #${p.id} ${p.url}${p.publishedAt ? `  published ${day(p.publishedAt)}` : ''}${p.verdict === 'ok' ? '' : `  (${p.reason})`}${needsHint(p.needs)}`,
+          `    #${p.id} ${p.url}${p.publishedAt ? `  published ${day(p.publishedAt)}` : ''}${reasonNote(p)}${needsHint(p.needs)}`,
         );
       }
       console.log(
@@ -311,6 +317,8 @@ program
       console.log(
         `${p.location || 'no location'} · [${p.verdict}] ${p.reason}${needsHint(p.needs)}`,
       );
+      const experience = await getExperience(db, postingId);
+      if (experience) console.log(experienceLine(experience));
       if (p.department || p.salary)
         console.log([p.department, p.salary].filter(Boolean).join(' · '));
       console.log(

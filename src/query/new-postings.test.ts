@@ -1,7 +1,12 @@
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { connect } from '../db.ts';
-import { listNewPostings, parseSince } from './new-postings.ts';
+import {
+  experienceLine,
+  listNewPostings,
+  parseSince,
+  reasonNote,
+} from './new-postings.ts';
 
 const NOW = new Date('2026-11-10T12:00:00Z');
 
@@ -68,6 +73,22 @@ describe('listNewPostings', () => {
     expect(postings.map((p) => p.title)).toEqual(['OK job', 'Dropped job']);
   });
 
+  // spec 005-experience-fit FR-009, D11
+  it('shows a rejected posting as drop with its reason', async () => {
+    await db.query(
+      `UPDATE postings SET experience_verdict = 'no', experience_reason = 'wants Java',
+         experience_at = now(), experience_source = 'owner'
+       WHERE ats_job_id = 'ok' AND company_id = (SELECT id FROM companies WHERE board = 'test-co')`,
+    );
+    const postings = await listNewPostings(db, parseSince('2d', NOW), true);
+    expect(postings.find((x) => x.title === 'OK job')).toMatchObject({
+      verdict: 'drop',
+      reason: 'experience: wants Java',
+      experienceVerdict: 'no',
+      experienceReason: 'wants Java',
+    });
+  });
+
   it('hides postings of inactive companies', async () => {
     await db.query(
       "UPDATE companies SET active = false WHERE board = 'test-co'",
@@ -100,5 +121,42 @@ describe('listNewPostings', () => {
       ['Second OK job', 0.9],
       ['OK job', null],
     ]);
+  });
+});
+
+// spec 005-experience-fit FR-009
+describe('experience texts', () => {
+  const p = { verdict: 'ok', reason: 'remote', experienceReason: 'why' };
+
+  it('radar new adds fits and unsure reasons, keeps the rule reason', () => {
+    expect(reasonNote({ ...p, experienceVerdict: 'fits' })).toBe(
+      '  (fits: why)',
+    );
+    expect(
+      reasonNote({ ...p, verdict: 'unclear', experienceVerdict: 'unsure' }),
+    ).toBe('  (remote)  (unsure: why)');
+    expect(
+      reasonNote({
+        ...p,
+        verdict: 'drop',
+        reason: 'experience: why',
+        experienceVerdict: 'no',
+      }),
+    ).toBe('  (experience: why)');
+    expect(
+      reasonNote({ ...p, experienceVerdict: null, experienceReason: null }),
+    ).toBe('');
+  });
+
+  it('radar show has one line', () => {
+    expect(experienceLine({ verdict: 'fits', reason: 'why' })).toBe(
+      'experience: fits — why',
+    );
+    expect(experienceLine({ verdict: 'no', reason: 'why' })).toBe(
+      'experience: does not fit — why',
+    );
+    expect(experienceLine({ verdict: 'unsure', reason: 'why' })).toBe(
+      'experience: unsure — why',
+    );
   });
 });
