@@ -199,7 +199,7 @@ The database is down for 5 hours. Today Raman gets one failure alert and then no
 each scheduled run in that time sends the fixed failure text to Telegram.
 
 **Why this priority**: Decision 1 says "every scheduled run sends a Telegram report". A failed run has no numbers,
-but it can say that it failed. OP1 asks Raman to confirm this reading.
+but it can say that it failed. Raman confirmed this reading at the spec gate on 2026-12-21 (OP1).
 
 **Independent Test**: Run scheduled runs with a fake database that is not reachable, a fixed clock and fake channels.
 
@@ -257,8 +257,8 @@ but it can say that it failed. OP1 asks Raman to confirm this reading.
 ## Decisions
 
 Raman made decisions 1 to 3 in the grill on 2026-12-21. Their bold text follows the grill record. D4 to D11 are
-**NEW**: the spec lane added them on 2026-12-21 to close gaps that the grill left open. Raman must approve them at the
-spec gate (OP3).
+**NEW**: the spec lane added them on 2026-12-21 to close gaps that the grill left open. Raman approved them at the
+spec gate on 2026-12-21 (OP3).
 
 **D1. Every scheduled run sends a Telegram report, also when nothing new fits.**
 _When_: 2026-12-21. _Why_: Raman: "отчет должен быть всегда". A quiet hour must look different from a broken radar.
@@ -339,8 +339,8 @@ failure alert of feature 1 D7 when it is due (both channels, at most once per 6 
 sends only to Telegram the fixed failure text of feature 1 D11 for that kind. That text does not change the time of
 the last failure alert, and it is dropped when Telegram does not accept it.
 _When_: 2026-12-21 (spec lane). _Why_: decision 1 says every scheduled run. A failed run has no numbers, but the fixed
-text tells Raman that the radar still runs and still fails. The macOS side keeps the 6-hour rule (D3). OP1 asks Raman
-to confirm.
+text tells Raman that the radar still runs and still fails. The macOS side keeps the 6-hour rule (D3). Raman confirmed
+this at the spec gate on 2026-12-21 (OP1).
 
 **D11 (NEW). The setting `HOURLY_SUMMARY` in `.env` turns the summary off with the value "0", "false" or "off" (any
 case). Any other value, an empty value or no setting keeps it on.** Off means the behavior of features 1 to 3 exactly:
@@ -388,8 +388,8 @@ off by surprise.
   "WWR" in that order, joined with ", ". All times are local time.
 
 - **FR-004 (content)**: The summary MUST hold only fixed words, numbers, local times and the fixed source names. It MUST
-  NOT hold a company name, a title, a link, Notion row text or error text. The hidden count H needs the amendment of
-  OP2.
+  NOT hold a company name, a title, a link, Notion row text or error text. The hidden count H is allowed by constitution IV 2.2.0
+  (OP2).
 - **FR-005 (counts)**: T, L, R, U and F MUST come from the set of D5, in the window of D4 (after the start, at or
   before the end), with T = L + R + U + F and H ≤ F. N and M MUST come from this
   run's fetch step (D6). The SQL that counts goes in `src/query` (constitution VII). It reads `role_reason` only to
@@ -495,19 +495,19 @@ flowchart LR
   profile, CV or evidence text", with one exception for the note "already applied <date>, <status>".
   - The counts of postings by verdict, the fetch counts, the Notion state word and the discovery line are numbers and
     fixed words about public postings and the radar's own work. They hold no profile, CV or evidence text, like the
-    footer lines of features 1 and 2. The spec lane reads them as inside IV. The amendment text of OP2 (a) writes
-    this reading into IV, so it does not rest on the spec lane alone.
+    footer lines of features 1 and 2. The spec lane read them as inside IV, and the amendment of
+    2026-12-21 (constitution 2.2.0, OP2 (a)) wrote this reading into IV.
   - The count "fit, hidden as applied" comes from Raman's own Notion tracker: how many of his applications are in
-    progress for postings of the window. It is the owner's own application data, as the note of spec 003 is. It needs
-    an amendment. **OP2** has the proposed text.
+    progress for postings of the window. It is the owner's own application data, as the note of spec 003 is.
+    Constitution IV 2.2.0 allows this count (amendment of 2026-12-21, OP2 (a)). No other tracker data goes into the summary.
   - The requests do not change: Telegram gets the same token and chat id. No new host.
-- **Project `CLAUDE.md`**: its "Verifying" section says that alerts hold public posting data only, plus the note. OP2
-  proposes the same change there.
+- **Project `CLAUDE.md`**: its "Verifying" section says that alerts hold public posting data only, plus the note. The same
+  addition was made there on 2026-12-21 (OP2 (a)).
 - **V (one idea per change)**: the plan must split the work. A possible order:
   1. The count query in `src/query` and the summary text in `src/alert/text.ts`, as pure parts, with tests.
   2. The report window in the run state, the summary-only send, the setting and the status line.
   3. The summary lines in the digest.
-  4. The hourly failure text (D10, after OP1).
+  4. The hourly failure text (D10, confirmed at OP1).
 - **VI (example data only)**: `.env.example` gets `HOURLY_SUMMARY=` with an empty value (FR-010).
 - **VII–IX (layers, transactions, SQL)**: the count SQL reads only and goes in `src/query`, takes a `Db`, and uses `$n`
   parameters for the window (FR-005). No new write SQL. No migration (X does not apply): the window lives in
@@ -534,7 +534,7 @@ After the spec gate (2026-12-21), a dated line was added to each changed rule, a
 - **Feature 1, FR-007**: Telegram messages may also hold the summary lines and first lines of spec 004 FR-003. Proposed
   text, appended to the list of allowed content: "… the first lines and the summary lines of spec 004 FR-003 (fixed
   words, counts, local times and the fixed discovery source names, with the count of postings hidden as applied), …". The rest stays: no profile
-  data, fact text, CV data, error text or file paths. The hidden count needs OP2.
+  data, fact text, CV data, error text or file paths. The hidden count is allowed by constitution IV 2.2.0 (OP2).
 - **Feature 1, D6**: "No alert when a run finds nothing new" now holds for macOS only. Telegram gets the summary (D1).
 - **Feature 1, D7 and FR-004**: the failure alert keeps its 6-hour rule. While it is not due, each failed run sends the
   fixed failure text to Telegram only (D10, OP1).
