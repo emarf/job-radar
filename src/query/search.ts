@@ -32,12 +32,18 @@ const KEYWORD_SQL = `
   ORDER BY ts_rank(p.search_tsv, q) DESC, p.id
   LIMIT ${CANDIDATES}`;
 
-// Meaning search. Ordering by the <=> distance itself is what lets Postgres use the HNSW index.
+// Meaning search. Ordering by the <=> distance alone is what lets Postgres use the HNSW index,
+// so the id tie-breaker sits outside: equal distances always get the same ranks.
+// shortcut: a tie that straddles the LIMIT may still pick either row; widen the inner limit if it matters.
 const VECTOR_SQL = `
-  SELECT p.id FROM posting_embeddings e JOIN postings p ON p.id = e.posting_id
-  WHERE ${FILTERS}
-  ORDER BY e.embedding <=> $1
-  LIMIT ${CANDIDATES}`;
+  SELECT id FROM (
+    SELECT p.id, e.embedding <=> $1 AS distance
+    FROM posting_embeddings e JOIN postings p ON p.id = e.posting_id
+    WHERE ${FILTERS}
+    ORDER BY distance
+    LIMIT ${CANDIDATES}
+  ) nearest
+  ORDER BY distance, id`;
 
 export async function search(
   db: Db,
