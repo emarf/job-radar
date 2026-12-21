@@ -34,5 +34,5 @@
 - As in specs 001 to 004, the spec names existing project files, commands and the Claude Code switches, because the
   constitution checks, the reuse list and the "Changes to Features 1 to 4" section need them. The items about
   implementation details pass with this exception.
-- Open points OP1 to OP7 are for the spec gate. The spec states a default for each. OP1 (constitution amendment) must be
+- Open points OP1 to OP8 are for the spec gate. The spec states a default for each. OP1 (constitution amendment) must be
   approved before any code.
