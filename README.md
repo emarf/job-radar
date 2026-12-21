@@ -7,7 +7,8 @@ keeps them in Postgres, and tells you what is new, what changed and what closed.
 (`ok` / `unclear` / `drop`) from simple rules, and you can search them by keywords and by meaning (hybrid search:
 Postgres full-text + pgvector, merged with reciprocal rank fusion). Postings are scored against your target role,
 the ranking is measured on your own labels, and Claude Code reads it all through an MCP server. Embeddings are
-computed locally; nothing is sent to an LLM.
+computed locally. Only one command sends data to an LLM: `radar check`, which you start by hand (see
+[Fit by experience](#fit-by-experience)).
 
 The verdict combines two rules, each stored in its own column. The role rule reads the title: not an engineering job
 (manager, sales, designer…), too junior, or an engineering job off the candidate's stack (Android, backend,
@@ -17,7 +18,8 @@ not speak, on-site elsewhere and remote in a named country other than Poland. Bo
 `src/enrich/role.ts` and `src/enrich/location.ts`. They land in `role_reason` and `location_verdict`, and
 Postgres computes `verdict` from both (a generated column: `drop` when the role does not fit, else the location
 verdict), so every query filters on that one column and none can forget a rule. `radar new --all` shows every drop
-with its reason. Both run
+with its reason. A third input comes from `radar check`. A posting that does not fit your experience is `drop`. For
+one that fits, only the location rule counts. Both keyword rules run
 on every fetch, so a changed rule applies after the next `radar fetch`. Embedding similarity alone ranked PM and
 sales roles at the same company close to frontend ones (0.66 against 0.86), so the title rule runs before scoring.
 
@@ -59,6 +61,9 @@ pnpm radar match                    # score open postings against the target rol
 pnpm radar new --sort score         # new postings, best match first
 pnpm radar label 1734 fit            # your verdict on a posting (fit or no)
 pnpm radar eval                     # how well the ranking puts your fits first
+pnpm radar check                    # check new postings against your experience (Claude Code)
+pnpm radar check label              # label about 30 fresh postings for the check
+pnpm radar check eval               # does the check agree with your labels?
 pnpm api                            # HTTP API on http://localhost:3000
 ```
 
@@ -102,6 +107,35 @@ and prints a message. The exit code is 1. A manual fetch sends no alert.
 Checks by hand (they need a real Mac, so tests do not cover them): see
 [quickstart.md](specs/001-apply-early/quickstart.md).
 
+## Fit by experience
+
+A title rule can drop a good job or keep a bad one. `radar check` sends each new posting with an `ok` location to
+Claude Code (`claude -p`, on your subscription, with no API key). The call holds your rubric, the facts from your
+fact files and the text of that one posting. The answer is `fits`, `does not fit` or `unsure`, with a one-line
+reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent. The
+hourly run never starts a check. Its summary shows how many postings are not checked.
+
+Setup, one time:
+
+1. Run `pnpm db:migrate up`.
+2. Make one call by hand with invented data, before the first real call. Follow step 1 of the
+   [quickstart](specs/005-experience-fit/quickstart.md). It uses the real `claude -p` with your subscription sign-in.
+   No API key and none of your user settings must enter the call. A second call asks what else Claude Code sent. If
+   that answer shows private data, stop.
+3. Run `pnpm radar facts` and read the list. No fact can hold a name, contacts or a client's secret. The list of
+   private words does not catch names.
+4. Copy `examples/rubric.example.md` to `rubric.md` and edit it. Git ignores `rubric.md`.
+5. Run `pnpm radar check label` and answer for about 30 postings. It shows no verdict, so the labels are your own.
+6. Run `pnpm radar check eval`. It must print `result: pass`: the check agrees with at least 80% of your labels and
+   rejects at most 10% of your fits.
+
+Then run `pnpm radar check` when you want. It shows the number of postings and waits for your yes. At the end it asks
+you about the unsure ones. Your answer is final. After a change to your facts or rubric, it also offers to check the
+rejected postings again. It stops after two failed calls in a row and keeps the finished verdicts.
+
+A check needs a new eval after a change of its instructions or model, with 30 new labels. All three commands need a
+terminal. Only one of them runs at a time. `radar new --all` and `radar show <id>` show each reason.
+
 ## HTTP API
 
 - `GET /postings?q=&since=2d&includeDropped=false&limit=20&cursor=` — newest first with keyset (cursor)
@@ -133,7 +167,7 @@ top of the list (too few to trust much yet):
 ## Claude Code (MCP)
 
 `src/app/mcp-server.ts` is an MCP server over stdio with five tools: `search_postings`, `new_matches`,
-`get_posting`, `match_context` and `label_posting`. The radar calls no LLM: `match_context` returns a posting with
+`get_posting`, `match_context` and `label_posting`. No tool calls an LLM: `match_context` returns a posting with
 its closest strengths and the candidate's gaps, and Claude Code writes the explanation, told to cite fact ids and to
 say "no evidence" when a requirement has no fact. Add it to Claude Code (see `examples/mcp.json`):
 
@@ -145,6 +179,8 @@ Then ask "what's new for me in the last 2 days?" and "explain the fit for postin
 
 **Privacy:** the repo ships example files only. Your `profile.yaml`, `companies.yaml`, `.env` and fact files stay
 local; the radar reads fact files but never stores a fact with a private marker, and no tool returns them.
+`radar check` sends the rubric, the facts (without the private ones) and posting text to Anthropic. The rubric and
+the facts go as you wrote them. The radar adds no contacts, CV files or `.env` values.
 
 ## Sources
 

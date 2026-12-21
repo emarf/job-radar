@@ -6,6 +6,7 @@ import {
   releaseLockOnSignal,
   registerAlertCommands,
 } from './alert-commands.ts';
+import { realCheckDeps, registerCheckCommands } from './check-commands.ts';
 import { registerDiscoverCommands } from './discover-commands.ts';
 import { withTransaction } from './alert-commands.ts';
 import { refreshApplied } from '../alert/applied-refresh.ts';
@@ -433,6 +434,7 @@ program
   });
 
 registerAlertCommands(program, alertDeps);
+registerCheckCommands(program, realCheckDeps());
 registerDiscoverCommands(program, {
   now: () => new Date(),
   openDb: connect,
