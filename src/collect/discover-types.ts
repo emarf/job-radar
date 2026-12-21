@@ -7,6 +7,7 @@ export type SourceResult = {
   at: string; // ISO time of the last daily step that ran this source
   result: 'ok' | 'none' | 'failed' | 'off' | 'missing';
   failedDays: number; // failed daily steps in a row
+  retry?: true; // target list: some probes got no answer, the next run of the day tries again
 };
 
 export type SourceItem = {

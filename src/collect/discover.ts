@@ -26,6 +26,8 @@ export type DiscoveryDeps = {
   yaml: CompanyConfig[];
   spokenLanguages: string[];
   deadline: Date;
+  skip?: SourceName[]; // retry attempt of the day: sources that already succeeded today are not read
+  limit?: number; // retry attempt of the day: what is left of the daily cap
   withTransaction: <T>(db: Db, fn: (db: Db) => Promise<T>) => Promise<T>;
   probe?: (
     item: SourceItem,
@@ -33,7 +35,7 @@ export type DiscoveryDeps = {
   ) => Promise<BoardMatch>;
 };
 
-// spec 002-more-companies B5: at most 20 companies per step.
+// spec 002-more-companies B5: at most 20 companies per day, across all attempts (D7 amendment 2026-12-21).
 const LIMIT = 20;
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -54,6 +56,7 @@ export async function runDiscovery(
   const { settings, yaml, fetch: fetchFn, spokenLanguages } = deps;
   const probe = deps.probe ?? ((item, d) => matchBoard(item, d));
   const sources: DiscoveryResult['sources'] = {};
+  const skip = new Set(deps.skip ?? []);
   const at = () => deps.now().toISOString();
   const done = (s: SourceName, result: SourceResult['result']): void => {
     sources[s] = {
@@ -67,7 +70,9 @@ export async function runDiscovery(
   const items: SourceItem[] = [];
   let targetHash: string | null = null;
   let targetNames: string[] = [];
-  if (!settings.targetPath) done('target', 'off');
+  if (skip.has('target')) {
+    // read in an earlier attempt of the day
+  } else if (!settings.targetPath) done('target', 'off');
   else {
     let list: ReturnType<typeof readTargetList> | null = null;
     try {
@@ -106,6 +111,7 @@ export async function runDiscovery(
     }
   }
   const run = async (s: SourceName, read: () => Promise<SourceItem[]>) => {
+    if (skip.has(s)) return;
     try {
       const got = await read();
       done(s, got.length > 0 ? 'ok' : 'none');
@@ -120,7 +126,7 @@ export async function runDiscovery(
   });
   await run('jobicy', () => readJobicy(fetchFn, settings));
   if (settings.wwr) await run('wwr', () => readWwr(fetchFn));
-  else done('wwr', 'off');
+  else if (!skip.has('wwr')) done('wwr', 'off');
 
   // 2. Drop items already seen (FR-006).
   const seenRows = await db.query<{ source: string; item_id: string }>(
@@ -143,6 +149,7 @@ export async function runDiscovery(
   const chosenNames = new Set<string>();
   const chosenBoards = new Set<string>();
   const candidates: Candidate[] = [];
+  let targetRetry = false;
   for (const item of items) {
     const key = `${item.source}\n${item.id}`;
     if (seen.has(key)) continue;
@@ -172,7 +179,11 @@ export async function runDiscovery(
     } catch {
       match = { kind: 'retry' };
     }
-    if (match.kind === 'retry') continue; // network error: stays unseen
+    if (match.kind === 'retry') {
+      // network error: stays unseen; a target item makes the step retry the same day
+      if (item.source === 'target') targetRetry = true;
+      continue;
+    }
     if (match.kind === 'none') {
       await markSeen(db, item);
       continue;
@@ -203,7 +214,8 @@ export async function runDiscovery(
           ? 1
           : 0),
   );
-  const top = candidates.slice(0, LIMIT);
+  const top = candidates.slice(0, deps.limit ?? LIMIT);
+  if (targetRetry && sources.target) sources.target.retry = true;
   for (const c of top)
     await deps.withTransaction(db, async (tx) => {
       // FR-007: only name, title, link and date are stored from the item.
