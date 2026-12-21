@@ -12,6 +12,8 @@ export type DigestCandidate = {
   ats: string;
   board: string;
   atsJobId: string;
+  // spec 005-experience-fit D20: only for the verdict "fits"
+  fitReason: string | null;
 };
 
 // Postings the next digest holds (spec 001-apply-early B3): open, non-baseline, active company, verdict ok,
@@ -24,7 +26,8 @@ export async function listDigestCandidates(
   const { rows } = await db.query<DigestCandidate>(
     `SELECT p.id, c.name AS company, p.title, p.url, m.score,
             p.published_at AS "publishedAt", p.first_seen_at AS "firstSeenAt",
-            c.ats, c.board, p.ats_job_id AS "atsJobId"
+            c.ats, c.board, p.ats_job_id AS "atsJobId",
+            CASE WHEN p.experience_verdict = 'fits' THEN p.experience_reason END AS "fitReason"
      FROM postings p
      JOIN companies c ON c.id = p.company_id
      LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $1

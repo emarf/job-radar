@@ -358,7 +358,15 @@ describe('applied note (spec 003-applied-filter B3, D11, FR-010)', () => {
 const sum = (o: Partial<SummaryInput> = {}): SummaryInput => ({
   since: new Date(2026, 11, 21, 13, 0),
   companies: { ok: 118, failed: 2 },
-  counts: { total: 9, location: 4, role: 3, unclear: 1, fit: 1 },
+  counts: {
+    total: 9,
+    location: 4,
+    role: 3,
+    experience: 0,
+    unclear: 1,
+    fit: 1,
+  },
+  unchecked: 14,
   hidden: 1,
   notion: 'ok',
   discovery: { kind: 'ok', added: 2, failedSources: [] },
@@ -374,6 +382,7 @@ describe('summaryOnlyText', () => {
         'companies: 118 ok, 2 failed',
         'new postings: 9 (location 4, role 3, unclear 1, fit 1)',
         'fit, hidden as applied: 1',
+        'not checked by experience: 14',
         'Notion: ok',
         'discovery today: 2 added',
       ].join('\n'),
@@ -383,7 +392,14 @@ describe('summaryOnlyText', () => {
   it('scenario 2: zero postings, no hidden line', () => {
     const out = summaryOnlyText(
       sum({
-        counts: { total: 0, location: 0, role: 0, unclear: 0, fit: 0 },
+        counts: {
+          total: 0,
+          location: 0,
+          role: 0,
+          experience: 0,
+          unclear: 0,
+          fit: 0,
+        },
         hidden: 0,
       }),
       at,
@@ -425,6 +441,7 @@ describe('summaryOnlyText', () => {
       /^companies: \d+ ok, \d+ failed$/,
       /^new postings: \d+ \(location \d+, role \d+, unclear \d+, fit \d+\)$/,
       /^fit, hidden as applied: \d+$/,
+      /^not checked by experience: \d+$/,
       /^Notion: (ok|failed|off)$/,
       /^discovery today: (not run yet|\d+ added(, failed: .+)?|failed)$/,
       /^job-radar \d\d:\d\d: nothing new since (\d{4}-\d\d-\d\d )?\d\d:\d\d$/,
@@ -471,5 +488,95 @@ describe('telegramText with a summary', () => {
       telegramText(digest([post()]), [], [], undefined),
     );
     expect(telegramText(digest([post()]), [])).not.toContain('summary since');
+  });
+});
+
+// spec 005-experience-fit D20, FR-008
+describe('the reason line', () => {
+  const reason = 'React + TypeScript, senior; you have 5 years React';
+  const fit = post({ fitReason: reason });
+
+  it('goes under the posting line, after the applied note', () => {
+    const lines = telegramText(
+      digest([post({ fitReason: reason, note: 'already applied' })]),
+      [],
+    ).split('\n');
+    expect(lines[1]).toMatch(/^1\. .*already applied$/);
+    expect(lines[2]).toBe(`fits: ${reason}`);
+  });
+
+  it('is absent without a reason', () => {
+    expect(telegramText(digest([post({ fitReason: null })]), [])).not.toContain(
+      'fits:',
+    );
+  });
+
+  it.each([
+    'see https://evil.example',
+    'see WWW.evil.example',
+    'ask @someone',
+    'the salary matches',
+  ])('is not sent for "%s"', (bad) => {
+    const d = digest([post({ fitReason: bad })]);
+    for (const out of [telegramText(d, []), listFileHtml(d, [])]) {
+      expect(out).toContain('fits: reason not shown, see radar show');
+      expect(out).not.toContain(bad);
+    }
+  });
+
+  it('is cleaned to one line of at most 120 characters', () => {
+    const out = telegramText(
+      digest([post({ fitReason: 'a\nb' + 'x'.repeat(200) })]),
+      [],
+    );
+    const line = out.split('\n').at(-1)!;
+    expect(line.startsWith('fits: a b')).toBe(true);
+    expect(Array.from(line)).toHaveLength('fits: '.length + 120);
+  });
+
+  it('is cut together with its posting line in a long digest', () => {
+    const many = Array.from({ length: 80 }, () => fit);
+    const out = telegramText(digest(many), []);
+    expect(out.length).toBeLessThanOrEqual(4096);
+    const shown = out.split('\n').filter((l) => /^\d+\. /.test(l)).length;
+    expect(out.split('\n').filter((l) => l.startsWith('fits:'))).toHaveLength(
+      shown,
+    );
+    expect(out).toContain(`and ${80 - shown} more`);
+  });
+
+  it('is in the Note column of the list file, escaped', () => {
+    const html = listFileHtml(
+      digest([post({ fitReason: '<b>React</b>', note: 'already applied' })]),
+      [],
+    );
+    expect(html).toContain(
+      '<td>already applied<br>fits: &lt;b&gt;React&lt;/b&gt;</td>',
+    );
+  });
+});
+
+// spec 005-experience-fit D21
+describe('experience in the summary', () => {
+  it('story 3 scenario 4: the rejected part, only when above 0', () => {
+    const counts = {
+      total: 9,
+      location: 4,
+      role: 2,
+      experience: 1,
+      unclear: 1,
+      fit: 1,
+    };
+    expect(summaryLines(sum({ counts }))).toContain(
+      'new postings: 9 (location 4, role 2, experience 1, unclear 1, fit 1)',
+    );
+    expect(summaryLines(sum()).join('\n')).not.toContain('experience 0');
+  });
+
+  it('story 3 scenario 2: the unchecked line shows at 0, before Notion', () => {
+    const lines = summaryLines(sum({ unchecked: 0, hidden: null }));
+    expect(lines.indexOf('not checked by experience: 0')).toBe(
+      lines.indexOf('Notion: ok') - 1,
+    );
   });
 });

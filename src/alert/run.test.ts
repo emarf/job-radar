@@ -6,6 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs';
+import { countUnchecked } from '../query/experience.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
@@ -1207,12 +1208,14 @@ describe('hourly summary', () => {
       ],
     };
     expect(await runS(NOTION)).toEqual({ result: 'nothing-new' });
+    const unchecked = await countUnchecked(db, now);
     expect(telegramSent).toEqual([
       [
         'job-radar 14:00: nothing new since 13:00',
         'companies: 2 ok, 0 failed',
         'new postings: 5 (location 2, role 1, unclear 1, fit 1)',
         'fit, hidden as applied: 1',
+        `not checked by experience: ${unchecked}`,
         'Notion: ok',
         'discovery today: not run yet',
       ].join('\n'),
@@ -1221,6 +1224,36 @@ describe('hourly summary', () => {
     expect(state().reportWindowEnd).toBe(now.toISOString());
     expect(state().delivery.telegram.error).toBeNull();
     expect(state().delivery.mac).toBeUndefined();
+  });
+
+  // spec 005-experience-fit D4, D21: the count is every posting a check would take, not only the window's
+  it('counts the unchecked postings, also title-dropped and older than the window', async () => {
+    const before = await countUnchecked(db, now);
+    boards.acme = ['Base 0.1', 'A 0.9', 'R1 0.1', 'L1 0.1'];
+    await runS();
+    expect(telegramSent[0]).toContain(
+      `not checked by experience: ${before + 2}`,
+    );
+    now = at(15);
+    telegramSent = [];
+    await runS();
+    expect(telegramSent[0]).toContain(
+      `not checked by experience: ${before + 2}`,
+    );
+  });
+
+  it('a failing unchecked count: no summary, same run result', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const openDb = async () => ({
+      query: ((sql: string, ...a: unknown[]) =>
+        /FROM check_record/.test(sql)
+          ? Promise.reject(new Error('count boom'))
+          : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
+      end: async () => {},
+    });
+    expect(await runS(ON, { openDb })).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).not.toContain('summary since');
+    expect(errors).toEqual(['hourly summary failed; the run goes on']);
   });
 
   it('no footer line in a summary-only message', async () => {

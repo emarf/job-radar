@@ -60,6 +60,7 @@ describe('summary-counts (spec 004-hourly-summary D5, FR-005, SC-003)', () => {
       total: 0,
       location: 0,
       role: 0,
+      experience: 0,
       unclear: 0,
       fit: 0,
     });
@@ -76,7 +77,31 @@ describe('summary-counts (spec 004-hourly-summary D5, FR-005, SC-003)', () => {
       total: 5,
       location: 1,
       role: 2,
+      experience: 0,
       unclear: 1,
+      fit: 1,
+    });
+  });
+
+  // spec 005-experience-fit D21
+  it('counts a posting that the check rejected as experience only', async () => {
+    await add('rejected');
+    await add('rejectedRole', { role: 'manager' });
+    await add('loc', { loc: 'drop' });
+    await add('found', { role: 'manager' });
+    await db.query(
+      `UPDATE postings SET experience_verdict = CASE ats_job_id WHEN 'found' THEN 'fits' ELSE 'no' END,
+         experience_reason = 'why', experience_at = now(), experience_source = 'owner'
+       WHERE company_id = $1`,
+      [companyId],
+    );
+
+    expect(await countWindow(db, START, END)).toEqual({
+      total: 4,
+      location: 1,
+      role: 0,
+      experience: 2,
+      unclear: 0,
       fit: 1,
     });
   });
@@ -155,6 +180,7 @@ describe('summary-counts (spec 004-hourly-summary D5, FR-005, SC-003)', () => {
 
     expect(counts).toEqual({
       total: listed.length,
+      experience: 0,
       fit: n('ok'),
       unclear: n('unclear'),
       role: n('drop', true),

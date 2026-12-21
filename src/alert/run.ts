@@ -13,6 +13,7 @@ import type { AppliedRow } from '../collect/applied-types.ts';
 import { loadProfile } from '../match/profile.ts';
 import { matchAll } from '../match/match.ts';
 import { listDigestCandidates, listFailingCompanies } from '../query/digest.ts';
+import { countUnchecked } from '../query/experience.ts';
 import { countWindow, listWindowFit } from '../query/summary-counts.ts';
 import { markAlerted } from './alerted.ts';
 import { refreshApplied } from './applied-refresh.ts';
@@ -391,14 +392,16 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         try {
           const { start, end } = reportWindow(base, now);
           const notionState = applied.status;
-          const [counts, fit] = await Promise.all([
+          const [counts, fit, unchecked] = await Promise.all([
             countWindow(db, start, end),
             listWindowFit(db, start, end),
+            countUnchecked(db, now), // spec 005-experience-fit D4, D21
           ]);
           summary = {
             since: start,
             companies: { ok: companies.length - failed, failed }, // D6
             counts,
+            unchecked,
             hidden: notionState === 'ok' ? countHidden(fit, rows) : null,
             notion: notionState,
             discovery: discoverySummary(base.discovery, now),
