@@ -105,6 +105,16 @@ describe('labelSession', () => {
     expect(transactions).toBe(30);
   });
 
+  it('prints a long link uncut, without control or direction characters', async () => {
+    await postings(1, 0);
+    const url = `https://x/jobs/${'a'.repeat(130)}?gh_jid=1&gh_src=2`;
+    await db.query('UPDATE postings SET url = $1', [`${url}\u202e\n`]);
+
+    await label(terminal(() => 's'));
+
+    expect(printed[3]).toBe(`${url}  `);
+  });
+
   it('writes the label with its origin and the verdict of the owner', async () => {
     await postings(1, 1);
 
