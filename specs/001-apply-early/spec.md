@@ -272,7 +272,8 @@ earlier manual fetches (hundreds), and their "alert" times would make the lag nu
 _2026-12-21, spec 005: no longer true for the title-dropped postings of spec 005 D23. `radar lag` counts them when a
 digest sends them._
 _2026-12-22, Raman: a marked posting that a check or Raman says fits goes into one digest, also a baseline one. Then it
-is no longer marked, so `radar lag` counts it._
+is no longer marked._
+_2026-12-22, from the review, not from Raman: `radar lag` leaves out baseline postings, also after a digest sends them._
 
 **D10 (NEW). Posting text is shown as text in every channel, never run or interpreted.** Title, location and link
 come from ATS boards, so they are untrusted input (constitution III). The company name comes from `companies.yaml`,

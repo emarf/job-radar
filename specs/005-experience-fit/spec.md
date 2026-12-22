@@ -641,6 +641,8 @@ flowchart LR
 - **What Must Not Change**: item 2 (baseline) holds: a baseline posting is never checked. Item 3 holds. Item 5 holds:
   private facts are skipped, and gaps are marked as gaps. Item 7 holds: the MCP texts do not change. Item 8 holds: the
   new command is an addition.
+  _2026-12-22: the backlog of migration 0010 is the exception: `radar check` and `radar check label` take it, also its
+  baseline postings._
 
 ## Changes to Features 1 to 4
 
