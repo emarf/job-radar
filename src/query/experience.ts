@@ -52,9 +52,12 @@ const OPEN = 'p.closed_at IS NULL AND c.active';
 // spec 005-experience-fit D12, FR-003: the one selection of new postings; $1 is now. It reads the location
 // verdict, because `verdict` hides the postings that the title rule dropped. The backlog start never moves
 // after the first check.
-const NEW = `${OPEN} AND NOT p.baseline AND p.location_verdict = 'ok' AND p.experience_verdict IS NULL
-  AND p.first_seen_at >=
-    COALESCE((SELECT first_check_at FROM check_record), $1::timestamptz) - interval '14 days'`;
+// spec 005-experience-fit D12 (2026-12-22): also the never-sent backlog, with no age limit. Only migration 0010
+// sets alert_baseline, so no later posting enters it, and a sent one leaves it (markAlerted).
+const NEW = `${OPEN} AND p.location_verdict = 'ok' AND p.experience_verdict IS NULL
+  AND ((NOT p.baseline AND p.first_seen_at >=
+      COALESCE((SELECT first_check_at FROM check_record), $1::timestamptz) - interval '14 days')
+    OR (p.alert_baseline AND p.role_reason IS NULL))`;
 
 export async function listNewToCheck(
   db: Db,

@@ -91,6 +91,13 @@ async function posting(
   );
 }
 
+// marked by migration 0010, never sent
+const mark = (title: string) =>
+  db.query(
+    'UPDATE postings SET alerted_at = $2, alert_baseline = true WHERE title = $1',
+    [title, daysAgo(4)],
+  );
+
 const passEval = (
   o: { passed?: boolean; version?: string; print?: string } = {},
 ) =>
@@ -471,6 +478,20 @@ describe('preflight', () => {
 
 // story 1 scenarios 1, 2, 3 and 11, story 4 scenarios 2 and 3: a check, then one scheduled run
 describe('the next scheduled run', () => {
+  // spec 005-experience-fit D12 (2026-12-22)
+  it('counts and takes the never-sent backlog with the new postings', async () => {
+    await passEval();
+    await posting('Fresh');
+    await posting('Backlog', { baseline: true, seen: daysAgo(40) });
+    await mark('Backlog');
+    expect(await countUnchecked(db, NOW)).toBe(2);
+
+    expect(await check()).toBe(0);
+
+    expect(asked[0]).toContain('2 new');
+    expect(called).toEqual(['Fresh', 'Backlog']);
+  });
+
   it('sends a fit with its reason, keeps rejected ones back, and sends a sent one no more', async () => {
     await passEval();
     await posting(FILTERED, { role: 'platform' });

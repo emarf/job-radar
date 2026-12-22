@@ -271,6 +271,8 @@ _When_: 2026-12-17 (spec lane). _Why_: without it, the first digest would list e
 earlier manual fetches (hundreds), and their "alert" times would make the lag numbers useless.
 _2026-12-21, spec 005: no longer true for the title-dropped postings of spec 005 D23. `radar lag` counts them when a
 digest sends them._
+_2026-12-22, Raman: a marked posting that a check or Raman says fits goes into one digest, also a baseline one. Then it
+is no longer marked, so `radar lag` counts it._
 
 **D10 (NEW). Posting text is shown as text in every channel, never run or interpreted.** Title, location and link
 come from ATS boards, so they are untrusted input (constitution III). The company name comes from `companies.yaml`,

@@ -55,6 +55,7 @@ type Opts = {
   source?: 'check' | 'owner';
   fingerprint?: string | null;
   at?: Date;
+  marked?: boolean; // by migration 0010: alerted_at and alert_baseline
 };
 
 async function posting(key: string, o: Opts = {}): Promise<number> {
@@ -81,6 +82,11 @@ async function posting(key: string, o: Opts = {}): Promise<number> {
       source === 'check' ? (o.fingerprint ?? 'old') : null,
     ],
   );
+  if (o.marked)
+    await db.query(
+      'UPDATE postings SET alerted_at = $2, alert_baseline = true WHERE id = $1',
+      [rows[0].id, day(18)],
+    );
   return rows[0].id;
 }
 
@@ -130,6 +136,23 @@ describe('listNewToCheck', () => {
       url: 'https://x/new',
       roleReason: 'platform',
     });
+    expect(await countUnchecked(db, NOW)).toBe(rows.length);
+  });
+
+  // spec 005-experience-fit D12 (2026-12-22)
+  it('also takes the never-sent backlog, baseline or not, of any age', async () => {
+    const old = { seen: day(1), marked: true };
+    await posting('old', old);
+    await posting('old-baseline', { ...old, baseline: true });
+    await excluded(old);
+    await posting('title', { ...old, baseline: true, role: 'manager' });
+    await posting('unclear', { ...old, location: 'unclear' });
+    await posting('checked', { ...old, experience: 'fits' });
+    await posting('later-company', { baseline: true });
+
+    const rows = await listNewToCheck(db, NOW);
+
+    expect(titles(rows).sort()).toEqual(['old', 'old-baseline']);
     expect(await countUnchecked(db, NOW)).toBe(rows.length);
   });
 

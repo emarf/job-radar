@@ -40,4 +40,12 @@ it('sets alerted_at only where it is null', async () => {
     [ids],
   );
   expect(rows.map((r) => r.alerted_at)).toEqual([now, old]);
+
+  // the mark of migration 0010 is not a send: the first real send replaces it, once
+  await db.query('UPDATE postings SET alert_baseline = true WHERE id = $1', [
+    ids[1],
+  ]);
+  const later = new Date('2026-12-22T10:00:00Z');
+  expect(await markAlerted(db, ids, later)).toBe(1);
+  expect(await markAlerted(db, ids, later)).toBe(0);
 });
