@@ -100,6 +100,21 @@ it('leaves out D9 rows and rows alerted before the window', async () => {
   expect(s.seenToAlerted?.max).toBe(600);
 });
 
+it('leaves out a sent baseline posting of the backlog, which no longer has the D9 mark', async () => {
+  await posting(0, 10, 20);
+  await posting(0, 10, 50_000);
+  await posting(null, 10, 50_000, { ats: 'bamboo' });
+  await db.query('UPDATE postings SET baseline = true WHERE alerted_at = $1', [
+    T(50_000),
+  ]);
+
+  const s = await lagStats(db, SINCE);
+
+  expect(s.count).toBe(1);
+  expect(s.seenToAlerted).toEqual({ median: 600, max: 600 });
+  expect(s.noPublishedAt).toEqual([]);
+});
+
 it('gives zero and null when nothing was alerted', async () => {
   const s = await lagStats(db, SINCE);
 

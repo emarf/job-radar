@@ -330,6 +330,8 @@ location verdict `ok`, has no experience verdict, and was first seen after the s
 backlog is 14 days before the first confirmed check, and it never moves after that. Before the first check, it is 14
 days before now. New postings go first, newest first. Postings to check again go last. A posting that was already sent
 is taken too (B5).
+_2026-12-22, Raman: also the backlog that migration 0010 marked and never sent (`alert_baseline`): open, active
+company, location `ok`, no title reason, no experience verdict, baseline or not, with no 14-day limit._
 _When_: 2026-12-21 (spec lane). _Why_: B1 names the 14 days. With a fixed start, no posting drops out when Raman runs no
 check for a month. Baseline postings never reach a digest. "Fitting location" means `ok`: `unclear` says that the rule
 does not know (OP3).
@@ -440,6 +442,8 @@ both. The evidence base has the same kind of example file.
 every posting that existed then as alerted, although no message went out. The new migration clears that mark
 (`alerted_at` and `alert_baseline`) for the open, non-baseline ones with an `ok` location that the title rule dropped.
 They stay `drop` until a check decides. The rule-`ok` ones keep the mark.
+_2026-12-22, Raman: a rule-`ok` one keeps the mark, but the next digest holds it once after a check or Raman says that
+it fits. The send clears the mark._
 _When_: 2026-12-21 (spec review). _Why_: that migration was committed on 2026-12-18, inside the 14-day backlog of a
 first check before 2027-01-01. Without this, a posting from before it that the check finds good never reaches a digest,
 against D4 and B1. A clear in the migration leaves the digest rule as it is, and the check still never writes
@@ -637,6 +641,8 @@ flowchart LR
 - **What Must Not Change**: item 2 (baseline) holds: a baseline posting is never checked. Item 3 holds. Item 5 holds:
   private facts are skipped, and gaps are marked as gaps. Item 7 holds: the MCP texts do not change. Item 8 holds: the
   new command is an addition.
+  _2026-12-22: the backlog of migration 0010 is the exception: `radar check` and `radar check label` take it, also its
+  baseline postings._
 
 ## Changes to Features 1 to 4
 

@@ -27,6 +27,7 @@ const iv = (median: number | null, max: number | null): Interval =>
   median === null || max === null ? null : { median, max };
 
 // Lag of postings alerted since `since`, D9 postings left out (spec 001-apply-early D8, FR-008..010).
+// Baseline postings stay out too: a sent one of the 0010 backlog has a lag of weeks.
 // Intervals in seconds. Postings without published_at count only in first seen → alerted.
 export async function lagStats(db: Db, since: Date): Promise<LagStats> {
   const { rows } = await db.query<Row>(
@@ -34,7 +35,7 @@ export async function lagStats(db: Db, since: Date): Promise<LagStats> {
        SELECT published_at, first_seen_at, alerted_at,
               published_at IS NOT NULL AND published_at <= first_seen_at AS pub_ok
        FROM postings
-       WHERE alerted_at >= $1 AND NOT alert_baseline
+       WHERE alerted_at >= $1 AND NOT alert_baseline AND NOT baseline
      )
      SELECT count(*)::int AS count,
             count(*) FILTER (WHERE published_at > first_seen_at)::int AS future,
@@ -52,7 +53,7 @@ export async function lagStats(db: Db, since: Date): Promise<LagStats> {
   const { rows: ats } = await db.query<{ ats: string; count: number }>(
     `SELECT c.ats, count(*)::int AS count
      FROM postings p JOIN companies c ON c.id = p.company_id
-     WHERE p.alerted_at >= $1 AND NOT p.alert_baseline AND p.published_at IS NULL
+     WHERE p.alerted_at >= $1 AND NOT p.alert_baseline AND NOT p.baseline AND p.published_at IS NULL
      GROUP BY c.ats ORDER BY count DESC, c.ats`,
     [since],
   );

@@ -485,6 +485,92 @@ describe('whole-run failures', () => {
   });
 });
 
+// spec 005-experience-fit D12, D23 (2026-12-22): postings that migration 0010 marked and no digest ever sent
+describe('never-sent backlog', () => {
+  // all start with the mark; the first run after the change must see them that way
+  const backlog = async (titles: string[], baseline: string[] = []) => {
+    boards.acme = ['Base 0.1', ...titles];
+    const [acme] = loadCompanies(join(dir, 'companies.yaml'));
+    await runFetch(db, acme!, fakeFetch, now);
+    await db.query(
+      `UPDATE postings SET alerted_at = $1, alert_baseline = true, baseline = (title = ANY($3))
+       WHERE title = ANY($2)`,
+      [now, titles, baseline],
+    );
+  };
+  const decide = async (title: string, verdict: 'fits' | 'no' | 'unsure') => {
+    const { rows } = await db.query(
+      'SELECT id FROM postings WHERE title = $1',
+      [title],
+    );
+    await saveCheckVerdict(
+      db,
+      rows[0].id,
+      { verdict, reason: `why ${title}`, fingerprint: 'f' },
+      now,
+    );
+  };
+
+  it('sends nothing until it fits, then each fit once', async () => {
+    const titles = Array.from({ length: 60 }, (_, i) => `P${i} 0.5`);
+    await backlog(titles, titles.slice(0, 50));
+    expect(
+      await run({
+        env: { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42' },
+      }),
+    ).toEqual({ result: 'nothing-new' });
+    // the summary line counts them as the check does
+    const unchecked = await countUnchecked(db, now);
+    expect(unchecked).toBeGreaterThanOrEqual(60);
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).toContain(
+      `not checked by experience: ${unchecked}`,
+    );
+    expect(telegramSent[0]).not.toMatch(/P\d+ 0\.5/);
+    expect(macSent).toEqual([]);
+
+    telegramSent = [];
+    await decide('P0 0.5', 'fits'); // baseline
+    await decide('P59 0.5', 'fits'); // not baseline
+    await decide('P1 0.5', 'no');
+    await decide('P2 0.5', 'unsure');
+    expect(await run()).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('2 new postings');
+    expect(telegramSent[0]).toContain('P0 0.5');
+    expect(telegramSent[0]).toContain('fits: why P59 0.5');
+    expect(await alerted()).toEqual(['P0 0.5', 'P59 0.5']);
+    expect(await run()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(1);
+  });
+
+  it('a fit obeys the Notion filter', async () => {
+    const notionEnv = {
+      TELEGRAM_BOT_TOKEN: BOT,
+      TELEGRAM_CHAT_ID: '42',
+      HOURLY_SUMMARY: '0',
+      NOTION_TOKEN: 'secret_abc',
+      NOTION_DATA_SOURCE_ID: '11111111-2222-3333-4444-555566667777',
+    };
+    await backlog(['A 0.9', 'B 0.8'], ['A 0.9', 'B 0.8']);
+    await decide('A 0.9', 'fits');
+    await decide('B 0.8', 'fits');
+    const row = (role: string, status: string) => ({
+      company: 'Acme',
+      role,
+      status,
+      on: '2026-12-10',
+    });
+    notion = {
+      rows: [row('A 0.9', 'In progress'), row('B 0.8', 'Rejected')],
+    };
+    await run({ env: notionEnv });
+    expect(telegramSent[0]).not.toContain('A 0.9');
+    expect(telegramSent[0]).toContain('B 0.8');
+    expect(telegramSent[0]).toContain('already applied');
+    expect(await alerted()).toEqual(['B 0.8']);
+  });
+});
+
 describe('spoken languages', () => {
   const reason = async () =>
     (
