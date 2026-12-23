@@ -54,15 +54,19 @@ const OPEN = 'p.closed_at IS NULL AND c.active';
 // spec 005-experience-fit D12 (2026-12-23): also an unclear location; the owner decides it (D19)
 const LOCATION = "p.location_verdict IN ('ok', 'unclear')";
 
+// spec 005-experience-fit D12, D23 (2026-12-23): a posting that no digest sent: the baseline of a first fetch,
+// or the mark of migration 0010. The digest and markAlerted take it out once it is sent.
+export const NEVER_SENT =
+  '(p.alert_baseline OR (p.baseline AND p.alerted_at IS NULL))';
+
 // spec 005-experience-fit D12, FR-003: the one selection of new postings; $1 is now. It reads the location
 // verdict, because `verdict` hides the postings that the title rule dropped. The backlog start never moves
 // after the first check.
-// spec 005-experience-fit D12 (2026-12-22): also the never-sent backlog, with no age limit. Only migration 0010
-// sets alert_baseline, so no later posting enters it, and a sent one leaves it (markAlerted).
+// spec 005-experience-fit D12 (2026-12-23): also each never-sent posting without a title reason, of any age.
 const NEW = `${OPEN} AND ${LOCATION} AND p.experience_verdict IS NULL
   AND ((NOT p.baseline AND p.first_seen_at >=
       COALESCE((SELECT first_check_at FROM check_record), $1::timestamptz) - interval '14 days')
-    OR (p.alert_baseline AND p.role_reason IS NULL))`;
+    OR (${NEVER_SENT} AND p.role_reason IS NULL))`;
 
 export async function listNewToCheck(
   db: Db,

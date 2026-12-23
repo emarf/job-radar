@@ -1,4 +1,5 @@
 import type { Db } from '../db.ts';
+import { NEVER_SENT } from './experience.ts';
 
 export type DigestCandidate = {
   id: number;
@@ -18,8 +19,8 @@ export type DigestCandidate = {
 
 // Postings the next digest holds (spec 001-apply-early B3): open, non-baseline, active company, verdict ok,
 // never alerted. A changed hash or a close and return does not matter: alerted_at stays set.
-// spec 005-experience-fit D23 (2026-12-22): also a posting that migration 0010 marked but never sent
-// (alert_baseline, baseline or not), only after a "fits" from the check or the owner.
+// spec 005-experience-fit D23 (2026-12-23): also a never-sent posting (NEVER_SENT: baseline, or the mark of
+// migration 0010), only after a "fits" from the check or the owner.
 // Best score first; a posting without a score for this version comes last.
 export async function listDigestCandidates(
   db: Db,
@@ -35,7 +36,7 @@ export async function listDigestCandidates(
      LEFT JOIN matches m ON m.posting_id = p.id AND m.profile_version = $1
      WHERE p.closed_at IS NULL AND c.active AND p.verdict = 'ok'
        AND ((NOT p.baseline AND p.alerted_at IS NULL)
-         OR (p.alert_baseline AND p.experience_verdict = 'fits'))
+         OR (${NEVER_SENT} AND p.experience_verdict = 'fits'))
      ORDER BY m.score DESC NULLS LAST, p.first_seen_at DESC, p.id`,
     [profileVersion],
   );

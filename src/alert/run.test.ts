@@ -6,7 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs';
-import { countUnchecked } from '../query/experience.ts';
+import { countUnchecked, listNewToCheck } from '../query/experience.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
@@ -17,7 +17,10 @@ import { connect } from '../db.ts';
 import { dropDueCompanies } from '../collect/autodrop.ts';
 import { runDiscovery } from '../collect/discover.ts';
 import { matchAll } from '../match/match.ts';
-import { saveCheckVerdict } from '../match/experience-store.ts';
+import {
+  saveCheckVerdict,
+  saveOwnerAnswer,
+} from '../match/experience-store.ts';
 import { guardManualFetch, runScheduled, type RunDeps } from './run.ts';
 
 vi.mock('../enrich/embed.ts', () => ({ embedPending: vi.fn(async () => 0) }));
@@ -568,6 +571,41 @@ describe('never-sent backlog', () => {
     expect(telegramSent[0]).toContain('B 0.8');
     expect(telegramSent[0]).toContain('already applied');
     expect(await alerted()).toEqual(['B 0.8']);
+  });
+
+  // spec 005-experience-fit D12, D23 (2026-12-23): the postings a company had open when it was added
+  it('a new company: its baseline waits for a check fit or a yes, then goes once', async () => {
+    const open = Array.from({ length: 50 }, (_, i) => `G${i} 0.5`);
+    boards.gamma = [...open, 'U1 0.5', 'R1 0.5'];
+    writeFileSync(
+      join(dir, 'companies.yaml'),
+      '- {name: Gamma, ats: lever, board: gamma}\n',
+    );
+    expect(await run()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent.concat(macSent)).toEqual([]);
+    // 50 rule-ok and 1 unclear; the title-dropped one stays out, and Acme and Beta left companies.yaml
+    const taken = await listNewToCheck(db, now);
+    expect(taken.filter((p) => p.company === 'Gamma')).toHaveLength(51);
+    expect(await countUnchecked(db, now)).toBe(taken.length);
+
+    await decide('G0 0.5', 'fits');
+    await decide('U1 0.5', 'fits'); // unclear location: a question, not a send
+    expect(await run()).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('1 new posting');
+    expect(telegramSent[0]).toContain('fits: why G0 0.5');
+    expect(telegramSent[0]).not.toContain('U1 0.5');
+
+    const { rows } = await db.query(
+      "SELECT id FROM postings WHERE title = 'U1 0.5'",
+    );
+    await saveOwnerAnswer(db, rows[0].id, 'fit', 'check-answer', now);
+    telegramSent = [];
+    expect(await run()).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('1 new posting');
+    expect(telegramSent[0]).toContain('U1 0.5');
+    expect(await run()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toHaveLength(1);
+    expect(await alerted()).toEqual(['G0 0.5', 'U1 0.5']);
   });
 });
 

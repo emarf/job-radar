@@ -226,7 +226,7 @@ describe('the prompt and the calls', () => {
     await posting('newer', { role: 'platform' });
     await posting('unclear', { location: 'unclear', seen: daysAgo(2) });
     await posting('dropped', { location: 'drop' });
-    await posting('baseline', { baseline: true });
+    await posting('baseline', { baseline: true, role: 'manager' });
     await posting('closed', { closed: true });
 
     expect(await check(['what', 'new', 'y'])).toBe(0);
@@ -580,12 +580,14 @@ describe('the next scheduled run', () => {
     await posting('Fresh');
     await posting('Backlog', { baseline: true, seen: daysAgo(40) });
     await mark('Backlog');
-    expect(await countUnchecked(db, NOW)).toBe(2);
+    await posting('Baseline', { baseline: true, seen: daysAgo(50) });
+    await posting('Titled baseline', { baseline: true, role: 'manager' });
+    expect(await countUnchecked(db, NOW)).toBe(3);
 
     expect(await check()).toBe(0);
 
-    expect(asked[0]).toContain('2 new');
-    expect(called).toEqual(['Fresh', 'Backlog']);
+    expect(asked[0]).toContain('3 new');
+    expect(called).toEqual(['Fresh', 'Backlog', 'Baseline']);
   });
 
   it('sends a fit with its reason, keeps rejected ones back, and sends a sent one no more', async () => {

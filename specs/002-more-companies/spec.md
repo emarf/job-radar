@@ -293,6 +293,8 @@ _When_: 2026-12-18. _Why_: Raman: "I check postings, not companies."
 **D6. First fetch of an auto-added company (discovery or target list): its `ok` postings published in the last 14
 days go into the next digest. Without a publication date, the first-seen date (= today) counts, so they count as
 new. Older `ok` postings are baseline.** Hand-added companies keep the current baseline rule.
+_2026-12-23, Raman: `radar check` also takes the baseline postings, and one that fits goes into a digest (spec 005
+D12, D23)._
 _When_: 2026-12-18. _Why_: the post that got a company found is usually fresh and relevant, and the current baseline
 rule would hide it. The 14-day limit keeps old postings out of the digest.
 

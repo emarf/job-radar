@@ -68,7 +68,9 @@ pnpm api                            # HTTP API on http://localhost:3000
 ```
 
 A company's first fetch is stored as a baseline: those postings were open before the radar saw them, so
-`radar new` does not list them. Companies removed from `companies.yaml` are hidden on the next fetch.
+`radar new` does not list them. `radar check` does take the open ones whose title passes the title rule, and a
+report sends one after the check or you say that it fits. Companies removed from `companies.yaml` are hidden on the
+next fetch.
 
 ## Apply early (alerts every hour)
 

@@ -119,7 +119,6 @@ describe('listNewToCheck', () => {
     await posting('new', { seen: day(21), role: 'platform' });
     await excluded();
     await posting('unclear', { location: 'unclear', seen: day(19) });
-    await posting('baseline', { baseline: true });
     await posting('checked', { experience: 'no' });
 
     const rows = await listNewToCheck(db, NOW);
@@ -148,12 +147,33 @@ describe('listNewToCheck', () => {
     await posting('title', { ...old, baseline: true, role: 'manager' });
     await posting('unclear', { ...old, location: 'unclear' });
     await posting('checked', { ...old, experience: 'fits' });
-    await posting('later-company', { baseline: true });
 
     const rows = await listNewToCheck(db, NOW);
 
     expect(titles(rows).sort()).toEqual(['old', 'old-baseline', 'unclear']);
     expect(await countUnchecked(db, NOW)).toBe(rows.length);
+  });
+
+  // spec 005-experience-fit D12 (2026-12-23): a standing rule, for every company
+  it('takes the never-sent baseline postings of any age, without a title reason', async () => {
+    const old = { seen: day(1), baseline: true };
+    await posting('ok', old);
+    await posting('unclear', { ...old, location: 'unclear' });
+    await excluded(old);
+    await posting('title', { ...old, role: 'manager' });
+    await posting('checked', { ...old, experience: 'fits' });
+    const sent = await posting('sent', old);
+    await db.query('UPDATE postings SET alerted_at = $2 WHERE id = $1', [
+      sent,
+      day(2),
+    ]);
+
+    const rows = await listNewToCheck(db, NOW);
+
+    expect(titles(rows).sort()).toEqual(['ok', 'unclear']);
+    expect(await countUnchecked(db, NOW)).toBe(rows.length);
+    // the label session keeps the location "ok" set
+    expect(titles(await listLabelCandidates(db, NOW))).toEqual(['ok']);
   });
 
   it('keeps the start of the backlog at the first check', async () => {
@@ -180,11 +200,17 @@ describe('listRecheck', () => {
       location: 'unclear',
       seen: day(19),
     });
+    await posting('baseline', {
+      experience: 'no',
+      baseline: true,
+      seen: day(1),
+    });
     await excluded({ experience: 'no' });
 
     expect(titles(await listRecheck(db, 'now'))).toEqual([
       'old-facts',
       'unclear',
+      'baseline',
     ]);
   });
 });
