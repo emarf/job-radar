@@ -307,6 +307,8 @@ already exists, so discovery needs no second launchd agent.
 _Amended 2026-12-21: a step with a failed source is retried in the next scheduled runs of the same day; Raman._
 _Amended 2026-12-23 (T68): a step that the deadline cut also runs again the same day, while the daily limit is not
 reached. A sleeping Mac wakes for a few seconds at a time, so one step reaches only a few items._
+_Amended 2026-12-23 (T73): a scheduled run holds off idle sleep with `caffeinate` for at most 30 minutes. macOS ignores
+this in a dark wake._
 
 **D8 (NEW). The discovered list and its memory live in the database. The scheduled run and the manual `radar fetch`
 both fetch `companies.yaml` plus the active discovered companies.** The list holds each added company with its

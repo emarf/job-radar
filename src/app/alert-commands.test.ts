@@ -14,6 +14,7 @@ import { connect } from '../db.ts';
 import {
   execRunner,
   guardFetch,
+  keepAwake,
   releaseLockOnSignal,
   registerAlertCommands,
   withTransaction,
@@ -43,6 +44,7 @@ function setup(over: Partial<AlertDeps> = {}) {
     workingDirectory: '/work/job-radar',
     launchctl,
     runner: runner as unknown as AlertDeps['runner'],
+    keepAwake: vi.fn(),
     fetch: okFetch as unknown as typeof fetch,
     env: {},
     isAlive: () => false,
@@ -198,6 +200,36 @@ describe('schedule', () => {
     expect(t.code()).toBe(0);
     expect(t.okFetch).not.toHaveBeenCalled();
     expect(t.runner).not.toHaveBeenCalled();
+    expect(t.deps.keepAwake).toHaveBeenCalledTimes(1);
+  });
+});
+
+// spec 002-more-companies D7
+describe('keepAwake', () => {
+  const child = () => Object.assign(new EventEmitter(), { unref: vi.fn() });
+
+  it('holds off idle sleep until this process ends, 30 minutes at most', () => {
+    const c = child();
+    const start = vi.fn(() => c);
+    keepAwake(start as unknown as Parameters<typeof keepAwake>[0]);
+    expect(start).toHaveBeenCalledWith(
+      'caffeinate',
+      ['-i', '-t', '1800', '-w', String(process.pid)],
+      { stdio: 'ignore' },
+    );
+    expect(c.unref).toHaveBeenCalled();
+  });
+
+  it('does not fail the run when caffeinate is missing or cannot start', () => {
+    const c = child();
+    keepAwake((() => c) as unknown as Parameters<typeof keepAwake>[0]);
+    expect(() => c.emit('error', new Error('spawn ENOENT'))).not.toThrow();
+    const thrower = () => {
+      throw new Error('EAGAIN');
+    };
+    expect(() =>
+      keepAwake(thrower as unknown as Parameters<typeof keepAwake>[0]),
+    ).not.toThrow();
   });
 });
 

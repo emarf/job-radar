@@ -92,6 +92,8 @@ and publication to alert. It also lists the adapters that give no publication da
 
 The launchd agent pins the absolute node path. After a Node or nvm upgrade, run `radar schedule on` again.
 
+On macOS, a run stops idle sleep with `caffeinate` while it works (30 minutes at most). It does not keep the Mac awake with a closed lid or in a dark wake (a short background wake with the screen off).
+
 **Mac alerts.** Install `terminal-notifier` (`brew install terminal-notifier`). Without it, the alert still shows through
 `osascript`, but a click does nothing.
 

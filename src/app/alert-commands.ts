@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,7 @@ export type AlertDeps = {
   workingDirectory: string;
   launchctl: Launchctl;
   runner: Runner;
+  keepAwake: () => void;
   fetch: typeof fetch;
   env: Record<string, string | undefined>;
   isAlive: RunDeps['isAlive'];
@@ -61,6 +62,24 @@ export const stateFolder = () =>
 export const execRunner: Runner = (file, args, opts) =>
   exec(file, args, { timeout: opts.timeout });
 
+const AWAKE_LIMIT_S = 30 * 60; // a hung run must not drain the battery
+
+// Holds off idle sleep while this process lives. It is best effort: no caffeinate (Linux) changes nothing.
+// shortcut: macOS ignores this assertion in a dark wake; only a real wake of the Mac would change that.
+export function keepAwake(start: typeof spawn = spawn): void {
+  try {
+    const child = start(
+      'caffeinate',
+      ['-i', '-t', String(AWAKE_LIMIT_S), '-w', String(process.pid)],
+      { stdio: 'ignore' },
+    );
+    child.on('error', () => {});
+    child.unref(); // -w ends it after the run; the run must not wait for it
+  } catch {
+    // the run goes on without it
+  }
+}
+
 export function realAlertDeps(): AlertDeps {
   return {
     now: () => new Date(),
@@ -74,6 +93,7 @@ export function realAlertDeps(): AlertDeps {
       await exec('launchctl', args);
     },
     runner: execRunner,
+    keepAwake,
     fetch,
     env: process.env,
     isAlive,
@@ -211,6 +231,7 @@ export function registerAlertCommands(program: Command, d: AlertDeps): void {
     .command('run', { hidden: true })
     .description('one scheduled run')
     .action(async () => {
+      d.keepAwake(); // spec 002-more-companies D7
       const out = await runScheduled({
         now: d.now,
         folder: d.folder,
