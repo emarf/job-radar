@@ -1,4 +1,5 @@
 import { privateMarker } from '../match/profile.ts';
+import { ageGroup } from '../query/digest.ts';
 
 // Types are local on purpose.
 export type DigestPosting = {
@@ -62,20 +63,31 @@ function fitLine(p: DigestPosting): string {
 const scoreText = (s: number | null) =>
   s === null ? 'no score' : s.toFixed(3);
 
+const ago = (n: number, unit: string) =>
+  `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+
 // spec 001-apply-early FR-001: age from published_at, else "first seen"; never negative
 export function ageText(p: DigestPosting, now: Date): string {
   const base = p.publishedAt ?? p.firstSeenAt;
-  const min = Math.max(
+  const hours = Math.max(
     0,
-    Math.floor((now.getTime() - base.getTime()) / 60_000),
+    Math.floor((now.getTime() - base.getTime()) / 3_600_000),
   );
+  const days = Math.floor(hours / 24);
   const age =
-    min < 60
-      ? `${min}m`
-      : min < 1440
-        ? `${Math.floor(min / 60)}h`
-        : `${Math.floor(min / 1440)}d`;
-  return p.publishedAt ? age : `first seen ${age}`;
+    hours < 1
+      ? 'today'
+      : days < 1
+        ? ago(hours, 'hour')
+        : days < 14
+          ? ago(days, 'day')
+          : days < 60
+            ? ago(Math.floor(days / 7), 'week')
+            : days < 365
+              ? ago(Math.floor(days / 30), 'month')
+              : ago(Math.floor(days / 365), 'year');
+  const mark = ageGroup(p, now) === 2 ? ' (open a long time)' : '';
+  return `${p.publishedAt ? 'posted' : 'first seen'} ${age}${mark}`;
 }
 
 // spec 003-applied-filter B3, FR-010: one note text for every channel; the status is Notion text, so cleaned

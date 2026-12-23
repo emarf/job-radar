@@ -367,7 +367,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
       const applied = await refreshApplied(db, deps);
       const rows: AppliedRow[] = applied.status === 'ok' ? applied.rows : [];
       const listed = await step('database', () =>
-        listDigestCandidates(db, profile.version),
+        listDigestCandidates(db, profile.version, now),
       );
       // spec 003-applied-filter D5, D6, B3: hide In progress, note the rest; hidden ones stay unalerted
       const candidates = listed.flatMap((c) => {

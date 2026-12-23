@@ -19,10 +19,12 @@ Environment (`.env`): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Both empty in `.
 
 ## Telegram message (plain text, no parse mode)
 
+_2026-12-23, Raman: the age is in words, and the order is by age group, then score (spec FR-001)._
+
 ```text
 job-radar: 4 new postings
-1. 0.742 · Senior Engineer · Acme · 2h · https://…
-2. no score · Backend Dev · Beta · first seen 1h · no link
+1. 0.742 · Senior Engineer · Acme · posted 2 hours ago · https://…
+2. no score · Backend Dev · Beta · first seen 1 hour ago · no link
 …
 and 12 more
 Failing: Acme (3), Beta (5)
