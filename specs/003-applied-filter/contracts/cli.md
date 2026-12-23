@@ -47,11 +47,13 @@ Notion: failed at 2026-12-19 10:01, last ok never
 
 ## Digest (B3, FR-010, D11)
 
+_2026-12-23, Raman: the age in the sample line is in words (spec 001, FR-001)._
+
 Note text, one function: `already applied <YYYY-MM-DD>, <status>`. Without a date: `already applied, <status>`.
 Without a status: `already applied <YYYY-MM-DD>`. With neither: `already applied`. The status goes through `cleanField`.
 
 - **Telegram**: the note is the last field of the posting line, after the link:
-  `3. 0.812 · Frontend Engineer · Acme · 2d · https://… · already applied 2026-11-14, Rejected`.
+  `3. 0.812 · Frontend Engineer · Acme · posted 2 days ago · https://… · already applied 2026-11-14, Rejected`.
   The loop that drops lines to stay inside 4,096 characters counts the note (FR-010).
 - **macOS notification**: the body of the top posting gets ` · <note>` at its end when that posting has a note.
 - **HTML list**: a new last column `Note` in the table (empty cell without a note). Escaped like every field.

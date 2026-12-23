@@ -400,6 +400,7 @@ after a crash or a reboot without a timer.
   _2026-12-21, spec 004 (D8, FR-007): a digest message ends with the summary lines. The "and K more" rule cuts posting lines first._
   _2026-12-21, spec 005: a posting can have the line "fits: <reason>". This is an exception to "no profile data, no fact
   text" (constitution 3.0.0, IV)._
+  _2026-12-23, Raman: the order is by age group first, then by score; see FR-001._
 - **B7**: The run MUST NOT start Docker. If the database is not reachable, the failure alert MUST say to start it
   (`pnpm run db:up`), with the repeat rule of D7.
 - **B8**: Two runs MUST never overlap. The lock MUST hold the process id and the start time of its holder (D16).
@@ -415,6 +416,10 @@ after a crash or a reboot without a timer.
 
 - **FR-001**: The digest MUST show each posting's age from `published_at` when the ATS gives it. Otherwise it
   MUST show the age from `first_seen_at` and mark it as "first seen". An age below zero MUST show as 0.
+  _2026-12-23, Raman: the age is in words ("posted 5 hours ago", "posted 3 weeks ago", "first seen 2 days ago";
+  under 1 hour "today"). A posting published more than 180 days ago gets "(open a long time)" and is still sent.
+  Order in the digest (also D4, B5, B6): published in the last 14 days first, then the rest, then the marked ones; by
+  score inside each group. Without a publish date the first-seen date sets the group, never the mark._
 - **FR-002**: A digest candidate without a score for the current profile version MUST appear after the scored
   postings, with "no score" in place of the number.
 - **FR-003**: A run that finds no digest candidates MUST send nothing. The failing-company footer alone MUST NOT

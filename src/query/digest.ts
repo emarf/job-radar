@@ -17,15 +17,29 @@ export type DigestCandidate = {
   fitReason: string | null;
 };
 
+const DAY = 86_400_000;
+
+// spec 001-apply-early FR-001 (2026-12-23): 0 = published in the last 14 days, 2 = published more than
+// 180 days ago ("open a long time"), 1 = the rest. Without a publish date: by first seen, never 2.
+export function ageGroup(
+  p: { publishedAt: Date | null; firstSeenAt: Date },
+  now: Date,
+): 0 | 1 | 2 {
+  const age = now.getTime() - (p.publishedAt ?? p.firstSeenAt).getTime();
+  if (age <= 14 * DAY) return 0;
+  return p.publishedAt && age > 180 * DAY ? 2 : 1;
+}
+
 // Postings the next digest holds (spec 001-apply-early B3): open, non-baseline, active company, verdict ok,
 // never alerted. A changed hash or a close and return does not matter: alerted_at stays set.
 // spec 005-experience-fit D23 (2026-12-23): also a never-sent posting (NEVER_SENT: baseline, or the mark of
 // migration 0010), only after a "fits" from the check or the owner.
 // spec 005-experience-fit D4, D19 (2026-12-23): after the first check, only a "fits"; the rest waits, unmarked.
-// Best score first; a posting without a score for this version comes last.
+// Order (2026-12-23): by ageGroup; inside a group the best score first, without a score for this version last.
 export async function listDigestCandidates(
   db: Db,
   profileVersion: string,
+  now = new Date(),
 ): Promise<DigestCandidate[]> {
   const { rows } = await db.query<DigestCandidate>(
     `SELECT p.id, c.name AS company, p.title, p.url, m.score,
@@ -43,7 +57,8 @@ export async function listDigestCandidates(
      ORDER BY m.score DESC NULLS LAST, p.first_seen_at DESC, p.id`,
     [profileVersion],
   );
-  return rows;
+  // stable sort: the SQL order stays inside a group
+  return rows.sort((a, b) => ageGroup(a, now) - ageGroup(b, now));
 }
 
 export type FailingCompany = { name: string; failures: number };

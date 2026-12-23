@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { connect } from '../db.ts';
 import { listDigestCandidates, listFailingCompanies } from './digest.ts';
 
+const NOW = new Date('2026-12-12T12:00:00Z');
+
 let db: pg.Client;
 
 beforeEach(async () => {
@@ -66,14 +68,14 @@ async function posting(
 }
 
 const titles = async () =>
-  (await listDigestCandidates(db, 'v1')).map((p) => p.title);
+  (await listDigestCandidates(db, 'v1', NOW)).map((p) => p.title);
 
 describe('listDigestCandidates', () => {
   it('holds an ok posting and returns its fields', async () => {
     const c = await company('Acme');
     const id = await posting(c, 'a', { score: 0.8 });
 
-    const [p] = await listDigestCandidates(db, 'v1');
+    const [p] = await listDigestCandidates(db, 'v1', NOW);
 
     expect(p).toMatchObject({
       id,
@@ -134,6 +136,43 @@ describe('listDigestCandidates', () => {
     expect(await titles()).toEqual(['new1', 'new2', 'old']);
   });
 
+  // spec 001-apply-early FR-001 (2026-12-23)
+  it('puts 14 days first, then the rest, then over 180 days; by score inside', async () => {
+    const c = await company('Acme');
+    const DAY = 86_400_000;
+    const add = async (
+      title: string,
+      score: number,
+      days: number,
+      published = true,
+    ) => {
+      const at = new Date(NOW.getTime() - days * DAY);
+      const id = await posting(c, title, { score, seen: at.toISOString() });
+      if (published)
+        await db.query('UPDATE postings SET published_at = $2 WHERE id = $1', [
+          id,
+          at,
+        ]);
+    };
+    await add('old181', 0.99, 181);
+    await add('mid180', 0.6, 180);
+    await add('mid15', 0.7, 15);
+    await add('new14', 0.2, 14);
+    await add('new1', 0.3, 1);
+    await add('seenNew', 0.1, 2, false);
+    await add('seenLongAgo', 0.5, 400, false);
+
+    expect(await titles()).toEqual([
+      'new1',
+      'new14',
+      'seenNew',
+      'mid15',
+      'mid180',
+      'seenLongAgo',
+      'old181',
+    ]);
+  });
+
   it('ignores scores of another profile version', async () => {
     const id = await posting(await company('Acme'), 'a');
     await db.query(
@@ -141,7 +180,7 @@ describe('listDigestCandidates', () => {
       [id],
     );
 
-    expect((await listDigestCandidates(db, 'v1'))[0].score).toBeNull();
+    expect((await listDigestCandidates(db, 'v1', NOW))[0].score).toBeNull();
   });
 });
 
@@ -286,7 +325,7 @@ describe('fitReason', () => {
     await check(await posting(c, 'no'), 'no');
     await posting(c, 'unchecked');
 
-    const got = (await listDigestCandidates(db, 'v1'))
+    const got = (await listDigestCandidates(db, 'v1', NOW))
       .map((p) => [p.title, p.fitReason])
       .sort();
 

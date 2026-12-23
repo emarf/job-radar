@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ageText,
   appliedNote,
   cleanField,
   discoveryNotes,
@@ -62,8 +63,8 @@ describe('telegramText', () => {
     expect(t).toBe(
       [
         'job-radar: 2 new postings',
-        '1. 0.742 · Senior Engineer · Acme · 2h · https://acme.example/1',
-        '2. no score · Senior Engineer · Acme · first seen 1h · no link',
+        '1. 0.742 · Senior Engineer · Acme · posted 2 hours ago · https://acme.example/1',
+        '2. no score · Senior Engineer · Acme · first seen 1 hour ago · no link',
         'Failing: Acme (3), Beta (5)',
       ].join('\n'),
     );
@@ -80,7 +81,7 @@ describe('telegramText', () => {
       digest([post({ publishedAt: new Date('2026-12-19T00:00:00Z') })]),
       [],
     );
-    expect(t).toContain('· 0m ·');
+    expect(t).toContain('· posted today ·');
   });
 
   it('80 postings: top ones, "and K more", at most 4096 chars', () => {
@@ -148,8 +149,50 @@ describe('telegramText', () => {
   it('holds only FR-007 fields (SC-005)', () => {
     const t = telegramText(digest([post()]), []);
     expect(t.split('\n')[1]).toMatch(
-      /^1\. [\d.]+ · [^·]+ · [^·]+ · \S+ · \S+$/,
+      /^1\. [\d.]+ · [^·]+ · [^·]+ · posted \d+ hours ago · \S+$/,
     );
+  });
+});
+
+// spec 001-apply-early FR-001 (2026-12-23)
+describe('ageText', () => {
+  const MIN = 60_000;
+  const DAY = 1440 * MIN;
+  const before = (ms: number) => new Date(now.getTime() - ms);
+
+  it.each([
+    [-DAY, 'today'],
+    [59 * MIN, 'today'],
+    [60 * MIN, '1 hour ago'],
+    [23 * 60 * MIN, '23 hours ago'],
+    [DAY, '1 day ago'],
+    [3 * DAY, '3 days ago'],
+    [13 * DAY, '13 days ago'],
+    [14 * DAY, '2 weeks ago'],
+    [35 * DAY, '5 weeks ago'],
+    [60 * DAY, '2 months ago'],
+    [180 * DAY, '6 months ago'],
+    [181 * DAY, '6 months ago (open a long time)'],
+    [364 * DAY, '12 months ago (open a long time)'],
+    [365 * DAY, '1 year ago (open a long time)'],
+    [1049 * DAY, '2 years ago (open a long time)'],
+  ])('%i ms old reads "%s"', (ms, words) => {
+    expect(ageText(post({ publishedAt: before(ms) }), now)).toBe(
+      `posted ${words}`,
+    );
+  });
+
+  it('without a publish date: "first seen", never the mark', () => {
+    const p = post({ publishedAt: null, firstSeenAt: before(400 * DAY) });
+    expect(ageText(p, now)).toBe('first seen 1 year ago');
+  });
+
+  it('shows in the HTML list, with the mark', () => {
+    const h = listFileHtml(
+      digest([post({ publishedAt: before(400 * DAY) })]),
+      [],
+    );
+    expect(h).toContain('<td>posted 1 year ago (open a long time)</td>');
   });
 });
 
