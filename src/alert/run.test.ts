@@ -18,9 +18,11 @@ import { dropDueCompanies } from '../collect/autodrop.ts';
 import { runDiscovery } from '../collect/discover.ts';
 import { matchAll } from '../match/match.ts';
 import {
+  markFirstCheck,
   saveCheckVerdict,
   saveOwnerAnswer,
 } from '../match/experience-store.ts';
+import { listNewPostings } from '../query/new-postings.ts';
 import { guardManualFetch, runScheduled, type RunDeps } from './run.ts';
 
 vi.mock('../enrich/embed.ts', () => ({ embedPending: vi.fn(async () => 0) }));
@@ -202,6 +204,10 @@ const later = (h: number) => (now = new Date(T0.getTime() + h * H));
 beforeEach(async () => {
   db = await connect();
   await db.query('BEGIN');
+  // session copy: no first check, unless the test records one
+  await db.query(
+    'CREATE TEMP TABLE check_record (LIKE public.check_record INCLUDING ALL)',
+  );
   dir = mkdtempSync(join(tmpdir(), 'radar-run-'));
   now = T0;
   boards = { acme: ['Base 0.1'], beta: ['Base 0.1'] };
@@ -606,6 +612,70 @@ describe('never-sent backlog', () => {
     expect(await run()).toEqual({ result: 'nothing-new' });
     expect(telegramSent).toHaveLength(1);
     expect(await alerted()).toEqual(['G0 0.5', 'U1 0.5']);
+  });
+});
+
+// spec 005-experience-fit D4, D19, D21 (2026-12-23): after the first check, only a "fits" is sent
+describe('send only after the check', () => {
+  const env = { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42' };
+  const idOf = async (title: string): Promise<number> =>
+    (await db.query('SELECT id FROM postings WHERE title = $1', [title]))
+      .rows[0].id;
+  const lists = () =>
+    existsSync(join(dir, 'digests'))
+      ? readdirSync(join(dir, 'digests'))
+          .map((f) => readFileSync(join(dir, 'digests', f), 'utf8'))
+          .join('')
+      : '';
+
+  it('waiting postings get the summary only, and a fit goes once, however late', async () => {
+    await markFirstCheck(db, now);
+    boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8', 'R 0.7'];
+    expect(await run({ env })).toEqual({ result: 'nothing-new' });
+    const all = await countUnchecked(db, now);
+    const fitting = await countUnchecked(db, now, true);
+    expect(all - fitting).toBe(1); // R 0.7
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).toContain('nothing new since');
+    expect(telegramSent[0]).toContain(
+      `not checked by experience: ${all} (${fitting} with a fitting title)`,
+    );
+    expect(telegramSent[0]).not.toMatch(/[ABR] 0\.|Acme/);
+    expect(macSent).toEqual([]);
+    expect(await alerted()).toEqual([]);
+    // radar new still lists them
+    const listed = await listNewPostings(db, new Date(0), false);
+    expect(listed.map((p) => p.title)).toEqual(
+      expect.arrayContaining(['A 0.9', 'B 0.8']),
+    );
+
+    later(24 * 40);
+    telegramSent = [];
+    await setFits('A 0.9');
+    await saveCheckVerdict(
+      db,
+      await idOf('B 0.8'),
+      { verdict: 'unsure', reason: 'not sure', fingerprint: 'f' },
+      now,
+    );
+    expect(await run({ env })).toEqual({ result: 'ok' });
+    for (const text of [telegramSent[0]!, lists()]) {
+      expect(text).toContain('A 0.9');
+      expect(text).toContain('fits: React work matches');
+      expect(text).not.toContain('B 0.8');
+    }
+    expect(macSent).toHaveLength(1);
+    expect(macSent[0]).toContain('1 new posting');
+    expect(await alerted()).toEqual(['A 0.9']);
+
+    telegramSent = [];
+    await saveOwnerAnswer(db, await idOf('B 0.8'), 'fit', 'check-answer', now);
+    expect(await run({ env })).toEqual({ result: 'ok' });
+    expect(telegramSent[0]).toContain('B 0.8');
+    expect(telegramSent[0]).toContain('fits: you said yes');
+    expect(telegramSent[0]).not.toContain('A 0.9');
+    expect(await run({ env })).toEqual({ result: 'nothing-new' });
+    expect(macSent).toHaveLength(2);
   });
 });
 
@@ -1377,7 +1447,7 @@ describe('hourly summary', () => {
         'companies: 2 ok, 0 failed',
         'new postings: 5 (location 2, role 1, unclear 1, fit 1)',
         'fit, hidden as applied: 1',
-        `not checked by experience: ${unchecked}`,
+        `not checked by experience: ${unchecked} (${await countUnchecked(db, now, true)} with a fitting title)`,
         'Notion: ok',
         'discovery today: not run yet',
       ].join('\n'),
@@ -1408,7 +1478,7 @@ describe('hourly summary', () => {
     boards.acme = ['Base 0.1', 'A 0.9'];
     const openDb = async () => ({
       query: ((sql: string, ...a: unknown[]) =>
-        /FROM check_record/.test(sql)
+        /AS n FROM postings/.test(sql)
           ? Promise.reject(new Error('count boom'))
           : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
       end: async () => {},

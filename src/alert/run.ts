@@ -392,16 +392,18 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         try {
           const { start, end } = reportWindow(base, now);
           const notionState = applied.status;
-          const [counts, fit, unchecked] = await Promise.all([
+          const [counts, fit, unchecked, uncheckedFitting] = await Promise.all([
             countWindow(db, start, end),
             listWindowFit(db, start, end),
             countUnchecked(db, now), // spec 005-experience-fit D4, D21
+            countUnchecked(db, now, true),
           ]);
           summary = {
             since: start,
             companies: { ok: companies.length - failed, failed }, // D6
             counts,
             unchecked,
+            uncheckedFitting,
             hidden: notionState === 'ok' ? countHidden(fit, rows) : null,
             notion: notionState,
             discovery: discoverySummary(base.discovery, now),

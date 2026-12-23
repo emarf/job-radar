@@ -21,6 +21,7 @@ export type DigestCandidate = {
 // never alerted. A changed hash or a close and return does not matter: alerted_at stays set.
 // spec 005-experience-fit D23 (2026-12-23): also a never-sent posting (NEVER_SENT: baseline, or the mark of
 // migration 0010), only after a "fits" from the check or the owner.
+// spec 005-experience-fit D4, D19 (2026-12-23): after the first check, only a "fits"; the rest waits, unmarked.
 // Best score first; a posting without a score for this version comes last.
 export async function listDigestCandidates(
   db: Db,
@@ -37,6 +38,8 @@ export async function listDigestCandidates(
      WHERE p.closed_at IS NULL AND c.active AND p.verdict = 'ok'
        AND ((NOT p.baseline AND p.alerted_at IS NULL)
          OR (${NEVER_SENT} AND p.experience_verdict = 'fits'))
+       AND (p.experience_verdict = 'fits'
+         OR NOT EXISTS (SELECT 1 FROM check_record WHERE first_check_at IS NOT NULL))
      ORDER BY m.score DESC NULLS LAST, p.first_seen_at DESC, p.id`,
     [profileVersion],
   );

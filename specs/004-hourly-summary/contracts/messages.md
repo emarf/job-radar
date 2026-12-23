@@ -7,6 +7,10 @@ _2026-12-21, spec 005 (D21): the summary lines get "not checked by experience: <
 before the Notion line, also when N is 0. The line "new postings" gets the part "experience <E>" after "role" when E is above
 zero._
 
+_2026-12-23, spec 005 (D4, D21): once the first check ran, a digest holds only "fits" postings; with only waiting ones
+the message is the summary-only one. The line becomes "not checked by experience: <N> (<M> with a fitting title)"; the
+part in brackets is left out when M is 0._
+
 ## Summary-only message (no digest candidate)
 
 ```text

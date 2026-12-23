@@ -9,6 +9,10 @@ let db: pg.Client;
 beforeEach(async () => {
   db = await connect();
   await db.query('BEGIN');
+  // session copy: a test sees only its own check record
+  await db.query(
+    'CREATE TEMP TABLE check_record (LIKE public.check_record INCLUDING ALL)',
+  );
 });
 
 afterEach(async () => {
@@ -138,6 +142,40 @@ describe('listDigestCandidates', () => {
     );
 
     expect((await listDigestCandidates(db, 'v1'))[0].score).toBeNull();
+  });
+});
+
+// spec 005-experience-fit D4, D19 (2026-12-23)
+describe('send only after the check', () => {
+  const seed = async () => {
+    const c = await company('Acme');
+    for (const [key, verdict] of [
+      ['fits', 'fits'],
+      ['unsure', 'unsure'],
+      ['unchecked', null],
+    ] as const) {
+      const id = await posting(c, key);
+      if (verdict)
+        await db.query(
+          `UPDATE postings SET experience_verdict = $2, experience_reason = 'why',
+             experience_at = now(), experience_source = 'check' WHERE id = $1`,
+          [id, verdict],
+        );
+    }
+  };
+
+  it('works as before while no first check is recorded', async () => {
+    await seed();
+    await db.query("INSERT INTO check_record (eval) VALUES ('{}')");
+
+    expect((await titles()).sort()).toEqual(['fits', 'unchecked', 'unsure']);
+  });
+
+  it('holds only "fits" after the first check', async () => {
+    await seed();
+    await db.query('INSERT INTO check_record (first_check_at) VALUES (now())');
+
+    expect(await titles()).toEqual(['fits']);
   });
 });
 
