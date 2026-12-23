@@ -113,18 +113,18 @@ async function excluded(o: Opts = {}) {
 }
 
 describe('listNewToCheck', () => {
-  it('takes unchecked ok postings of the last 14 days, newest first', async () => {
+  it('takes unchecked ok and unclear postings of the last 14 days, newest first', async () => {
     await posting('old', { seen: day(8, 9) });
     await posting('edge', { seen: day(8, 10) });
     await posting('new', { seen: day(21), role: 'platform' });
     await excluded();
-    await posting('unclear', { location: 'unclear' });
+    await posting('unclear', { location: 'unclear', seen: day(19) });
     await posting('baseline', { baseline: true });
     await posting('checked', { experience: 'no' });
 
     const rows = await listNewToCheck(db, NOW);
 
-    expect(titles(rows)).toEqual(['new', 'edge']);
+    expect(titles(rows)).toEqual(['new', 'unclear', 'edge']);
     expect(rows[0]).toEqual({
       id: expect.any(Number),
       company: 'Acme',
@@ -152,7 +152,7 @@ describe('listNewToCheck', () => {
 
     const rows = await listNewToCheck(db, NOW);
 
-    expect(titles(rows).sort()).toEqual(['old', 'old-baseline']);
+    expect(titles(rows).sort()).toEqual(['old', 'old-baseline', 'unclear']);
     expect(await countUnchecked(db, NOW)).toBe(rows.length);
   });
 
@@ -175,9 +175,17 @@ describe('listRecheck', () => {
     await posting('owner', { experience: 'no', source: 'owner' });
     await posting('fits', { experience: 'fits' });
     await posting('unsure', { experience: 'unsure' });
+    await posting('unclear', {
+      experience: 'no',
+      location: 'unclear',
+      seen: day(19),
+    });
     await excluded({ experience: 'no' });
 
-    expect(titles(await listRecheck(db, 'now'))).toEqual(['old-facts']);
+    expect(titles(await listRecheck(db, 'now'))).toEqual([
+      'old-facts',
+      'unclear',
+    ]);
   });
 });
 
@@ -191,7 +199,26 @@ describe('listOpenQuestions', () => {
 
     const rows = await listOpenQuestions(db);
 
-    expect(rows).toMatchObject([{ title: 'q', reason: 'why q' }]);
+    expect(rows).toMatchObject([
+      { title: 'q', reason: 'why q', locationDoubt: null },
+    ]);
+  });
+
+  // spec 005-experience-fit D19 (2026-12-23)
+  it('also takes a check "fits" with an unclear location', async () => {
+    const unclear = { location: 'unclear' };
+    await posting('fits', { ...unclear, experience: 'fits', seen: day(21) });
+    await posting('unsure', { ...unclear, experience: 'unsure' });
+    await posting('no', { ...unclear, experience: 'no' });
+    await posting('yes', { ...unclear, experience: 'fits', source: 'owner' });
+    await posting('ok-fits', { experience: 'fits' });
+    await posting('drop-fits', { location: 'drop', experience: 'fits' });
+    await db.query("UPDATE postings SET location_reason = 'no location'");
+
+    expect(await listOpenQuestions(db)).toMatchObject([
+      { title: 'fits', locationDoubt: 'no location' },
+      { title: 'unsure', locationDoubt: 'no location' },
+    ]);
   });
 });
 
@@ -200,6 +227,7 @@ describe('listLabelCandidates', () => {
     const ids: number[] = [];
     for (const key of ['a', 'b', 'c']) ids.push(await posting(key));
     await label(await posting('labeled'), 'fit', null);
+    await posting('unclear', { location: 'unclear' });
     await excluded();
 
     const got = (await listLabelCandidates(db, NOW)).map((r) => r.id);
@@ -246,6 +274,13 @@ describe('listHardCases', () => {
       await label(id, 'fit', 'check-answer');
     }
     await label(await posting('blind'), 'fit', 'check-label');
+    const unclear = await posting('unclear', {
+      location: 'unclear',
+      experience: 'fits',
+      source: 'owner',
+      at: new Date(2026, 11, 2),
+    });
+    await label(unclear, 'fit', 'check-answer');
 
     const rows = await listHardCases(db);
 
@@ -380,5 +415,50 @@ describe('migration 0013', () => {
       [companyId],
     );
     expect(rows).toEqual([{ ats_job_id: 'cleared', alert_baseline: false }]);
+  });
+});
+
+// spec 005-experience-fit D11 (2026-12-23)
+describe('migration 0014', () => {
+  const [up, down] = readFileSync(
+    new URL('../../db/migrations/0014_owner_location.sql', import.meta.url),
+    'utf8',
+  ).split('-- Down Migration');
+
+  const read = async () =>
+    (
+      await db.query(
+        'SELECT ats_job_id AS k, verdict, verdict_reason AS r FROM postings ORDER BY id',
+      )
+    ).rows;
+
+  it('makes an owner "fits" on an unclear location ok, and goes down and up', async () => {
+    const yes = { experience: 'fits', source: 'owner' } as const;
+    await posting('unclear', { ...yes, location: 'unclear', role: 'manager' });
+    await posting('ok', yes);
+    await posting('drop', { ...yes, location: 'drop' });
+    await posting('check', { location: 'unclear', experience: 'fits' });
+    await db.query("UPDATE postings SET location_reason = 'loc'");
+    const after = [
+      {
+        k: 'unclear',
+        verdict: 'ok',
+        r: 'you said yes, location was unclear: loc',
+      },
+      { k: 'ok', verdict: 'ok', r: 'loc' },
+      { k: 'drop', verdict: 'drop', r: 'loc' },
+      { k: 'check', verdict: 'unclear', r: 'loc' },
+    ];
+    expect(await read()).toEqual(after);
+
+    await db.query(down);
+    expect((await read())[0]).toEqual({
+      k: 'unclear',
+      verdict: 'unclear',
+      r: 'loc',
+    });
+
+    await db.query(up);
+    expect(await read()).toEqual(after);
   });
 });

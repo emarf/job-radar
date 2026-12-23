@@ -7,7 +7,11 @@ import { runScheduled } from '../alert/run.ts';
 import { acquireLock } from '../alert/state.ts';
 import { runDiscovery } from '../collect/discover.ts';
 import { connect } from '../db.ts';
-import { countUnchecked, readCheckRecord } from '../query/experience.ts';
+import {
+  countUnchecked,
+  listOpenQuestions,
+  readCheckRecord,
+} from '../query/experience.ts';
 import { loadCheckInput, runCheck, withCheckLock } from './check.ts';
 import { CHECK_VERSION, fingerprint } from './check-input.ts';
 import type { ProcessRunner } from './claude-runner.ts';
@@ -216,20 +220,23 @@ describe('the prompt and the calls', () => {
   });
 
   // story 1 scenarios 4, 5, 6
-  it('takes the open, new, ok postings of 14 days, newest first, after a yes', async () => {
+  it('takes the open, new, ok and unclear postings of 14 days, newest first, after a yes', async () => {
     await posting('old', { seen: daysAgo(15) });
     await posting('older', { seen: daysAgo(3) });
     await posting('newer', { role: 'platform' });
-    await posting('unclear', { location: 'unclear' });
+    await posting('unclear', { location: 'unclear', seen: daysAgo(2) });
     await posting('dropped', { location: 'drop' });
     await posting('baseline', { baseline: true });
     await posting('closed', { closed: true });
 
     expect(await check(['what', 'new', 'y'])).toBe(0);
 
-    expect(asked).toEqual(Array(3).fill('2 new. Check? [y / n]'));
-    expect(called).toEqual(['newer', 'older']);
-    expect(printed.at(-1)).toBe('2 checked: 2 fit, 0 do not fit, 0 unsure');
+    expect(asked).toEqual([
+      ...Array(3).fill('3 new. Check? [y / n]'),
+      'Fit? [y / n / s]',
+    ]);
+    expect(called).toEqual(['newer', 'unclear', 'older']);
+    expect(printed).toContain('3 checked: 3 fit, 0 do not fit, 0 unsure');
     expect((await readCheckRecord(db)).firstCheckAt).toEqual(NOW);
   });
 
@@ -357,6 +364,35 @@ describe('open questions', () => {
   });
 });
 
+// spec 005-experience-fit D19 (2026-12-23)
+describe('questions on an unclear location', () => {
+  beforeEach(() => passEval());
+
+  it('asks one question for a fit and for an unsure, none for a no', async () => {
+    const unclear = { location: 'unclear' };
+    await posting('Fit', { ...unclear, seen: daysAgo(1) });
+    await posting('Unsure', { ...unclear, seen: daysAgo(2) });
+    await posting('No', { ...unclear, seen: daysAgo(3) });
+    await db.query(
+      "UPDATE postings SET location = 'Remote', location_reason = 'no country or time zone'",
+    );
+    answers = { Unsure: 'unsure', No: 'does not fit' };
+
+    expect(await check(['y', 's', 's'])).toBe(0);
+
+    expect(asked.slice(1)).toEqual(Array(2).fill('Fit? [y / n / s]'));
+    expect(printed.slice(1)).toEqual(
+      ['Fit', 'Unsure'].flatMap((t) => [
+        t,
+        'Acme',
+        `https://x/${t}`,
+        'location: Remote (no country or time zone)',
+        `why ${t}`,
+      ]),
+    );
+  });
+});
+
 // spec 005-experience-fit D6, D15: story 5
 describe('re-check', () => {
   const MORE: Fact[] = [
@@ -476,6 +512,66 @@ describe('preflight', () => {
   });
 });
 
+// one scheduled run that fetches each title with its location; returns the Telegram text
+async function scheduled(postings: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), 'radar-check-run-'));
+  writeFileSync(
+    join(dir, 'companies.yaml'),
+    '- {name: Acme, ats: lever, board: acme}\n',
+  );
+  writeFileSync(
+    join(dir, 'profile.yaml'),
+    'version: v1\ntarget: x\nspokenLanguages: [english]\nfactSources:\n  - {path: f.md, split: h3}\n',
+  );
+  vi.mocked(runDiscovery).mockResolvedValue({ added: 0, sources: {} });
+  // without an earlier ok run, this run would be the company's first fetch (a baseline)
+  await db.query(
+    "INSERT INTO fetch_runs (company_id, started_at, finished_at, status) VALUES ($1, $2, $2, 'ok')",
+    [companyId, daysAgo(10)],
+  );
+  const sent: string[] = [];
+  const out = await runScheduled({
+    now: () => NOW,
+    folder: dir,
+    openDb: async () => ({
+      query: db.query.bind(db) as never,
+      end: async () => {},
+    }),
+    withTransaction: (tx, fn) => fn(tx),
+    fetch: (async (url: string, init?: { body?: string }) => {
+      if (url.startsWith('https://api.telegram.org/')) {
+        sent.push(JSON.parse(init!.body!).text);
+        return { status: 200, json: async () => ({ ok: true }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () =>
+          Object.entries(postings).map(([t, location]) => ({
+            id: t,
+            text: t,
+            categories: { location },
+            hostedUrl: `https://x/${encodeURIComponent(t)}`,
+            createdAt: 0,
+            description: t,
+            descriptionPlain: t,
+            lists: [],
+          })),
+      };
+    }) as unknown as typeof fetch,
+    isAlive: () => true,
+    runner: (async () => {}) as never,
+    env: {
+      TELEGRAM_BOT_TOKEN: '1:fake',
+      TELEGRAM_CHAT_ID: '42',
+      HOURLY_SUMMARY: '0',
+    },
+    companiesPath: join(dir, 'companies.yaml'),
+    profilePath: join(dir, 'profile.yaml'),
+  });
+  return { out, text: sent.join('\n') };
+}
+
 // story 1 scenarios 1, 2, 3 and 11, story 4 scenarios 2 and 3: a check, then one scheduled run
 describe('the next scheduled run', () => {
   // spec 005-experience-fit D12 (2026-12-22)
@@ -512,79 +608,55 @@ describe('the next scheduled run', () => {
     expect(await check(['y', 'y', 'n'])).toBe(0);
     expect(await countUnchecked(db, NOW)).toBe(0);
 
-    const titles = [
-      FILTERED,
-      'Senior Frontend Engineer',
-      'Frontend Engineer',
-      'Frontend Developer',
-      'React Developer',
-    ];
-    const dir = mkdtempSync(join(tmpdir(), 'radar-check-run-'));
-    writeFileSync(
-      join(dir, 'companies.yaml'),
-      '- {name: Acme, ats: lever, board: acme}\n',
-    );
-    writeFileSync(
-      join(dir, 'profile.yaml'),
-      'version: v1\ntarget: x\nspokenLanguages: [english]\nfactSources:\n  - {path: f.md, split: h3}\n',
-    );
-    vi.mocked(runDiscovery).mockResolvedValue({ added: 0, sources: {} });
-    // without an earlier ok run, this run would be the company's first fetch (a baseline)
-    await db.query(
-      "INSERT INTO fetch_runs (company_id, started_at, finished_at, status) VALUES ($1, $2, $2, 'ok')",
-      [companyId, daysAgo(10)],
-    );
-    const sent: string[] = [];
-    const out = await runScheduled({
-      now: () => NOW,
-      folder: dir,
-      openDb: async () => ({
-        query: db.query.bind(db) as never,
-        end: async () => {},
-      }),
-      withTransaction: (tx, fn) => fn(tx),
-      fetch: (async (url: string, init?: { body?: string }) => {
-        if (url.startsWith('https://api.telegram.org/')) {
-          sent.push(JSON.parse(init!.body!).text);
-          return { status: 200, json: async () => ({ ok: true }) };
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () =>
-            titles.map((t) => ({
-              id: t,
-              text: t,
-              categories: { location: 'Warsaw' },
-              hostedUrl: `https://x/${encodeURIComponent(t)}`,
-              createdAt: 0,
-              description: t,
-              descriptionPlain: t,
-              lists: [],
-            })),
-        };
-      }) as unknown as typeof fetch,
-      isAlive: () => true,
-      runner: (async () => {}) as never,
-      env: {
-        TELEGRAM_BOT_TOKEN: '1:fake',
-        TELEGRAM_CHAT_ID: '42',
-        HOURLY_SUMMARY: '0',
-      },
-      companiesPath: join(dir, 'companies.yaml'),
-      profilePath: join(dir, 'profile.yaml'),
+    const { out, text } = await scheduled({
+      [FILTERED]: 'Warsaw',
+      'Senior Frontend Engineer': 'Warsaw',
+      'Frontend Engineer': 'Warsaw',
+      'Frontend Developer': 'Warsaw',
+      'React Developer': 'Warsaw',
     });
 
     expect(out).toEqual({ result: 'ok' });
-    const text = sent.join('\n');
     expect(text).toContain(`fits: why ${FILTERED}`);
     expect(text).toContain('fits: you said yes');
     expect(text).toContain('Frontend Developer');
     for (const t of [
       'Senior Frontend Engineer',
-      'Frontend Engineer —',
+      'Frontend Engineer ·',
       'React Developer',
     ])
       expect(text).not.toContain(t);
+  });
+
+  // spec 005-experience-fit D19 (2026-12-23): only the owner's yes, or a later "ok" location, sends
+  it('sends an unclear location only after a yes, once, and follows a later sync', async () => {
+    await passEval();
+    const titles = ['Yes', 'No', 'Skip', 'Unsure', 'NowOk', 'YesThenDrop'];
+    for (const [i, t] of titles.entries())
+      await posting(t, { location: 'unclear', seen: daysAgo(i + 1) });
+    answers = { Unsure: 'unsure' };
+
+    // one reply each, in title order; the input closes before the last one
+    expect(await check(['y', 'y', 'n', 's', 's', 's', 'y'])).toBe(0);
+
+    const fetched = {
+      ...Object.fromEntries(titles.map((t) => [t, 'Remote'])),
+      NowOk: 'Warsaw',
+      YesThenDrop: 'Remote, Germany',
+    };
+    const { out, text } = await scheduled(fetched);
+
+    expect(out).toEqual({ result: 'ok' });
+    expect(text).toContain('· Yes ·');
+    expect(text).toContain('fits: you said yes');
+    expect(text).toContain('fits: why NowOk');
+    for (const t of ['· No ·', 'Skip', 'Unsure', 'YesThenDrop'])
+      expect(text).not.toContain(t);
+    expect((await listOpenQuestions(db)).map((q) => q.title)).toEqual([
+      'Skip',
+      'Unsure',
+    ]);
+
+    expect((await scheduled(fetched)).text).toBe('');
   });
 });

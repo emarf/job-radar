@@ -15,7 +15,10 @@ export type CheckPosting = {
   roleReason: string | null; // the title rule's answer: NULL when the title passed
 };
 
-export type OpenQuestion = CheckPosting & { reason: string };
+export type OpenQuestion = CheckPosting & {
+  reason: string;
+  locationDoubt: string | null; // the location reason, when the location is unclear
+};
 
 export type LabeledPosting = CheckPosting & {
   label: 'fit' | 'no';
@@ -48,13 +51,15 @@ const SELECT = `SELECT p.id, c.name AS company, p.title, p.location, p.departmen
     p.salary_text AS salary, p.description_text AS description, p.url, p.role_reason AS "roleReason"`;
 const FROM = 'FROM postings p JOIN companies c ON c.id = p.company_id';
 const OPEN = 'p.closed_at IS NULL AND c.active';
+// spec 005-experience-fit D12 (2026-12-23): also an unclear location; the owner decides it (D19)
+const LOCATION = "p.location_verdict IN ('ok', 'unclear')";
 
 // spec 005-experience-fit D12, FR-003: the one selection of new postings; $1 is now. It reads the location
 // verdict, because `verdict` hides the postings that the title rule dropped. The backlog start never moves
 // after the first check.
 // spec 005-experience-fit D12 (2026-12-22): also the never-sent backlog, with no age limit. Only migration 0010
 // sets alert_baseline, so no later posting enters it, and a sent one leaves it (markAlerted).
-const NEW = `${OPEN} AND p.location_verdict = 'ok' AND p.experience_verdict IS NULL
+const NEW = `${OPEN} AND ${LOCATION} AND p.experience_verdict IS NULL
   AND ((NOT p.baseline AND p.first_seen_at >=
       COALESCE((SELECT first_check_at FROM check_record), $1::timestamptz) - interval '14 days')
     OR (p.alert_baseline AND p.role_reason IS NULL))`;
@@ -85,7 +90,7 @@ export async function listRecheck(
 ): Promise<CheckPosting[]> {
   const { rows } = await db.query<CheckPosting>(
     `${SELECT} ${FROM}
-     WHERE ${OPEN} AND p.location_verdict = 'ok' AND p.experience_verdict = 'no'
+     WHERE ${OPEN} AND ${LOCATION} AND p.experience_verdict = 'no'
        AND p.experience_source = 'check' AND p.experience_fingerprint IS DISTINCT FROM $1
      ORDER BY p.first_seen_at DESC, p.id DESC`,
     [fingerprint],
@@ -94,23 +99,27 @@ export async function listRecheck(
 }
 
 // spec 005-experience-fit D19: an unsure posting is a question until answered or closed
+// (2026-12-23) also a "fits" of the check while the location is unclear
 export async function listOpenQuestions(db: Db): Promise<OpenQuestion[]> {
   const { rows } = await db.query<OpenQuestion>(
-    `${SELECT}, p.experience_reason AS reason ${FROM}
-     WHERE ${OPEN} AND p.experience_verdict = 'unsure'
+    `${SELECT}, p.experience_reason AS reason,
+       CASE WHEN p.location_verdict = 'unclear' THEN p.location_reason END AS "locationDoubt" ${FROM}
+     WHERE ${OPEN} AND (p.experience_verdict = 'unsure'
+       OR (p.experience_verdict = 'fits' AND p.experience_source = 'check' AND p.verdict = 'unclear'))
      ORDER BY p.first_seen_at DESC, p.id DESC`,
   );
   return rows;
 }
 
 // research.md R9: the hash order does not group a company, and a test can repeat it
+// spec 005-experience-fit D12 (2026-12-23): labels stay on the location "ok" set, as the eval measured it
 export async function listLabelCandidates(
   db: Db,
   now: Date,
 ): Promise<CheckPosting[]> {
   const { rows } = await db.query<CheckPosting>(
     `${SELECT} ${FROM}
-     WHERE ${NEW} AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.posting_id = p.id)
+     WHERE ${NEW} AND p.location_verdict = 'ok' AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.posting_id = p.id)
      ORDER BY md5(p.id::text)`,
     [now],
   );
@@ -132,10 +141,11 @@ export async function listEvalItems(
   return rows;
 }
 
-// The newest 30 answers to unsure questions, closed postings too
+// The newest 30 answers to unsure questions, closed postings too; not those on an unclear location, where
+// the answer also judges the location
 export async function listHardCases(db: Db): Promise<LabeledPosting[]> {
   const { rows } = await db.query<LabeledPosting>(
-    `${LABELED} WHERE l.origin = 'check-answer'
+    `${LABELED} WHERE l.origin = 'check-answer' AND p.location_verdict = 'ok'
      ORDER BY p.experience_at DESC, p.id DESC LIMIT 30`,
   );
   return rows;
