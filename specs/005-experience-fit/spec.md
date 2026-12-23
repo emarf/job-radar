@@ -336,6 +336,8 @@ _2026-12-22, Raman: also the backlog that migration 0010 marked and never sent (
 company, location `ok`, no title reason, no experience verdict, baseline or not, with no 14-day limit._
 _2026-12-23, Raman: the check also takes the location `unclear`: new, backlog and re-check, and the count N. The label
 session and the eval keep `ok` only._
+_2026-12-23, Raman: also every open baseline posting that no digest sent, of every active company, with no title
+reason, no experience verdict and no age limit. It is a standing rule, not one time._
 _When_: 2026-12-21 (spec lane). _Why_: B1 names the 14 days. With a fixed start, no posting drops out when Raman runs no
 check for a month. Baseline postings never reach a digest. "Fitting location" means `ok`: `unclear` says that the rule
 does not know (OP3).
@@ -450,6 +452,8 @@ every posting that existed then as alerted, although no message went out. The ne
 They stay `drop` until a check decides. The rule-`ok` ones keep the mark.
 _2026-12-22, Raman: a rule-`ok` one keeps the mark, but the next digest holds it once after a check or Raman says that
 it fits. The send clears the mark._
+_2026-12-23, Raman: the same holds for every baseline posting that no digest sent: the digest holds it once after a
+check or Raman says that it fits._
 _When_: 2026-12-21 (spec review). _Why_: that migration was committed on 2026-12-18, inside the 14-day backlog of a
 first check before 2027-01-01. Without this, a posting from before it that the check finds good never reaches a digest,
 against D4 and B1. A clear in the migration leaves the digest rule as it is, and the check still never writes
