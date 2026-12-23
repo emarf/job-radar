@@ -92,7 +92,7 @@ and publication to alert. It also lists the adapters that give no publication da
 
 The launchd agent pins the absolute node path. After a Node or nvm upgrade, run `radar schedule on` again.
 
-On macOS, a run stops idle sleep with `caffeinate` while it works (30 minutes at most). It does not keep the Mac awake with a closed lid or in a dark wake (a short background wake with the screen off).
+On macOS, a scheduled run stops idle sleep with `caffeinate` while it works (30 minutes at most). It does not keep the Mac awake with a closed lid or in a dark wake (a short background wake with the screen off).
 
 **Mac alerts.** Install `terminal-notifier` (`brew install terminal-notifier`). Without it, the alert still shows through
 `osascript`, but a click does nothing.
@@ -118,6 +118,8 @@ A title rule can drop a good job or keep a bad one. `radar check` sends each new
 location to Claude Code (`claude -p`, on your subscription, with no API key). The call holds your rubric, the facts
 from your fact files and the text of that one posting. The answer is `fits`, `does not fit` or `unsure`, with a
 one-line reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent.
+A posting older than 90 days (by its publish date, or by the day the radar first saw it) is not sent and not checked,
+even when it fits. `radar new` and search still find it.
 The hourly run never starts a check. Its summary shows how many postings are not checked, and how many of them have
 a fitting title. After your first check, a posting is sent only when the check or you say that it fits. Until then it
 waits, and `radar new` lists it.

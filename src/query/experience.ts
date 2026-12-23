@@ -59,6 +59,12 @@ const LOCATION = "p.location_verdict IN ('ok', 'unclear')";
 export const NEVER_SENT =
   '(p.alert_baseline OR (p.baseline AND p.alerted_at IS NULL))';
 
+// spec 001-apply-early FR-001 (2026-12-23): an older posting is not sent and not checked
+export const MAX_AGE_DAYS = 90;
+// `now` is an SQL parameter; hours, because a calendar day is 23 or 25 hours at a clock change
+export const notTooOld = (now: string) =>
+  `COALESCE(p.published_at, p.first_seen_at) >= ${now}::timestamptz - interval '${MAX_AGE_DAYS * 24} hours'`;
+
 // spec 005-experience-fit D12, FR-003: the one selection of new postings; $1 is now. It reads the location
 // verdict, because `verdict` hides the postings that the title rule dropped. The backlog start never moves
 // after the first check.
@@ -73,7 +79,7 @@ export async function listNewToCheck(
   now: Date,
 ): Promise<CheckPosting[]> {
   const { rows } = await db.query<CheckPosting>(
-    `${SELECT} ${FROM} WHERE ${NEW} ORDER BY p.first_seen_at DESC, p.id DESC`,
+    `${SELECT} ${FROM} WHERE ${NEW} AND ${notTooOld('$1')} ORDER BY p.first_seen_at DESC, p.id DESC`,
     [now],
   );
   return rows;
@@ -87,7 +93,7 @@ export async function countUnchecked(
 ): Promise<number> {
   const { rows } = await db.query<{ n: number }>(
     `SELECT count(*)::int AS n ${FROM}
-     WHERE ${NEW} AND (NOT $2::boolean OR p.role_reason IS NULL)`,
+     WHERE ${NEW} AND ${notTooOld('$1')} AND (NOT $2::boolean OR p.role_reason IS NULL)`,
     [now, fittingTitle],
   );
   return rows[0].n;
@@ -97,26 +103,33 @@ export async function countUnchecked(
 export async function listRecheck(
   db: Db,
   fingerprint: string,
+  now: Date,
 ): Promise<CheckPosting[]> {
   const { rows } = await db.query<CheckPosting>(
     `${SELECT} ${FROM}
      WHERE ${OPEN} AND ${LOCATION} AND p.experience_verdict = 'no'
        AND p.experience_source = 'check' AND p.experience_fingerprint IS DISTINCT FROM $1
+       AND ${notTooOld('$2')}
      ORDER BY p.first_seen_at DESC, p.id DESC`,
-    [fingerprint],
+    [fingerprint, now],
   );
   return rows;
 }
 
 // spec 005-experience-fit D19: an unsure posting is a question until answered or closed
 // (2026-12-23) also a "fits" of the check while the location is unclear
-export async function listOpenQuestions(db: Db): Promise<OpenQuestion[]> {
+export async function listOpenQuestions(
+  db: Db,
+  now: Date,
+): Promise<OpenQuestion[]> {
   const { rows } = await db.query<OpenQuestion>(
     `${SELECT}, p.experience_reason AS reason,
        CASE WHEN p.location_verdict = 'unclear' THEN p.location_reason END AS "locationDoubt" ${FROM}
      WHERE ${OPEN} AND (p.experience_verdict = 'unsure'
        OR (p.experience_verdict = 'fits' AND p.experience_source = 'check' AND p.verdict = 'unclear'))
+       AND ${notTooOld('$1')}
      ORDER BY p.first_seen_at DESC, p.id DESC`,
+    [now],
   );
   return rows;
 }

@@ -188,6 +188,50 @@ describe('listNewToCheck', () => {
   });
 });
 
+// spec 001-apply-early FR-001 (2026-12-23)
+describe('the age limit of 90 days', () => {
+  const limit = NOW.getTime() - 90 * 86_400_000;
+  const edge = new Date(limit);
+  const over = new Date(limit - 60_000);
+
+  // a publish date decides over first seen
+  async function borders(o: Opts = {}) {
+    const add = async (key: string, seen: Date, published: Date | null) => {
+      const id = await posting(key, { ...o, seen });
+      await db.query('UPDATE postings SET published_at = $2 WHERE id = $1', [
+        id,
+        published,
+      ]);
+    };
+    await add('published-in', day(1), edge);
+    await add('published-over', day(1), over);
+    await add('seen-in', edge, null);
+    await add('seen-over', over, null);
+  }
+  const within = ['published-in', 'seen-in'];
+
+  it('holds for new postings and their count; the label session takes all', async () => {
+    await borders({ baseline: true });
+
+    expect(titles(await listNewToCheck(db, NOW)).sort()).toEqual(within);
+    expect(await countUnchecked(db, NOW)).toBe(2);
+    expect(await countUnchecked(db, NOW, true)).toBe(2);
+    expect(await listLabelCandidates(db, NOW)).toHaveLength(4);
+  });
+
+  it('holds for the re-check offer', async () => {
+    await borders({ experience: 'no' });
+
+    expect(titles(await listRecheck(db, 'now', NOW)).sort()).toEqual(within);
+  });
+
+  it('holds for the open questions', async () => {
+    await borders({ experience: 'unsure' });
+
+    expect(titles(await listOpenQuestions(db, NOW)).sort()).toEqual(within);
+  });
+});
+
 describe('listRecheck', () => {
   it('takes postings the check rejected with another fingerprint', async () => {
     await posting('old-facts', { experience: 'no' });
@@ -207,7 +251,7 @@ describe('listRecheck', () => {
     });
     await excluded({ experience: 'no' });
 
-    expect(titles(await listRecheck(db, 'now'))).toEqual([
+    expect(titles(await listRecheck(db, 'now', NOW))).toEqual([
       'old-facts',
       'unclear',
       'baseline',
@@ -223,7 +267,7 @@ describe('listOpenQuestions', () => {
     await posting('closed', { experience: 'unsure', closed: true });
     await posting('inactive', { experience: 'unsure', company: off });
 
-    const rows = await listOpenQuestions(db);
+    const rows = await listOpenQuestions(db, NOW);
 
     expect(rows).toMatchObject([
       { title: 'q', reason: 'why q', locationDoubt: null },
@@ -241,7 +285,7 @@ describe('listOpenQuestions', () => {
     await posting('drop-fits', { location: 'drop', experience: 'fits' });
     await db.query("UPDATE postings SET location_reason = 'no location'");
 
-    expect(await listOpenQuestions(db)).toMatchObject([
+    expect(await listOpenQuestions(db, NOW)).toMatchObject([
       { title: 'fits', locationDoubt: 'no location' },
       { title: 'unsure', locationDoubt: 'no location' },
     ]);

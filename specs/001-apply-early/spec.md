@@ -417,9 +417,11 @@ after a crash or a reboot without a timer.
 - **FR-001**: The digest MUST show each posting's age from `published_at` when the ATS gives it. Otherwise it
   MUST show the age from `first_seen_at` and mark it as "first seen". An age below zero MUST show as 0.
   _2026-12-23, Raman: the age is in words ("posted 5 hours ago", "posted 3 weeks ago", "first seen 2 days ago";
-  under 1 hour "today"). A posting published more than 180 days ago gets "(open a long time)" and is still sent.
-  Order in the digest (also D4, B5, B6): published in the last 14 days first, then the rest, then the marked ones; by
-  score inside each group. Without a publish date the first-seen date sets the group, never the mark._
+  under 1 hour "today"). Order in the digest (also D4, B5, B6): published in the last 14 days first, then the rest; by
+  score inside each group. Without a publish date the first-seen date sets the group._
+  _2026-12-23, Raman: no digest holds a posting older than 90 days, by `published_at`, or by `first_seen_at` without
+  one. Exactly 90 days is still in. Such a posting is not marked as alerted and keeps its verdict. This replaces the
+  mark "(open a long time)" for postings over 180 days._
 - **FR-002**: A digest candidate without a score for the current profile version MUST appear after the scored
   postings, with "no score" in place of the number.
 - **FR-003**: A run that finds no digest candidates MUST send nothing. The failing-company footer alone MUST NOT

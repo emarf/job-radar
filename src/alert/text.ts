@@ -1,5 +1,4 @@
 import { privateMarker } from '../match/profile.ts';
-import { ageGroup } from '../query/digest.ts';
 
 // Types are local on purpose.
 export type DigestPosting = {
@@ -86,8 +85,7 @@ export function ageText(p: DigestPosting, now: Date): string {
             : days < 365
               ? ago(Math.floor(days / 30), 'month')
               : ago(Math.floor(days / 365), 'year');
-  const mark = ageGroup(p, now) === 2 ? ' (open a long time)' : '';
-  return `${p.publishedAt ? 'posted' : 'first seen'} ${age}${mark}`;
+  return `${p.publishedAt ? 'posted' : 'first seen'} ${age}`;
 }
 
 // spec 003-applied-filter B3, FR-010: one note text for every channel; the status is Notion text, so cleaned

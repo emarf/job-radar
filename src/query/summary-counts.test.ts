@@ -55,6 +55,25 @@ describe('summary-counts (spec 004-hourly-summary D5, FR-005, SC-003)', () => {
     await db.end();
   });
 
+  // spec 001-apply-early FR-001 (2026-12-23)
+  it('leaves out the postings over 90 days, so "fit" promises none of them', async () => {
+    const limit = END.getTime() - 90 * 86_400_000;
+    await add('in');
+    await add('over');
+    await db.query(
+      "UPDATE postings SET published_at = CASE ats_job_id WHEN 'in' THEN $1::timestamptz ELSE $2::timestamptz END WHERE company_id = $3",
+      [new Date(limit), new Date(limit - 60_000), companyId],
+    );
+
+    expect(await countWindow(db, START, END)).toMatchObject({
+      total: 1,
+      fit: 1,
+    });
+    expect(
+      (await listWindowFit(db, START, END)).map((p) => p.atsJobId),
+    ).toEqual(['in']);
+  });
+
   it('is all zeros for an empty window', async () => {
     expect(await countWindow(db, START, END)).toEqual({
       total: 0,

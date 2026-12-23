@@ -66,7 +66,7 @@ const lever = (titles: string[]) =>
     text: t,
     categories: { location: 'Remote' },
     hostedUrl: `https://jobs.example/${encodeURIComponent(t)}`,
-    createdAt: 0,
+    createdAt: T0.getTime(),
     description: `<p>${t}</p>`,
     descriptionPlain: t,
     lists: [],
@@ -273,6 +273,18 @@ describe('digest', () => {
     expect(telegramSent).toHaveLength(1);
     expect(macSent).toHaveLength(1);
     expect(state().lastResult).toBe('nothing-new');
+  });
+
+  // spec 001-apply-early FR-001 (2026-12-23)
+  it('a posting over 90 days is not sent or marked, keeps its verdict and stays listed', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    now = new Date(T0.getTime() + 90 * 24 * H + 60_000);
+    expect(await run()).toEqual({ result: 'nothing-new' });
+    expect(telegramSent).toEqual([]);
+    expect(macSent).toEqual([]);
+    expect(await alerted()).toEqual([]);
+    const found = await listNewPostings(db, new Date(0), false);
+    expect(found.map((p) => p.title)).toContain('A 0.9');
   });
 
   // spec 005-experience-fit story 1 scenario 1, story 3 scenario 6, B5

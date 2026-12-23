@@ -1,4 +1,5 @@
 import type { Db } from '../db.ts';
+import { notTooOld } from './experience.ts';
 
 export type WindowCounts = {
   total: number;
@@ -20,9 +21,11 @@ export type WindowFit = {
 
 // spec 004-hourly-summary D5: the set is open, non-baseline postings of active companies first seen after `start`
 // and up to `end` (the same set as listNewPostings, minus the postings first seen exactly at start).
+// (2026-12-23) Also minus those over the age limit at `end`, so "fit" counts none that the digest leaves out.
 const SET = `FROM postings p JOIN companies c ON c.id = p.company_id
      WHERE p.first_seen_at > $1 AND p.first_seen_at <= $2
-       AND p.closed_at IS NULL AND NOT p.baseline AND c.active`;
+       AND p.closed_at IS NULL AND NOT p.baseline AND c.active
+       AND ${notTooOld('$2')}`;
 
 // spec 004-hourly-summary D5, FR-005: one SQL. `verdict` puts the role rule first, so a posting that both rules
 // drop counts once, as role; role_reason only splits the drops (XI).

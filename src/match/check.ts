@@ -96,9 +96,9 @@ export async function runCheck(
   // one time for the selection and the start of the backlog (D12)
   const started = opts.now();
   const fresh = await listNewToCheck(db, started);
-  const again = await listRecheck(db, print); // spec 005-experience-fit D15
+  const again = await listRecheck(db, print, started); // spec 005-experience-fit D15
   if (!fresh.length && !again.length) {
-    const questions = await listOpenQuestions(db);
+    const questions = await listOpenQuestions(db, started);
     if (!questions.length) term.print('nothing to check');
     await ask(db, term, opts, questions);
     return 0;
@@ -151,7 +151,7 @@ export async function runCheck(
     term.print(
       `stopped: ${checked} of ${postings.length} checked. Run \`claude\` once by hand to see the error.`,
     );
-  await ask(db, term, opts, await listOpenQuestions(db));
+  await ask(db, term, opts, await listOpenQuestions(db, started));
   return stopped ? 1 : 0;
 }
 

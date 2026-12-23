@@ -172,27 +172,19 @@ describe('ageText', () => {
     [35 * DAY, '5 weeks ago'],
     [60 * DAY, '2 months ago'],
     [180 * DAY, '6 months ago'],
-    [181 * DAY, '6 months ago (open a long time)'],
-    [364 * DAY, '12 months ago (open a long time)'],
-    [365 * DAY, '1 year ago (open a long time)'],
-    [1049 * DAY, '2 years ago (open a long time)'],
+    [181 * DAY, '6 months ago'],
+    [364 * DAY, '12 months ago'],
+    [365 * DAY, '1 year ago'],
+    [1049 * DAY, '2 years ago'],
   ])('%i ms old reads "%s"', (ms, words) => {
     expect(ageText(post({ publishedAt: before(ms) }), now)).toBe(
       `posted ${words}`,
     );
   });
 
-  it('without a publish date: "first seen", never the mark', () => {
+  it('without a publish date: "first seen"', () => {
     const p = post({ publishedAt: null, firstSeenAt: before(400 * DAY) });
     expect(ageText(p, now)).toBe('first seen 1 year ago');
-  });
-
-  it('shows in the HTML list, with the mark', () => {
-    const h = listFileHtml(
-      digest([post({ publishedAt: before(400 * DAY) })]),
-      [],
-    );
-    expect(h).toContain('<td>posted 1 year ago (open a long time)</td>');
   });
 });
 
