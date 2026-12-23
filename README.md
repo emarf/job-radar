@@ -76,7 +76,8 @@ next fetch.
 
 The radar can run in the background. Every full hour it fetches and scores postings. When new postings fit, it
 sends an alert to a macOS notification and, if you set it up, to Telegram. A click on the notification opens a
-list of the postings in your browser.
+list of the postings in your browser. After your first `radar check`, an alert holds only postings that fit (see
+[Fit by experience](#fit-by-experience)).
 
 ```bash
 pnpm radar schedule on      # install the launchd agent (a run at every full hour)
@@ -115,7 +116,9 @@ A title rule can drop a good job or keep a bad one. `radar check` sends each new
 location to Claude Code (`claude -p`, on your subscription, with no API key). The call holds your rubric, the facts
 from your fact files and the text of that one posting. The answer is `fits`, `does not fit` or `unsure`, with a
 one-line reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent.
-The hourly run never starts a check. Its summary shows how many postings are not checked.
+The hourly run never starts a check. Its summary shows how many postings are not checked, and how many of them have
+a fitting title. After your first check, a posting is sent only when the check or you say that it fits. Until then it
+waits, and `radar new` lists it.
 
 Setup, one time:
 

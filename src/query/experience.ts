@@ -79,10 +79,16 @@ export async function listNewToCheck(
   return rows;
 }
 
-export async function countUnchecked(db: Db, now: Date): Promise<number> {
+// spec 005-experience-fit D21 (2026-12-23): fittingTitle keeps only those that the title rule passed
+export async function countUnchecked(
+  db: Db,
+  now: Date,
+  fittingTitle = false,
+): Promise<number> {
   const { rows } = await db.query<{ n: number }>(
-    `SELECT count(*)::int AS n ${FROM} WHERE ${NEW}`,
-    [now],
+    `SELECT count(*)::int AS n ${FROM}
+     WHERE ${NEW} AND (NOT $2::boolean OR p.role_reason IS NULL)`,
+    [now, fittingTitle],
   );
   return rows[0].n;
 }

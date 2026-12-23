@@ -286,6 +286,8 @@ when I need".
 **D4. Until a check runs, the hourly reports work as today, and the summary gets a line with the number of postings not
 checked by experience.** After a check, the postings it found good come in the next report with a reason. The postings
 it rejected are not sent.
+_2026-12-23, Raman: "send only after the check". Once the first check ran, a digest holds only "fits" postings. The
+rest waits, not marked as alerted._
 _When_: 2026-12-21. _Why_: Raman: "as now, plus a counter of unchecked".
 
 **D5. A check starts from a terminal command. There is no Telegram command.**
@@ -420,6 +422,7 @@ be large too, so the prompt is there every time.
 answers or the posting closes. Each `radar check` asks the open questions at its end, also when it has nothing to check.
 _2026-12-23, Raman: with an `unclear` location, "fits" is a question too, and it shows the location and its reason. One
 answer decides both. With no answer, the posting is not sent._
+_2026-12-23, Raman: once the first check ran, an unsure posting with no answer is not sent, with any location._
 _When_: 2026-12-21 (spec lane). _Why_: if an open question held a rule-`ok` posting back, a closed terminal would hide
 it with no sign.
 
@@ -436,6 +439,8 @@ facts. Telegram turns URLs and `@name` into links.
 the number of postings that a check would take as new at that moment (D12), not only those of the report window. In the
 line "new postings", postings that the check rejected are their own part, "experience <E>", after "role". It is left out
 when E is 0. A posting with a location `drop` counts as today. So T = L + R + E + U + F.
+_2026-12-23, Raman: the line ends with " (<M> with a fitting title)" when M, the part of N that the title rule passed,
+is above 0._
 _When_: 2026-12-21 (spec lane). _Why_: D4 asks for the counter. Without the part E, a rejected posting would count as
 "location", because feature 4 counts every drop without a title reason there.
 

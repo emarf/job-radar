@@ -573,6 +573,15 @@ describe('experience in the summary', () => {
     expect(summaryLines(sum()).join('\n')).not.toContain('experience 0');
   });
 
+  it('adds the fitting titles in brackets, not when 0', () => {
+    expect(summaryLines(sum({ unchecked: 12, uncheckedFitting: 3 }))).toContain(
+      'not checked by experience: 12 (3 with a fitting title)',
+    );
+    expect(summaryLines(sum({ unchecked: 12, uncheckedFitting: 0 }))).toContain(
+      'not checked by experience: 12',
+    );
+  });
+
   it('story 3 scenario 2: the unchecked line shows at 0, before Notion', () => {
     const lines = summaryLines(sum({ unchecked: 0, hidden: null }));
     expect(lines.indexOf('not checked by experience: 0')).toBe(
