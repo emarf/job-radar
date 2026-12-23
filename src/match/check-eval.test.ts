@@ -128,8 +128,8 @@ describe('runEval', () => {
   ) {
     const { rows } = await db.query(
       `INSERT INTO postings (company_id, ats_job_id, title, url, content_hash, role_reason,
-         first_seen_at, last_seen_at)
-       VALUES ($1, $2, $2, 'https://x/' || $2, 'h', $3, $4, $4) RETURNING id`,
+         location_verdict, first_seen_at, last_seen_at)
+       VALUES ($1, $2, $2, 'https://x/' || $2, 'h', $3, 'ok', $4, $4) RETURNING id`,
       [companyId, title, o.role ?? null, day(0)],
     );
     await db.query(

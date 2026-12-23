@@ -37,6 +37,10 @@ stopped: 7 of 20 checked. Run `claude` once by hand to see the error.
 asks again. The second line has `, <X> failed` only when X > 0. An open question shows title, company, link and
 reason, then `Fit? [y / n / s]`. A closed input counts as skip and ends the questions.
 
+2026-12-23, Raman: a posting with an `unclear` location also has a question when the check said `fits`. Before the
+reason, the question shows `location: <location text> (<location reason>)`. One answer decides the fit and the
+location.
+
 ## `radar check label`
 
 Each posting: title, company, location, link, then `Fit? [y / n / s]`. No verdict, score or rule reason. At the end:

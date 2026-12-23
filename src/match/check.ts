@@ -155,7 +155,7 @@ export async function runCheck(
   return stopped ? 1 : 0;
 }
 
-// spec 005-experience-fit D10, D19: the owner decides the unsure ones; a skip or a closed input keeps the
+// spec 005-experience-fit D10, D19: the owner decides the unsure ones and those with an unclear location; a skip or a closed input keeps the
 // question for the next check
 async function ask(
   db: Db,
@@ -167,6 +167,10 @@ async function ask(
     for (const line of [q.title, q.company]) term.print(cleanField(line));
     // the link is untrusted, but the owner opens it, so never cut (cleanField cuts at 120)
     term.print(q.url.replace(UNSAFE, ' '));
+    if (q.locationDoubt !== null)
+      term.print(
+        `location: ${cleanField(q.location)} (${cleanField(q.locationDoubt)})`,
+      );
     term.print(q.reason); // cleaned when it was stored
     const reply = await askOne(term, 'Fit? [y / n / s]', ['y', 'n', 's']);
     if (reply === null) return;

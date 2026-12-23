@@ -109,11 +109,11 @@ Checks by hand (they need a real Mac, so tests do not cover them): see
 
 ## Fit by experience
 
-A title rule can drop a good job or keep a bad one. `radar check` sends each new posting with an `ok` location to
-Claude Code (`claude -p`, on your subscription, with no API key). The call holds your rubric, the facts from your
-fact files and the text of that one posting. The answer is `fits`, `does not fit` or `unsure`, with a one-line
-reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent. The
-hourly run never starts a check. Its summary shows how many postings are not checked.
+A title rule can drop a good job or keep a bad one. `radar check` sends each new posting with an `ok` or `unclear`
+location to Claude Code (`claude -p`, on your subscription, with no API key). The call holds your rubric, the facts
+from your fact files and the text of that one posting. The answer is `fits`, `does not fit` or `unsure`, with a
+one-line reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent.
+The hourly run never starts a check. Its summary shows how many postings are not checked.
 
 Setup, one time:
 
@@ -131,8 +131,9 @@ Setup, one time:
    rejects at most 10% of your fits.
 
 Then run `pnpm radar check` when you want. It shows the number of postings and waits for your yes. At the end it asks
-you about the unsure ones. Your answer is final. After a change to your facts or rubric, it also offers to check the
-rejected postings again. It stops after two failed calls in a row and keeps the finished verdicts.
+you about the unsure ones, and about each fit whose location is unclear. An unclear location is not sent without your
+yes. Your answer is final. After a change to your facts or rubric, it also offers to check the rejected postings
+again. It stops after two failed calls in a row and keeps the finished verdicts.
 
 A check needs a new eval after a change of its instructions or model, with 30 new labels. All three commands need a
 terminal. Only one of them runs at a time. `radar new --all` and `radar show <id>` show each reason.

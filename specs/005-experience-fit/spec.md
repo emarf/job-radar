@@ -322,6 +322,8 @@ that applies decides:
 4. There is no experience verdict, or it is "unsure": the verdict of today.
 
 The title rule stays in the code and decides until a check decides.
+_2026-12-23, Raman: a "fits" from Raman makes an unclear location `ok` (migration 0014). A "fits" from the check keeps
+`unclear`._
 _When_: 2026-12-21 (spec lane). _Why_: the digest, `radar new`, search, scoring, the summary and the MCP tools all
 filter on `verdict` (constitution XI). One column gives all of them the result of the check, and no query can forget it.
 
@@ -332,6 +334,8 @@ days before now. New postings go first, newest first. Postings to check again go
 is taken too (B5).
 _2026-12-22, Raman: also the backlog that migration 0010 marked and never sent (`alert_baseline`): open, active
 company, location `ok`, no title reason, no experience verdict, baseline or not, with no 14-day limit._
+_2026-12-23, Raman: the check also takes the location `unclear`: new, backlog and re-check, and the count N. The label
+session and the eval keep `ok` only._
 _When_: 2026-12-21 (spec lane). _Why_: B1 names the 14 days. With a fixed start, no posting drops out when Raman runs no
 check for a month. Baseline postings never reach a digest. "Fitting location" means `ok`: `unclear` says that the rule
 does not know (OP3).
@@ -412,6 +416,8 @@ be large too, so the prompt is there every time.
 
 **D19 (NEW). An unsure posting with no answer keeps the verdict of the rules.** The question stays open until Raman
 answers or the posting closes. Each `radar check` asks the open questions at its end, also when it has nothing to check.
+_2026-12-23, Raman: with an `unclear` location, "fits" is a question too, and it shows the location and its reason. One
+answer decides both. With no answer, the posting is not sent._
 _When_: 2026-12-21 (spec lane). _Why_: if an open question held a rule-`ok` posting back, a closed terminal would hide
 it with no sign.
 
@@ -699,6 +705,7 @@ Raman resolved all open points at the spec gate on 2026-12-21, with every recomm
 - **OP2**: Resolved 2026-12-21, Raman: (a). An eval passes with at least 80% agreement and at most 10% of the fits
   rejected (D13).
 - **OP3**: Resolved 2026-12-21, Raman: (a). The check takes only the location `ok` (D12).
+  _2026-12-23, Raman: changed. The check also takes the location `unclear`, and Raman decides the location (D19)._
 - **OP4**: Resolved 2026-12-21, Raman: (a). A changed rubric also offers rejected postings again (D15).
 - **OP5**: Resolved 2026-12-21, Raman: (a). Start with `claude-sonnet-5-6`. Try `claude-opus-5-6` only if the eval
   fails. A change to Opus needs new labels (OP8).
