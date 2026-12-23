@@ -56,8 +56,8 @@ describe('summary-counts (spec 004-hourly-summary D5, FR-005, SC-003)', () => {
   });
 
   // spec 001-apply-early FR-001 (2026-12-23)
-  it('leaves out the postings over 90 days, so "fit" promises none of them', async () => {
-    const limit = END.getTime() - 90 * 86_400_000;
+  it('leaves out the postings over 30 days, so "fit" promises none of them', async () => {
+    const limit = END.getTime() - 30 * 86_400_000;
     await add('in');
     await add('over');
     await db.query(

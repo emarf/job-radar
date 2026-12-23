@@ -220,8 +220,8 @@ describe('the prompt and the calls', () => {
   });
 
   // spec 001-apply-early FR-001 (2026-12-23)
-  it('counts and checks nothing over 90 days, also as a re-check or a question', async () => {
-    const old = { seen: daysAgo(91), baseline: true };
+  it('counts and checks nothing over 30 days, also as a re-check or a question', async () => {
+    const old = { seen: daysAgo(31), baseline: true };
     await posting('old', old);
     await posting('rejected', old);
     await posting('asked', old);
@@ -600,9 +600,9 @@ describe('the next scheduled run', () => {
   it('counts and takes the never-sent backlog with the new postings', async () => {
     await passEval();
     await posting('Fresh');
-    await posting('Backlog', { baseline: true, seen: daysAgo(40) });
+    await posting('Backlog', { baseline: true, seen: daysAgo(20) });
     await mark('Backlog');
-    await posting('Baseline', { baseline: true, seen: daysAgo(50) });
+    await posting('Baseline', { baseline: true, seen: daysAgo(25) });
     await posting('Titled baseline', { baseline: true, role: 'manager' });
     expect(await countUnchecked(db, NOW)).toBe(3);
 

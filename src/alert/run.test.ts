@@ -276,15 +276,19 @@ describe('digest', () => {
   });
 
   // spec 001-apply-early FR-001 (2026-12-23)
-  it('a posting over 90 days is not sent or marked, keeps its verdict and stays listed', async () => {
+  it('a posting over 30 days is not sent or marked, keeps its verdict and stays listed', async () => {
     boards.acme = ['Base 0.1', 'A 0.9'];
-    now = new Date(T0.getTime() + 90 * 24 * H + 60_000);
+    now = new Date(T0.getTime() + 30 * 24 * H + 60_000);
     expect(await run()).toEqual({ result: 'nothing-new' });
     expect(telegramSent).toEqual([]);
     expect(macSent).toEqual([]);
     expect(await alerted()).toEqual([]);
     const found = await listNewPostings(db, new Date(0), false);
     expect(found.map((p) => p.title)).toContain('A 0.9');
+    const { rows } = await db.query(
+      "SELECT verdict FROM postings WHERE title = 'A 0.9'",
+    );
+    expect(rows[0].verdict).toBe('ok');
   });
 
   // spec 005-experience-fit story 1 scenario 1, story 3 scenario 6, B5
@@ -661,7 +665,7 @@ describe('send only after the check', () => {
       expect.arrayContaining(['A 0.9', 'B 0.8']),
     );
 
-    later(24 * 40);
+    later(24 * 29);
     telegramSent = [];
     await setFits('A 0.9');
     await saveCheckVerdict(

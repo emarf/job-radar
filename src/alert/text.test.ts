@@ -197,6 +197,12 @@ describe('notificationText', () => {
 });
 
 describe('listFileHtml', () => {
+  it('shows the age in its cell', () => {
+    const publishedAt = new Date('2026-12-13T12:00:00Z');
+    const h = listFileHtml(digest([post({ publishedAt })]), []);
+    expect(h).toContain('<td>posted 5 days ago</td>');
+  });
+
   it('escapes fields, keeps only http(s) links, has no script', () => {
     const h = listFileHtml(
       digest([

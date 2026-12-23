@@ -118,7 +118,7 @@ A title rule can drop a good job or keep a bad one. `radar check` sends each new
 location to Claude Code (`claude -p`, on your subscription, with no API key). The call holds your rubric, the facts
 from your fact files and the text of that one posting. The answer is `fits`, `does not fit` or `unsure`, with a
 one-line reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent.
-A posting older than 90 days (by its publish date, or by the day the radar first saw it) is not sent and not checked,
+A posting older than 30 days (by its publish date, or by the day the radar first saw it) is not sent and not checked,
 even when it fits. `radar new` and search still find it.
 The hourly run never starts a check. Its summary shows how many postings are not checked, and how many of them have
 a fitting title. After your first check, a posting is sent only when the check or you say that it fits. Until then it
