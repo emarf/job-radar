@@ -641,3 +641,110 @@ describe('runDiscovery retry attempts', () => {
     expect(r.sources.target?.retry).toBeUndefined();
   });
 });
+
+// T68: the step runs in short wake windows of a sleeping Mac, so it must make progress across attempts.
+describe('runDiscovery target list progress', () => {
+  const list = (rows: string[]) => ({
+    ...readSettings({}),
+    targetPath: targetFile(rows),
+  });
+  const asked =
+    (order: string[], kind: 'retry' | 'none'): DiscoveryDeps['probe'] =>
+    async (item) => {
+      order.push(item.company);
+      return { kind };
+    };
+
+  it('a step cut by the deadline runs again the same day', async () => {
+    let time = NOW;
+    const r = await runDiscovery(
+      db,
+      deps({
+        settings: list(['Aaa', 'Bbb']),
+        now: () => time,
+        probe: async () => {
+          time = new Date(NOW.getTime() + 3_600_000); // the Mac slept here
+          return { kind: 'none' };
+        },
+      }),
+    );
+    expect(r.sources.target).toMatchObject({
+      retry: true,
+      tried: 1,
+      total: 2,
+    });
+  });
+
+  it('a name with no answer waits behind the names not tried yet', async () => {
+    const settings = list(['Aaa', 'Bbb', 'Ccc']);
+    let time = NOW;
+    const first: string[] = [];
+    await runDiscovery(
+      db,
+      deps({
+        settings,
+        now: () => time,
+        probe: async (item) => {
+          first.push(item.company);
+          time = new Date(NOW.getTime() + 3_600_000);
+          return { kind: 'retry' };
+        },
+      }),
+    );
+    const second: string[] = [];
+    await runDiscovery(db, deps({ settings, probe: asked(second, 'retry') }));
+    expect(first).toEqual(['Aaa']);
+    expect(second).toEqual(['Bbb', 'Ccc', 'Aaa']);
+  });
+
+  it('with the network down no name counts as tried and all are retried', async () => {
+    const down = (async () => {
+      throw new TypeError('fetch failed');
+    }) as unknown as typeof fetch;
+    const r = await runDiscovery(
+      db,
+      deps({ settings: list(['Aaa']), fetch: down, probe: undefined }),
+    );
+    expect(r.sources.target).toMatchObject({
+      retry: true,
+      tried: 0,
+      total: 1,
+    });
+    expect(await seenCount('target')).toBe(0);
+  });
+
+  it('asks a host that answered 429 no more in this step', async () => {
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return new Response('x', {
+        status: url.includes('workable') ? 429 : 404,
+      });
+    }) as unknown as typeof fetch;
+    await runDiscovery(
+      db,
+      deps({
+        settings: list(['Aaa', 'Bbb']),
+        fetch: fetchFn,
+        probe: undefined,
+      }),
+    );
+    expect(urls.filter((u) => u.includes('workable'))).toHaveLength(1);
+  });
+
+  it('asks for no retry when the daily limit is reached', async () => {
+    const r = await runDiscovery(
+      db,
+      deps({
+        settings: list(['Aaa', 'Bbb']),
+        limit: 1,
+        probe: async (item) =>
+          item.company === 'Aaa'
+            ? { kind: 'board', ats: 'lever', board: 'aaa', open: 1, ok: 1 }
+            : { kind: 'retry' },
+      }),
+    );
+    expect(r.added).toBe(1);
+    expect(r.sources.target?.retry).toBeUndefined();
+  });
+});

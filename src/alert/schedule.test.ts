@@ -150,6 +150,35 @@ describe('statusText discovery lines', () => {
       'Discovery WWR: off',
     ]);
   });
+  it('shows how many target names were tried', () => {
+    const at = new Date(2026, 11, 18, 9, 5).toISOString();
+    const t = statusText({
+      on: true,
+      state: {
+        discovery: {
+          day: '2026-12-18',
+          addedUnshown: 0,
+          sources: {
+            target: {
+              at,
+              result: 'ok',
+              failedDays: 0,
+              tried: 153,
+              total: 307,
+            },
+          },
+        },
+      },
+      telegramMissing: [],
+      lock: null,
+      notion: { on: false, missing: [] },
+      hourlySummary: false,
+      now: new Date(2026, 11, 18, 10, 0),
+    });
+    expect(t).toContain(
+      'Discovery target list: ok, 153 of 307 names tried, 2026-12-18 09:05',
+    );
+  });
 });
 
 describe('statusText Notion line (spec 003-applied-filter FR-005)', () => {

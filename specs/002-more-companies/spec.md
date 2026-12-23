@@ -305,6 +305,8 @@ that fails 3 days in a row gets a digest footer line.
 _When_: 2026-12-18. _Why_: the sources change slowly (HN once a month, the feeds a few items a day). The scheduled run
 already exists, so discovery needs no second launchd agent.
 _Amended 2026-12-21: a step with a failed source is retried in the next scheduled runs of the same day; Raman._
+_Amended 2026-12-23 (T68): a step that the deadline cut also runs again the same day, while the daily limit is not
+reached. A sleeping Mac wakes for a few seconds at a time, so one step reaches only a few items._
 
 **D8 (NEW). The discovered list and its memory live in the database. The scheduled run and the manual `radar fetch`
 both fetch `companies.yaml` plus the active discovered companies.** The list holds each added company with its
@@ -326,7 +328,8 @@ out of the hand list is a "no", and discovery must not undo it.
 first fetch in the next scheduled run.** The step runs in the first scheduled run after 09:00 local time that has
 no whole-run failure (feature 1, D11). A failed digest delivery does not stop it. It runs once per local day: a step
 that failed counts as today's step. It stops after 20 minutes, or 50 minutes after the run started, whichever comes
-first. The items it did not reach wait for the next day. The run holds the run lock until discovery ends, so a manual
+first. The items it did not reach wait for the next day (_amended 2026-12-23_: for the next run; target names already
+tried wait behind the names not tried yet, the longest waiting first). The run holds the run lock until discovery ends, so a manual
 `radar fetch` in that time is refused as in feature 1 (D13 there). A manual `radar fetch` never runs discovery. The
 auto-drop step runs in every scheduled run, after the fetch step and before the digest.
 _When_: 2026-12-18 (spec lane). _Why_: D7 says when discovery runs but not where in the run. After the digest,
@@ -434,6 +437,8 @@ discovered company in the list. One that it finds good does. The rules for disco
   Sources that succeeded today are not read again. The 20-company cap counts across all attempts of the day. A source
   that fails and then succeeds the same day ends the day as ok and adds no failed day. A manual `radar fetch` does not
   run discovery.
+  _Amended 2026-12-23 (T68)_: items that the deadline cut also count for another attempt. No attempt is asked for when
+  the daily limit is reached. `radar schedule status` shows how many target names were tried.
 - **FR-002**: A discovery failure MUST NOT change the run result, MUST NOT send a failure alert, and MUST NOT stop the
   digest. A failure of one source MUST NOT stop the other sources. A source fails when its request fails or its answer
   cannot be read. A probe failure for one company is not a source failure.
@@ -449,6 +454,8 @@ discovered company in the list. One that it finds good does. The rules for disco
 - **FR-006**: The radar MUST process each source item once. An item counts as processed when discovery added its
   company, or found that it does not qualify. An item stays unprocessed after a network error in its probe or board
   check, and when the 20-company limit or the 20-minute limit cut it.
+  _Amended 2026-12-23 (T68)_: an unknown Traffit (503), BambooHR (not JSON) or Recruitee (403) board is "no board", not a
+  network error. After a host answers 429, the step asks it no more.
 - **FR-007**: From a source item, the radar MUST store only the company name, the post title, the link to the post,
   the post date and the source. It MUST NOT store the poster's user name, e-mail addresses or other contact data. The
   company name and the post title MUST be cut to 120 characters.
