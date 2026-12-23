@@ -181,7 +181,7 @@ describe('listNewToCheck', () => {
       NOW,
     ]);
     await posting('a', { seen: day(9) });
-    const later = new Date(2027, 0, 30, 10, 0);
+    const later = new Date(2027, 0, 5, 10, 0);
 
     expect(titles(await listNewToCheck(db, later))).toEqual(['a']);
     expect(await countUnchecked(db, later)).toBe(1);
@@ -189,8 +189,8 @@ describe('listNewToCheck', () => {
 });
 
 // spec 001-apply-early FR-001 (2026-12-23)
-describe('the age limit of 90 days', () => {
-  const limit = NOW.getTime() - 90 * 86_400_000;
+describe('the age limit of 30 days', () => {
+  const limit = NOW.getTime() - 30 * 86_400_000;
   const edge = new Date(limit);
   const over = new Date(limit - 60_000);
 

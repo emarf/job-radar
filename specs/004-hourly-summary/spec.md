@@ -294,11 +294,11 @@ other drops), then "unclear" and "fit" (`ok`). A posting that both rules drop co
 column takes the role rule first (migration 0008). So T = L + R + U + F. "Fit, hidden as applied" (H) counts the fit
 postings of the window that the applied filter of this run's Notion read hides (status "In progress", feature 3 D4,
 D5, D7, D8), whether or not a digest showed them before. H is a part of F, not a fifth bucket.
-_2026-12-23, Raman: the set leaves out the postings older than 90 days at the window end (spec 001 FR-001), so T, F
+_2026-12-23, Raman: the set leaves out the postings older than 30 days at the window end (spec 001 FR-001), so T, F
 and H hold no posting that a digest leaves out for its age._
 _When_: 2026-12-21 (spec lane). _Why_: B3 lists these numbers but not the set. One set that an existing query returns
-lets a test check every number, and `radar new --all` shows the same set by hand (its `--since` takes only `12h`, `2d`
-or `1w`, so the hand check is rough).
+lets a test check every number, and `radar new --all` shows that set by hand, plus the postings over the age limit (its
+`--since` takes only `12h`, `2d` or `1w`, so the hand check is rough).
 _2026-12-21, spec 005: new line "not checked by experience: <N>" before the Notion line, part "experience <E>" after
 "role" when E > 0, and T = L + R + E + U + F (spec 005 D21)._
 

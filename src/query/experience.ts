@@ -60,7 +60,7 @@ export const NEVER_SENT =
   '(p.alert_baseline OR (p.baseline AND p.alerted_at IS NULL))';
 
 // spec 001-apply-early FR-001 (2026-12-23): an older posting is not sent and not checked
-export const MAX_AGE_DAYS = 90;
+export const MAX_AGE_DAYS = 30;
 // `now` is an SQL parameter; hours, because a calendar day is 23 or 25 hours at a clock change
 export const notTooOld = (now: string) =>
   `COALESCE(p.published_at, p.first_seen_at) >= ${now}::timestamptz - interval '${MAX_AGE_DAYS * 24} hours'`;

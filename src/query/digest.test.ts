@@ -137,7 +137,7 @@ describe('listDigestCandidates', () => {
   });
 
   // spec 001-apply-early FR-001 (2026-12-23)
-  it('puts 14 days first, then the rest, then the rest; by score inside', async () => {
+  it('puts 14 days first, then the rest; by score inside', async () => {
     const c = await company('Acme');
     const DAY = 86_400_000;
     const add = async (
@@ -154,19 +154,19 @@ describe('listDigestCandidates', () => {
           at,
         ]);
     };
-    await add('mid90', 0.6, 90);
+    await add('mid30', 0.6, 30);
     await add('mid15', 0.7, 15);
     await add('new14', 0.2, 14);
     await add('new1', 0.3, 1);
     await add('seenNew', 0.1, 2, false);
-    await add('seenLongAgo', 0.5, 80, false);
+    await add('seenLongAgo', 0.5, 29, false);
 
     expect(await titles()).toEqual([
       'new1',
       'new14',
       'seenNew',
       'mid15',
-      'mid90',
+      'mid30',
       'seenLongAgo',
     ]);
   });
@@ -175,13 +175,13 @@ describe('listDigestCandidates', () => {
   it.each([
     ['before the first check', false],
     ['after the first check', true],
-  ])('holds nothing over 90 days, %s', async (_, checked) => {
+  ])('holds nothing over 30 days, %s', async (_, checked) => {
     if (checked)
       await db.query('INSERT INTO check_record (first_check_at) VALUES ($1)', [
         NOW,
       ]);
     const c = await company('Acme');
-    const limit = NOW.getTime() - 90 * 86_400_000;
+    const limit = NOW.getTime() - 30 * 86_400_000;
     const edge = new Date(limit);
     const over = new Date(limit - 60_000);
     const add = async (
