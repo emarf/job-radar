@@ -47,6 +47,23 @@ type Candidate = {
   ok: number;
 };
 
+// One per step: after a 429 the host is not asked again, and `answered` says whether the last name
+// reached any server at all.
+function politeFetch(fetchFn: typeof fetch) {
+  const limited = new Set<string>();
+  const net = { calls: 0, answers: 0 };
+  const polite = (async (url: string, init?: RequestInit) => {
+    const { host } = new URL(url);
+    net.calls++;
+    if (limited.has(host)) return new Response(null, { status: 429 });
+    const response = await fetchFn(url, init);
+    net.answers++;
+    if (response.status === 429) limited.add(host);
+    return response;
+  }) as typeof fetch;
+  return { polite, net };
+}
+
 // spec 002-more-companies D2, D4, D5, FR-002, FR-006, FR-007, FR-010: sources find companies only.
 // Nothing here writes to postings. A failing source or probe never throws out of this function.
 export async function runDiscovery(
@@ -143,6 +160,24 @@ export async function runDiscovery(
       [i.source, i.id, deps.now()],
     );
 
+  // spec 002-more-companies D10 (amended 2026-12-23): target names already tried wait behind all others,
+  // the longest waiting first, so a cut or repeated step goes on where the last one stopped.
+  const triedRows = await db.query<{ item_id: string; seen_at: Date }>(
+    `SELECT item_id, seen_at FROM discovery_seen WHERE source = 'target_tried'`,
+  );
+  const triedAt = new Map(
+    triedRows.rows.map((r) => [r.item_id, r.seen_at.getTime()]),
+  );
+  const turn = (i: SourceItem) =>
+    i.source === 'target' ? (triedAt.get(i.id) ?? 0) : 0;
+  items.sort((a, b) => turn(a) - turn(b));
+  const markTried = (i: SourceItem) =>
+    db.query(
+      `INSERT INTO discovery_seen (source, item_id, seen_at) VALUES ('target_tried', $1, $2)
+       ON CONFLICT (source, item_id) DO UPDATE SET seen_at = EXCLUDED.seen_at`,
+      [i.id, deps.now()],
+    );
+
   // 3. Check each new item: B4 dedupe, B2 rules (not for the target list), B3 board.
   const yamlNames = new Set(yaml.map((c) => norm(c.name)));
   const yamlBoards = new Set(yaml.map((c) => `${c.ats}\n${c.board}`));
@@ -150,12 +185,19 @@ export async function runDiscovery(
   const chosenBoards = new Set<string>();
   const candidates: Candidate[] = [];
   let targetRetry = false;
-  for (const item of items) {
+  const unreached = new Set<SourceName>();
+  const { polite, net } = politeFetch(fetchFn);
+  for (const [index, item] of items.entries()) {
     const key = `${item.source}\n${item.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
     // spec 002-more-companies D10: the deadline leaves the rest unseen.
-    if (deps.now() >= deps.deadline) break;
+    if (deps.now() >= deps.deadline) {
+      for (const rest of items.slice(index))
+        if (!seen.has(`${rest.source}\n${rest.id}`)) unreached.add(rest.source);
+      unreached.add(item.source);
+      break;
+    }
     const name = norm(item.company);
     const blockedByName = async () =>
       yamlNames.has(name) ||
@@ -174,11 +216,14 @@ export async function runDiscovery(
       continue;
     }
     let match: BoardMatch;
+    Object.assign(net, { calls: 0, answers: 0 });
     try {
-      match = await probe(item, { fetchFn, spokenLanguages });
+      match = await probe(item, { fetchFn: polite, spokenLanguages });
     } catch {
       match = { kind: 'retry' };
     }
+    const offline = net.calls > 0 && net.answers === 0;
+    if (item.source === 'target' && !offline) await markTried(item);
     if (match.kind === 'retry') {
       // network error: stays unseen; a target item makes the step retry the same day
       if (item.source === 'target') targetRetry = true;
@@ -215,7 +260,15 @@ export async function runDiscovery(
           : 0),
   );
   const top = candidates.slice(0, deps.limit ?? LIMIT);
-  if (targetRetry && sources.target) sources.target.retry = true;
+  // spec 002-more-companies D7 (amended 2026-12-23): unanswered target probes and items the deadline cut
+  // run again the same day, unless the daily limit is reached and nothing more can be added.
+  if (top.length < (deps.limit ?? LIMIT)) {
+    if (targetRetry) unreached.add('target');
+    for (const s of unreached) {
+      const r = sources[s];
+      if (r) r.retry = true;
+    }
+  }
   for (const c of top)
     await deps.withTransaction(db, async (tx) => {
       // FR-007: only name, title, link and date are stored from the item.
@@ -248,11 +301,16 @@ export async function runDiscovery(
   // 5. FR-010: store the hash only when every name of the file is seen.
   if (targetHash) {
     const ids = [...new Set(targetNames.map(norm))];
-    const { rows } = await db.query<{ n: string }>(
-      `SELECT count(*) AS n FROM discovery_seen WHERE source = 'target' AND item_id = ANY($1::text[])`,
+    const { rows } = await db.query<{ seen: string; tried: string }>(
+      `SELECT count(*) FILTER (WHERE source = 'target') AS seen, count(DISTINCT item_id) AS tried
+       FROM discovery_seen WHERE source IN ('target', 'target_tried') AND item_id = ANY($1::text[])`,
       [ids],
     );
-    if (Number(rows[0].n) === ids.length)
+    Object.assign(sources.target!, {
+      tried: Number(rows[0].tried),
+      total: ids.length,
+    });
+    if (Number(rows[0].seen) === ids.length)
       await db.query(
         `INSERT INTO discovery_meta (key, value) VALUES ('target_hash', $1)
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,

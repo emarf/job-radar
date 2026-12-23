@@ -154,7 +154,9 @@ function discoveryLines(d: RunState['discovery']): string[] {
         r.result === 'failed'
           ? `failed ${r.failedDays} day${r.failedDays === 1 ? '' : 's'} in a row`
           : r.result;
-      return [`${head}${what}, ${ymdhm(r.at)}`];
+      const progress =
+        r.total === undefined ? '' : `, ${r.tried} of ${r.total} names tried`;
+      return [`${head}${what}${progress}, ${ymdhm(r.at)}`];
     }),
   );
 }

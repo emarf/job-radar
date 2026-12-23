@@ -65,4 +65,20 @@ describe('probeBoards', () => {
     }) as unknown as typeof fetch;
     expect((await probeBoards('Acme', down)).failures).toBeGreaterThan(0);
   });
+
+  it('reads the unknown-board answers of Traffit, BambooHR and Recruitee as misses', async () => {
+    const fetchFn = (async (url: string) => {
+      if (url.includes('traffit')) return new Response('x', { status: 503 });
+      if (url.includes('recruitee')) return new Response('x', { status: 403 });
+      // BambooHR redirects to its home page: HTML where JSON is expected
+      if (url.includes('bamboohr')) return new Response('<!doctype html>');
+      if (url.includes('smartrecruiters'))
+        return Response.json({ offset: 0, totalFound: 0, content: [] });
+      return new Response('x', { status: 404 });
+    }) as unknown as typeof fetch;
+    expect(await probeBoards('Acme', fetchFn)).toEqual({
+      hits: [],
+      failures: 0,
+    });
+  });
 });

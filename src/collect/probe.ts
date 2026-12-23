@@ -26,8 +26,21 @@ const count = (ats: AtsName, board: string, fetchFn: typeof fetch) =>
     ? countPostings(board, fetchFn)
     : ADAPTERS[ats](board, fetchFn).then((postings) => postings.length);
 
+// What an ATS answers for a board it does not have (checked 2026-12-23). A real outage still shows as
+// failures on the other hosts, so the name is not taken for one without a board.
+const isMiss = (ats: AtsName, error: unknown): boolean => {
+  if (ats === 'bamboohr' && error instanceof SyntaxError) return true; // redirect to the home page
+  if (!(error instanceof HttpError)) return false;
+  return (
+    error.status === 404 ||
+    error.status === 410 ||
+    (ats === 'traffit' && error.status === 503) ||
+    (ats === 'recruitee' && error.status === 403)
+  );
+};
+
 // Every ATS × slug pair, in parallel. A board counts as found when it has at least one posting:
-// an empty board or a 404/410 is a miss, since an empty board looks like a wrong slug.
+// an empty board or an unknown-board answer is a miss, since an empty board looks like a wrong slug.
 // Any other error (network, time-out, 5xx) is a failure: the board may exist (spec 002-more-companies FR-006).
 // Biggest board first: a name can match an unrelated small board elsewhere.
 export async function probeBoards(
@@ -43,11 +56,7 @@ export async function probeBoards(
       ats,
       board,
       postings: await count(ats, board, fetchFn).catch((error: unknown) => {
-        if (!(
-          error instanceof HttpError &&
-          (error.status === 404 || error.status === 410)
-        ))
-          failures++;
+        if (!isMiss(ats, error)) failures++;
         return 0;
       }),
     })),
