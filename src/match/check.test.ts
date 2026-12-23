@@ -219,6 +219,28 @@ describe('the prompt and the calls', () => {
     expect(asked).toEqual([]);
   });
 
+  // spec 001-apply-early FR-001 (2026-12-23)
+  it('counts and checks nothing over 90 days, also as a re-check or a question', async () => {
+    const old = { seen: daysAgo(91), baseline: true };
+    await posting('old', old);
+    await posting('rejected', old);
+    await posting('asked', old);
+    await db.query(
+      `UPDATE postings SET experience_verdict = CASE title WHEN 'asked' THEN 'unsure' ELSE 'no' END,
+         experience_reason = 'why', experience_at = $1, experience_source = 'check',
+         experience_fingerprint = 'other' WHERE title IN ('rejected', 'asked')`,
+      [NOW],
+    );
+
+    expect(await check()).toBe(0);
+    expect(printed).toEqual(['nothing to check']);
+    expect(asked).toEqual([]);
+
+    await posting('new');
+    expect(await check(['n'])).toBe(0);
+    expect(asked).toEqual(['1 new. Check? [y / n]']);
+  });
+
   // story 1 scenarios 4, 5, 6
   it('takes the open, new, ok and unclear postings of 14 days, newest first, after a yes', async () => {
     await posting('old', { seen: daysAgo(15) });
@@ -552,7 +574,7 @@ async function scheduled(postings: Record<string, string>) {
             text: t,
             categories: { location },
             hostedUrl: `https://x/${encodeURIComponent(t)}`,
-            createdAt: 0,
+            createdAt: NOW.getTime(),
             description: t,
             descriptionPlain: t,
             lists: [],
@@ -654,7 +676,7 @@ describe('the next scheduled run', () => {
     expect(text).toContain('fits: why NowOk');
     for (const t of ['· No ·', 'Skip', 'Unsure', 'YesThenDrop'])
       expect(text).not.toContain(t);
-    expect((await listOpenQuestions(db)).map((q) => q.title)).toEqual([
+    expect((await listOpenQuestions(db, NOW)).map((q) => q.title)).toEqual([
       'Skip',
       'Unsure',
     ]);

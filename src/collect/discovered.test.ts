@@ -126,7 +126,7 @@ describe('removeDiscovered', () => {
     );
   }
   const candidates = async () =>
-    (await listDigestCandidates(db, 'v1')).map((c) => c.company);
+    (await listDigestCandidates(db, 'v1', NOW)).map((c) => c.company);
 
   it('matches in any case, hides the postings, and a second call finds nothing', async () => {
     await discovered(db, 'Acme Inc', 'acme', 'active');

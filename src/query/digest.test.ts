@@ -137,7 +137,7 @@ describe('listDigestCandidates', () => {
   });
 
   // spec 001-apply-early FR-001 (2026-12-23)
-  it('puts 14 days first, then the rest, then over 180 days; by score inside', async () => {
+  it('puts 14 days first, then the rest, then the rest; by score inside', async () => {
     const c = await company('Acme');
     const DAY = 86_400_000;
     const add = async (
@@ -154,22 +154,63 @@ describe('listDigestCandidates', () => {
           at,
         ]);
     };
-    await add('old181', 0.99, 181);
-    await add('mid180', 0.6, 180);
+    await add('mid90', 0.6, 90);
     await add('mid15', 0.7, 15);
     await add('new14', 0.2, 14);
     await add('new1', 0.3, 1);
     await add('seenNew', 0.1, 2, false);
-    await add('seenLongAgo', 0.5, 400, false);
+    await add('seenLongAgo', 0.5, 80, false);
 
     expect(await titles()).toEqual([
       'new1',
       'new14',
       'seenNew',
       'mid15',
-      'mid180',
+      'mid90',
       'seenLongAgo',
-      'old181',
+    ]);
+  });
+
+  // spec 001-apply-early FR-001 (2026-12-23)
+  it.each([
+    ['before the first check', false],
+    ['after the first check', true],
+  ])('holds nothing over 90 days, %s', async (_, checked) => {
+    if (checked)
+      await db.query('INSERT INTO check_record (first_check_at) VALUES ($1)', [
+        NOW,
+      ]);
+    const c = await company('Acme');
+    const limit = NOW.getTime() - 90 * 86_400_000;
+    const edge = new Date(limit);
+    const over = new Date(limit - 60_000);
+    const add = async (
+      title: string,
+      seen: Date,
+      published: Date | null,
+      baseline = false,
+    ) => {
+      const id = await posting(c, title, {
+        seen: seen.toISOString(),
+        baseline,
+      });
+      await db.query(
+        `UPDATE postings SET published_at = $2, experience_verdict = 'fits', experience_reason = 'you said yes',
+           experience_at = now(), experience_source = 'owner' WHERE id = $1`,
+        [id, published],
+      );
+    };
+    await add('published-in', NOW, edge);
+    await add('published-over', NOW, over);
+    await add('seen-in', edge, null);
+    await add('seen-over', over, null);
+    await add('backlog-in', NOW, edge, true);
+    await add('backlog-over', NOW, over, true);
+
+    expect((await titles()).sort()).toEqual([
+      'backlog-in',
+      'published-in',
+      'seen-in',
     ]);
   });
 

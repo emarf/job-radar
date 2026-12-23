@@ -340,6 +340,8 @@ _2026-12-23, Raman: the check also takes the location `unclear`: new, backlog an
 session and the eval keep `ok` only._
 _2026-12-23, Raman: also every open baseline posting that no digest sent, of every active company, with no title
 reason, no experience verdict and no age limit. It is a standing rule, not one time._
+_2026-12-23, Raman: no check takes a posting older than 90 days (spec 001 FR-001), and the count N leaves it out. This
+replaces "no age limit" above. The label session and the eval do not change._
 _When_: 2026-12-21 (spec lane). _Why_: B1 names the 14 days. With a fixed start, no posting drops out when Raman runs no
 check for a month. Baseline postings never reach a digest. "Fitting location" means `ok`: `unclear` says that the rule
 does not know (OP3).
@@ -388,6 +390,7 @@ are those that `loadFacts` returns.
 _When_: 2026-12-21 (spec lane). _Why_: a file date changes with no real change. One fingerprint per posting also makes a
 stopped re-check continue where it stopped. D6 names only the evidence base. The rubric decides just as much, and Raman
 can change it at any time (D8), so it counts too (OP4).
+_2026-12-23, Raman: a rejected posting older than 90 days (spec 001 FR-001) is not offered again._
 
 **D16 (NEW). One posting per call, with no tools and nothing else from the Mac.** Claude Code runs in print mode with a
 JSON schema for the answer, no built-in tools, no MCP servers, no project or user customizations, a fixed system prompt
@@ -423,6 +426,7 @@ answers or the posting closes. Each `radar check` asks the open questions at its
 _2026-12-23, Raman: with an `unclear` location, "fits" is a question too, and it shows the location and its reason. One
 answer decides both. With no answer, the posting is not sent._
 _2026-12-23, Raman: once the first check ran, an unsure posting with no answer is not sent, with any location._
+_2026-12-23, Raman: a posting older than 90 days (spec 001 FR-001) is not asked about._
 _When_: 2026-12-21 (spec lane). _Why_: if an open question held a rule-`ok` posting back, a closed terminal would hide
 it with no sign.
 
@@ -459,6 +463,7 @@ _2026-12-22, Raman: a rule-`ok` one keeps the mark, but the next digest holds it
 it fits. The send clears the mark._
 _2026-12-23, Raman: the same holds for every baseline posting that no digest sent: the digest holds it once after a
 check or Raman says that it fits._
+_2026-12-23, Raman: but never one older than 90 days (spec 001 FR-001), also with a "fits"._
 _When_: 2026-12-21 (spec review). _Why_: that migration was committed on 2026-12-18, inside the 14-day backlog of a
 first check before 2027-01-01. Without this, a posting from before it that the check finds good never reaches a digest,
 against D4 and B1. A clear in the migration leaves the digest rule as it is, and the check still never writes

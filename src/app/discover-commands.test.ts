@@ -96,10 +96,10 @@ describe('radar discover remove', () => {
   it('removes case-insensitively and hides postings; a second call finds nothing', async () => {
     await add('Acme', 'hn');
     const t = setup();
-    expect(await listDigestCandidates(db, 'v')).toHaveLength(1);
+    expect(await listDigestCandidates(db, 'v', NOW)).toHaveLength(1);
     await t.run('discover', 'remove', ' acme ', '--companies', t.file);
     expect(t.out).toEqual(['Removed acme. It will not be added again.']);
-    expect(await listDigestCandidates(db, 'v')).toHaveLength(0);
+    expect(await listDigestCandidates(db, 'v', NOW)).toHaveLength(0);
     expect(await listNewPostings(db, ago(30), true)).toHaveLength(0);
     await t.run('discover', 'remove', 'ACME', '--companies', t.file);
     expect(t.err).toEqual(['No auto-added company is named "ACME".']);
@@ -112,7 +112,7 @@ describe('radar discover remove', () => {
     await t.run('discover', 'remove', 'Foo', '--companies', t.file);
     expect(t.err).toEqual(['No auto-added company is named "Foo".']);
     expect(t.code()).toBe(1);
-    expect(await listDigestCandidates(db, 'v')).toHaveLength(1);
+    expect(await listDigestCandidates(db, 'v', NOW)).toHaveLength(1);
   });
 
   it('refuses a name in companies.yaml and changes nothing', async () => {
@@ -123,6 +123,6 @@ describe('radar discover remove', () => {
       'acme is in companies.yaml. Edit that file to remove it.',
     ]);
     expect(t.code()).toBe(1);
-    expect(await listDigestCandidates(db, 'v')).toHaveLength(1);
+    expect(await listDigestCandidates(db, 'v', NOW)).toHaveLength(1);
   });
 });
