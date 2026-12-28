@@ -495,6 +495,20 @@ describe('summaryOnlyText', () => {
   });
 });
 
+// spec 006-auto-check D9
+describe('summary lines of the automatic check', () => {
+  it('puts both lines after "not checked by experience", also with 0 waiting', () => {
+    const lines = summaryLines(
+      sum({ auto: { state: 'ok, 3 of 30 calls today', waiting: 0 } }),
+    );
+    const i = lines.indexOf('not checked by experience: 14');
+    expect(lines.slice(i + 1, i + 3)).toEqual([
+      'automatic check: ok, 3 of 30 calls today',
+      'waiting for your answer: 0',
+    ]);
+  });
+});
+
 describe('telegramText with a summary', () => {
   it('summary follows the footer after "summary since"', () => {
     const out = telegramText(

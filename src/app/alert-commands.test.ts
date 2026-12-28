@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { Command } from 'commander';
 import { describe, expect, it, vi } from 'vitest';
 import { connect } from '../db.ts';
+import { writeCount, writeSwitch } from '../match/auto-state.ts';
 import {
   execRunner,
   guardFetch,
@@ -51,6 +52,10 @@ function setup(over: Partial<AlertDeps> = {}) {
     openDb: connect,
     companiesPath: 'none.yaml',
     profilePath: 'none.yaml',
+    claude: async () => {
+      throw new Error('no call in these tests');
+    },
+    rubricPath: 'none.md',
     log: (l) => out.push(l),
     error: (l) => err.push(l),
     setExitCode: (c) => {
@@ -139,6 +144,30 @@ describe('schedule', () => {
     await on.run('schedule', 'status');
     expect(on.out.join('\n')).toContain('Notion: not read yet');
     expect(on.out.join('\n')).not.toContain('secret_abc');
+  });
+
+  // spec 006-auto-check D9, S2.6
+  it('status reads the switch and the last state of the automatic check', async () => {
+    const t = setup();
+    await t.run('schedule', 'status');
+    expect(t.out.join('\n')).toContain('Automatic check: off');
+    writeSwitch(t.deps.folder, { claudeDir: '/opt/claude/bin' });
+    writeCount(t.deps.folder, {
+      day: '2026-12-18',
+      calls: 1,
+      failedToday: [],
+      failuresInARow: 0,
+      lastFailureAt: null,
+      last: {
+        state: 'ok, 1 of 30 calls today',
+        at: new Date('2026-12-18T10:00:00').toISOString(),
+      },
+    });
+    t.out.length = 0;
+    await t.run('schedule', 'status');
+    expect(t.out.join('\n')).toContain(
+      'Automatic check: on, ok, 1 of 30 calls today, 2026-12-18 10:00',
+    );
   });
 
   it('status prints the discovery lines (spec 002-more-companies FR-015)', async () => {

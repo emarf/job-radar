@@ -590,6 +590,10 @@ async function scheduled(postings: Record<string, string>) {
     },
     companiesPath: join(dir, 'companies.yaml'),
     profilePath: join(dir, 'profile.yaml'),
+    claude: async () => {
+      throw new Error('the switch is off');
+    },
+    rubricPath: join(dir, 'rubric.md'),
   });
   return { out, text: sent.join('\n') };
 }

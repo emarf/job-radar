@@ -292,3 +292,37 @@ describe('statusText hourly summary line', () => {
     );
   });
 });
+
+// spec 006-auto-check D9, S2.6
+describe('statusText automatic check line', () => {
+  const base = {
+    on: true,
+    state: {} as RunState,
+    telegramMissing: [],
+    lock: null,
+    now: new Date(2026, 11, 28, 15, 0),
+    notion: ON,
+    hourlySummary: true,
+  };
+  const line = (i: Parameters<typeof statusText>[0]) =>
+    statusText(i)
+      .split('\n')
+      .filter((l) => l.startsWith('Automatic check'));
+  it('is off without the switch', () => {
+    expect(line(base)).toEqual(['Automatic check: off']);
+  });
+  it('is on with the last stored state and its local time', () => {
+    const last = {
+      state: 'ok, 3 of 30 calls today',
+      at: new Date(2026, 11, 28, 14, 0).toISOString(),
+    };
+    expect(line({ ...base, autoCheck: { last } })).toEqual([
+      'Automatic check: on, ok, 3 of 30 calls today, 2026-12-28 14:00',
+    ]);
+  });
+  it('is on with no stored state', () => {
+    expect(line({ ...base, autoCheck: { last: null } })).toEqual([
+      'Automatic check: on, no state yet',
+    ]);
+  });
+});

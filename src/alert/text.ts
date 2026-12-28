@@ -175,6 +175,7 @@ export type SummaryInput = {
   hidden: number | null; // null = unknown; line left out when null or 0
   unchecked?: number; // spec 005-experience-fit D21: postings a check would take as new
   uncheckedFitting?: number; // of those, with a fitting title
+  auto?: { state: string; waiting: number }; // spec 006-auto-check D9: only when the switch is on
   notion: 'ok' | 'failed' | 'off';
   discovery:
     | { kind: 'not-run' }
@@ -208,6 +209,12 @@ export function summaryLines(s: SummaryInput): string[] {
       : [
           `not checked by experience: ${s.unchecked}${s.uncheckedFitting ? ` (${s.uncheckedFitting} with a fitting title)` : ''}`,
         ]),
+    ...(s.auto
+      ? [
+          `automatic check: ${s.auto.state}`,
+          `waiting for your answer: ${s.auto.waiting}`,
+        ]
+      : []),
     `Notion: ${s.notion}`,
     d.kind === 'not-run'
       ? 'discovery today: not run yet'

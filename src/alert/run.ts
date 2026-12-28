@@ -12,8 +12,11 @@ import { matchApplied } from '../collect/applied-match.ts';
 import type { AppliedRow } from '../collect/applied-types.ts';
 import { loadProfile } from '../match/profile.ts';
 import { matchAll } from '../match/match.ts';
+import { autoCheck } from '../match/auto-check.ts';
+import { readSwitch } from '../match/auto-state.ts';
+import type { ProcessRunner } from '../match/claude-runner.ts';
 import { listDigestCandidates, listFailingCompanies } from '../query/digest.ts';
-import { countUnchecked } from '../query/experience.ts';
+import { countUnchecked, listOpenQuestions } from '../query/experience.ts';
 import { countWindow, listWindowFit } from '../query/summary-counts.ts';
 import { markAlerted } from './alerted.ts';
 import { refreshApplied } from './applied-refresh.ts';
@@ -64,6 +67,8 @@ export type RunDeps = {
   env: Record<string, string | undefined>;
   companiesPath: string;
   profilePath: string;
+  claude: ProcessRunner; // spec 006-auto-check: the automatic check
+  rubricPath: string;
 };
 
 export type RunResult =
@@ -362,6 +367,18 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
         await embedPending(db);
         await matchAll(db, profile);
       });
+      // spec 006-auto-check D1: after the scoring, before the Notion read; it never throws (D7)
+      const autoState = await autoCheck(db, {
+        folder: deps.folder,
+        now: deps.now,
+        startedAt: now,
+        withTransaction: deps.withTransaction,
+        run: deps.claude,
+        env: deps.env,
+        rubricPath: deps.rubricPath,
+        profilePath: deps.profilePath,
+        isAlive: deps.isAlive,
+      });
       // spec 003-applied-filter B6, D10: one read per run, outside step(): it never fails the run;
       // this run's own rows decide, never the stored copy
       const applied = await refreshApplied(db, deps);
@@ -408,7 +425,14 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
             notion: notionState,
             discovery: discoverySummary(base.discovery, now),
           };
+          // spec 006-auto-check D9: a switch that is off by now gives the old summary
+          if (autoState !== undefined && readSwitch(deps.folder))
+            summary.auto = {
+              state: autoState,
+              waiting: (await listOpenQuestions(db, now)).length,
+            };
         } catch {
+          summary = undefined;
           console.error('hourly summary failed; the run goes on');
         }
       }
