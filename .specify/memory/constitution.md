@@ -1,6 +1,6 @@
 <!--
 Sync impact report
-Version: 3.0.0 -> 4.0.0 (MAJOR). Proposed 2026-12-28 with spec 006. Raman approves it at the spec gate of spec 006.
+Version: 3.0.0 -> 4.0.0 (MAJOR). Amended 2026-12-28, approved by Raman at the spec gate of spec 006.
 Changed: IV (the experience check MAY also start from the hourly run, without a question each time, after the owner
 turned it on: conditions, switch and daily maximum; the sentence about LLM calls of the scheduled run; the "Why").
 What may be sent does not change.
@@ -297,4 +297,4 @@ say so by name, and the reviewer checks that the spec says so.
   - PATCH: the amendment fixes wording, clarity or typos and keeps the meaning.
 - For day-to-day guidance, read `CLAUDE.md` and `README.md`.
 
-**Version**: 4.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-28 (proposed, see the sync impact report)
+**Version**: 4.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-28

@@ -352,6 +352,7 @@ Telegram values from `.env` each time.
 _When_: 2026-12-17 (review lane). _Why_: launchd joins runs missed during sleep only for jobs on a calendar
 interval, and Apple advises against a start at load (`man launchd.plist`, `StartCalendarInterval` and
 `RunAtLoad`). The agent file lives in `~/Library/LaunchAgents`, outside the repository and its `.gitignore`.
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D6: the report can come up to about 12 minutes later. The hourly agent does not change._
 
 **D16 (NEW). The run lock holds the process id and the start time, and a stuck run raises an alert.** Two runs
 never overlap. The lock holds the process id of its holder and the time the holder started.

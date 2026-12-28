@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: Draft. Raman approves it at the spec gate, before any code.
+**Status**: Approved by Raman on 2026-12-28 (spec gate)
 
 **Input**: On 2026-12-28 Raman agreed to change constitution IV. The experience check may start on its own for new
 postings, with a daily maximum. The grill notes hold nine proposed defaults, P1 to P9.
@@ -147,8 +147,8 @@ the radar makes few calls until it works again.
 ## Decisions
 
 Raman decided three points on 2026-12-28: the check may start on its own, there is a daily maximum, and he sees this
-spec before any code. The decisions below come from P1 to P9 and the spec lane. All are dated 2026-12-28 and wait for
-the spec gate. Each "Test" names the acceptance scenario (S) that shows it.
+spec before any code. The decisions below come from P1 to P9 and the spec lane. All are dated 2026-12-28. Raman approved
+them at the spec gate on 2026-12-28. Each "Test" names the acceptance scenario (S) that shows it.
 
 **D1. The check is a step of the hourly run, after the scoring and before the Notion read and the digest (P1).**
 `radar fetch` never starts it.
@@ -356,7 +356,7 @@ flowchart LR
 
 - **I, II**: each decision names its test. Instructions, model and threshold do not change, so no new labels are needed.
 - **III**: holds. D11 gives the worst case.
-- **IV**: needs amendment 4.0.0, which is in the same branch and waits for Raman (OP1).
+- **IV**: needs amendment 4.0.0, which is in the same branch. Raman approved it on 2026-12-28 (OP1).
 - **V**: the plan splits the work. A possible order: the step with its limits and state, the report and status lines,
   the switch commands, the documents. The step has no effect until the switch exists.
 - **VII to X**: the step takes `Db` and `withTransaction` as the run does. No new SQL and no migration.
@@ -392,22 +392,30 @@ after a change of rubric or facts, a setting for the daily maximum, and a limit 
 
 ## Open Points
 
+Raman resolved all open points at the spec gate on 2026-12-28, each as recommended. No point is open.
+
 - **OP1. The amendment of principle IV, and `CLAUDE.md`.** `CLAUDE.md` wins for principle IV and still says "which only I
   start". This lane may not change it. Recommendation: approve 4.0.0, and in the same merge replace "which only I start"
   in `CLAUDE.md` with: "which I start, or which the hourly run starts for new postings (never the eval) after I turned it
   on with `radar check auto on`, at most 30 calls per local day". The code lane then updates `README.md` and
   `docs/BRIEF.md`, which say the same as the old rule.
+  _Resolved 2026-12-28, Raman: as recommended._
 - **OP2. The numbers**: 30 calls a day, 10 minutes per run, 6 hours after a failure. Recommendation: keep them. 30 covers
   the busiest day of the last 21 (23).
+  _Resolved 2026-12-28, Raman: as recommended._
 - **OP3. A changed rubric or fact file.** New text then goes out with no new question. (a) Go on and say it in the
   report. (b) Stop until Raman runs `radar check auto on` again. Recommendation: (a). The evidence base changes often,
   and Raman agreed to no question each time. He must read `radar facts` after he adds a fact, as in the 005 setup.
+  _Resolved 2026-12-28, Raman: as recommended._
 - **OP4. `HOURLY_SUMMARY=0`, or no Telegram, hides a failure.** No posting then goes out and no message says why.
   Recommendation: accept it, because the summary is on by default and `radar schedule status` shows the failure.
+  _Resolved 2026-12-28, Raman: as recommended._
 - **OP5. The waiting postings at the first switch-on.** Recommendation: check them all (D12).
+  _Resolved 2026-12-28, Raman: as recommended._
 - **OP6. P1 to P9 and the new decisions.** Recommendation: approve D1 to D12 as written. No proposal was rejected. D7
   adds the 6 hours. The review removed the test call from a temporary launchd job (D5): the first hourly run proves the
   same.
+  _Resolved 2026-12-28, Raman: as recommended._
 
 ## Success Criteria _(mandatory)_
 
