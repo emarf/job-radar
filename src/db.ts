@@ -10,9 +10,14 @@ function databaseUrl(): string {
   return url;
 }
 
+// An 'error' event with no listener kills the process (https://node-postgres.com/apis/client#error).
+const logLost = (error: Error) =>
+  console.error('database connection lost:', error.message);
+
 // One connection for a short command; the CLI and tests open transactions on it.
 export async function connect(): Promise<pg.Client> {
   const client = new pg.Client({ connectionString: databaseUrl() });
+  client.on('error', logLost); // the next query on this client rejects
   await client.connect();
   return client;
 }
@@ -22,8 +27,6 @@ export async function connect(): Promise<pg.Client> {
 // SET in search applies to the query after it.
 export function connectPool(): pg.Pool {
   const pool = new pg.Pool({ connectionString: databaseUrl(), max: 1 });
-  pool.on('error', (error) =>
-    console.error('database connection lost:', error.message),
-  );
+  pool.on('error', logLost);
   return pool;
 }

@@ -763,6 +763,27 @@ describe('spoken languages', () => {
   });
 });
 
+describe('lost database connection', () => {
+  it('ends the run as failed, sends the failure alert and releases the lock', async () => {
+    const openDb = async () => {
+      const lost = await connect();
+      const { rows } = await lost.query('SELECT pg_backend_pid() AS pid');
+      const ended = new Promise((resolve) => lost.once('end', resolve));
+      await db.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+      await ended; // lost while idle
+      return lost;
+    };
+    expect(await run({ openDb })).toEqual({
+      result: 'failed',
+      kind: 'database',
+    });
+    expect(telegramSent).toHaveLength(1);
+    expect(macSent).toHaveLength(1);
+    expect(state().failureKind).toBe('database');
+    expect(existsSync(join(dir, 'run.lock'))).toBe(false);
+  });
+});
+
 describe('lock', () => {
   const lock = (ageMs: number) =>
     writeFileSync(
