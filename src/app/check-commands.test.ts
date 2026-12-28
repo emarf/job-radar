@@ -71,6 +71,7 @@ async function radar(args: string[], over: Partial<CheckDeps> = {}) {
     isAlive: () => true,
     onSignal,
     rubricPath: join(dir, 'rubric.md'),
+    profilePath: join(dir, 'profile.yaml'),
     setExitCode: (c) => {
       code = c;
     },
@@ -150,9 +151,10 @@ describe('radar check auto', () => {
 
   it('on takes the check lock, rubric and database', async () => {
     write();
-    const profile = join(dir, 'other.yaml');
-    const args = ['check', 'auto', 'on', '--profile', profile];
-    const t = await radar(args, { rubricPath: join(dir, 'rubric.md') });
+    const t = await radar(['check', 'auto', 'on'], {
+      rubricPath: join(dir, 'rubric.md'),
+      profilePath: join(dir, 'other.yaml'),
+    });
     expect(t.code).toBe(1);
     expect(printed).toEqual([
       'no passed eval for the current instructions and model. Run radar check eval.',
@@ -171,12 +173,29 @@ describe('radar check auto', () => {
 
   it('on names the profile it cannot read', async () => {
     write();
-    const none = join(dir, 'none.yaml');
-    const t = await radar(['check', 'auto', 'on', '--profile', none], {
+    const t = await radar(['check', 'auto', 'on'], {
       rubricPath: join(dir, 'rubric.md'),
+      profilePath: join(dir, 'none.yaml'),
     });
     expect(t.code).toBe(1);
     expect(printed[0]).toContain('none.yaml');
+    expect(readSwitch(dir)).toBeNull();
+  });
+
+  // the hourly run reads profile.yaml only, so the consent must show those facts
+  it('on refuses another --profile, with no question and no switch', async () => {
+    write();
+    const ask = vi.fn(async () => 'y');
+    const other = join(dir, 'other.yaml');
+    const t = await radar(['check', '--profile', other, 'auto', 'on'], {
+      terminal: { isTTY: true, ask, print: (l) => printed.push(l) },
+    });
+    expect(t.code).toBe(1);
+    expect(printed).toEqual([
+      'auto on takes no --profile: the hourly run reads profile.yaml.',
+    ]);
+    expect(ask).not.toHaveBeenCalled();
+    expect(t.openDb).not.toHaveBeenCalled();
     expect(readSwitch(dir)).toBeNull();
   });
 
@@ -233,6 +252,7 @@ describe('radar check auto', () => {
     });
     const over = {
       rubricPath: join(dir, 'rubric.md'),
+      profilePath: join(dir, 'other.yaml'),
       env: { PATH: join(dir, 'bin') },
       terminal: {
         isTTY: true,
@@ -240,9 +260,8 @@ describe('radar check auto', () => {
         print: (l: string) => printed.push(l),
       },
     };
-    const profile = join(dir, 'other.yaml');
     await radar(['check', 'auto', 'off'], over);
-    const t = await radar(['check', 'auto', 'on', '--profile', profile], over);
+    const t = await radar(['check', 'auto', 'on'], over);
     expect(t.code).toBe(0);
 
     const run = vi.fn(async () => ({ code: 1, stdout: '' }));
@@ -254,7 +273,7 @@ describe('radar check auto', () => {
       run,
       env: {},
       rubricPath: over.rubricPath,
-      profilePath: profile,
+      profilePath: over.profilePath,
       isAlive: () => true,
     });
     expect(state).toMatch(/^ok, 30 of 30 calls today/);

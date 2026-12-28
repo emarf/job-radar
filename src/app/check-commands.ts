@@ -27,6 +27,7 @@ export type CheckDeps = {
   isAlive: (pid: number) => boolean | Promise<boolean>;
   onSignal: (folder: string) => () => void;
   rubricPath: string;
+  profilePath: string; // the profile that the hourly run reads
   setExitCode: (code: number) => void;
 };
 
@@ -73,6 +74,7 @@ export function realCheckDeps(): CheckDeps {
     isAlive,
     onSignal: (folder) => releaseLockOnSignal(folder),
     rubricPath: 'rubric.md',
+    profilePath: 'profile.yaml',
     setExitCode: (code) => {
       process.exitCode = code;
     },
@@ -158,7 +160,16 @@ export function registerCheckCommands(program: Command, d: CheckDeps): void {
   auto
     .command('on')
     .description('say what is sent, ask, and turn the automatic check on')
-    .action(() => calling(check.opts().profile, turnAutoOn));
+    .action(() => {
+      // spec 006-auto-check D5: the consent must show the facts that the hourly run sends
+      if (check.opts().profile !== 'profile.yaml') {
+        term.print(
+          'auto on takes no --profile: the hourly run reads profile.yaml.',
+        );
+        return d.setExitCode(1);
+      }
+      return calling(d.profilePath, turnAutoOn);
+    });
 
   // spec 006-auto-check D4: no terminal and no lock, so it works at any time
   auto

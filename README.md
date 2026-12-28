@@ -121,9 +121,9 @@ from your fact files and the text of that one posting. The answer is `fits`, `do
 one-line reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent.
 A posting older than 30 days (by its publish date, or by the day the radar first saw it) is not sent and not checked,
 even when it fits. `radar new` and search still find it.
-The hourly run starts a check only after you turned that on (see [Automatic check](#automatic-check)). Its summary shows how many postings are not checked, and how many of them have
-a fitting title. After your first check, a posting is sent only when the check or you say that it fits. Until then it
-waits, and `radar new` lists it.
+The hourly run starts a check only after you turned that on (see [Automatic check](#automatic-check)). Its summary
+shows how many postings are not checked, and how many of them have a fitting title. After your first check, a posting
+is sent only when the check or you say that it fits. Until then it waits, and `radar new` lists it.
 
 Setup, one time:
 
@@ -146,8 +146,8 @@ yes. Your answer is final. After a change to your facts or rubric, it also offer
 again. It stops after two failed calls in a row and keeps the finished verdicts.
 
 A check needs a new eval after a change of its instructions or model, with 30 new labels. `radar check`,
-`check label` and `check eval` need a terminal. Only one of them runs at a time. `radar new --all` and
-`radar show <id>` show each reason.
+`check label`, `check eval` and `check auto on` need a terminal. Only one of them runs at a time. `radar new --all`
+and `radar show <id>` show each reason.
 
 ### Automatic check
 

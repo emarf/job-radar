@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, relative } from 'node:path';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { connect } from '../db.ts';
@@ -194,6 +194,15 @@ describe('radar check auto on', () => {
     symlinkSync(join(bin, 'claude'), join(links, 'claude'));
     await on('y', ['/nowhere', links, bin].join(delimiter));
     expect(readSwitch(folder)).toEqual({ claudeDir: links });
+  });
+
+  // a relative entry would store a folder that depends on where the command started
+  it('skips a PATH entry that is not absolute', async () => {
+    const rel = relative(process.cwd(), join(folder, 'rel'));
+    mkdirSync(rel);
+    writeFileSync(join(rel, 'claude'), '', { mode: 0o755 });
+    await on('y', [rel, bin].join(delimiter));
+    expect(readSwitch(folder)).toEqual({ claudeDir: bin });
   });
 
   it('writes the count file before the switch', async () => {
