@@ -23,3 +23,14 @@ it('has the core tables', async () => {
     expect.arrayContaining(['companies', 'postings', 'fetch_runs']),
   );
 });
+
+it('survives the loss of an idle connection; the next query rejects', async () => {
+  const lost = await connect();
+  const { rows } = await lost.query('SELECT pg_backend_pid() AS pid');
+  // not events.once: it adds an 'error' listener and would hide the fault
+  const ended = new Promise((resolve) => lost.once('end', resolve));
+  await db.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+  await ended;
+  await expect(lost.query('SELECT 1')).rejects.toThrow('not queryable');
+  await lost.end();
+});
