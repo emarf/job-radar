@@ -330,6 +330,8 @@ already hold the failed count, the discovery failures and the Notion state. The 
 its rule of feature 2 (B9: it shows in a digest once).
 _2026-12-21, spec 005: the same shapes, with the line "not checked by experience: <N>" among the summary lines, after
 "fit, hidden as applied"._
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D9: when the switch is on, two more lines after "not checked by experience":
+"automatic check: <state>" and "waiting for your answer: <U>"._
 
 **D9 (NEW). The summary goes to Telegram only, and only once.** A summary-only message that Telegram does not accept
 is dropped. The run result stays "nothing-new", no failure alert goes out, and the run state records the Telegram
@@ -398,6 +400,8 @@ feature 1._
   "WWR" in that order, joined with ", ". All times are local time.
   _2026-12-21, spec 005: new line "not checked by experience: <N>" before the Notion line, part "experience <E>" after
   "role" when E > 0, and T = L + R + E + U + F (spec 005 D21)._
+  _2026-12-28, [spec 006](../006-auto-check/spec.md) D9: when the switch is on, two more lines after "not checked by experience":
+  "automatic check: <state>" and "waiting for your answer: <U>"._
 
 - **FR-004 (content)**: The summary MUST hold only fixed words, numbers, local times and the fixed source names. It MUST
   NOT hold a company name, a title, a link, Notion row text or error text. The hidden count H is allowed by constitution IV 2.2.0

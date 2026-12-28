@@ -11,6 +11,9 @@ _2026-12-23, spec 005 (D4, D21): once the first check ran, a digest holds only "
 the message is the summary-only one. The line becomes "not checked by experience: <N> (<M> with a fitting title)"; the
 part in brackets is left out when M is 0._
 
+_2026-12-28, [spec 006](../../006-auto-check/spec.md) D9: when the switch is on, two more lines after "not checked by experience":
+"automatic check: <state>" and "waiting for your answer: <U>"._
+
 ## Summary-only message (no digest candidate)
 
 ```text

@@ -27,6 +27,9 @@ Rejected postings are not sent. At the end the command asks Raman about the unsu
 The hourly run never starts a check. It works as today and gets one more line: how many postings are not checked yet.
 The check is used only after it agrees with Raman's own labels on about 30 fresh postings (D9).
 
+_2026-12-28, a scheduled run can also start a check, when the switch is on ([spec 006](../006-auto-check/spec.md) D1, D4).
+The first check still starts only from the terminal (D5)._
+
 ## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Check new postings against my experience (Priority: P1)
@@ -139,6 +142,7 @@ the messages, and check that the fake Claude Code gets no call.
    "not checked by experience: 0" (D21).
 3. **Given** any scheduled run or `radar fetch`, **When** it runs, **Then** it starts no check and makes no call to
    Claude Code (D3).
+   _2026-12-28, [spec 006](../006-auto-check/spec.md) D1: with the switch on, a scheduled run does start a check. `radar fetch` does not._
 4. **Given** 9 new postings in the window: 4 dropped by location, 2 by role, 1 rejected by the check, 1 unclear and 1
    fit, **When** the run sends the summary, **Then** the line is
    "new postings: 9 (location 4, role 2, experience 1, unclear 1, fit 1)" (D21).
@@ -282,6 +286,8 @@ on the hourly schedule.** The hourly reports stay every hour. Constitution IV ne
 amended in 3.0.0 on 2026-12-21 (OP1).
 _When_: 2026-12-21. _Why_: Raman: "checks must run under my control when I need them; reports always (hourly), checks
 when I need".
+_2026-12-28, a scheduled run can also start a check, when the switch is on ([spec 006](../006-auto-check/spec.md) D1, D4).
+The first check still starts only from the terminal (D5)._
 
 **D4. Until a check runs, the hourly reports work as today, and the summary gets a line with the number of postings not
 checked by experience.** After a check, the postings it found good come in the next report with a reason. The postings
@@ -292,6 +298,7 @@ _When_: 2026-12-21. _Why_: Raman: "as now, plus a counter of unchecked".
 
 **D5. A check starts from a terminal command. There is no Telegram command.**
 _When_: 2026-12-21. _Why_: Raman: "a terminal command".
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D4: there is also a switch, `radar check auto on|off`._
 
 **D6. When the evidence base changed since the last check, the command also checks again the open postings that it
 rejected before. It shows how many checks it will run and waits for Raman's yes first.**
@@ -314,6 +321,7 @@ _When_: 2026-12-21. _Why_: Raman: "label 30 fresh postings".
 **D10. At the end of a check, the command shows each unsure posting (title, company, why unsure) and asks Raman yes or
 no.** Yes goes into the next report. No never comes back. Each answer is also saved as a label for the eval.
 _When_: 2026-12-21. _Why_: Raman: "the command asks me at the end".
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D9: the automatic check asks nothing. Its questions wait for the next `radar check`._
 
 **D11 (NEW). The experience verdict becomes a part of the one `verdict` column that every query reads.** The first line
 that applies decides:
@@ -363,6 +371,7 @@ posting. A wrong rejection loses the posting without a trace, so it has its own 
 number: with 24 of 30, the real agreement can be anywhere from about 63% to 90% (95% interval). Raman approved this
 threshold (OP2). The date rule comes from constitution II and `CLAUDE.md`: fresh labels are made after the design they
 judge. So a change of the instructions or the model stops checks until Raman has labeled 30 newer postings (OP8).
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D10: the eval rule also blocks the automatic check._
 
 **D14 (NEW). Labels for the eval are made blind, and Raman's own answer is final.**
 
@@ -404,6 +413,8 @@ new model with no eval. Anthropic's model pages list `claude-sonnet-5-6` and `cl
 `claude --help` (2.1.354) has these switches: `--print`, `--output-format json`, `--json-schema`, `--tools ""`, `--safe-mode`,
 `--strict-mcp-config`, `--system-prompt`, `--no-session-persistence` and `--model`. `--bare` does not work here: it
 never reads the subscription sign-in.
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D5: in the automatic check only, the PATH of the call starts with the stored folder of
+`claude`._
 
 **D17 (NEW). A failed call is not an answer. Two failed calls in a row stop the check.** A call fails when Claude Code
 does not start, exits with an error, reports an error such as a used-up limit, or gives nothing in 2 minutes. The
@@ -413,6 +424,7 @@ asks the questions it has. An eval stops by the same rule and then has no result
 _When_: 2026-12-21 (spec lane). _Why_: B2 says to stop when `claude -p` fails. If one failure stopped the check, a
 single posting that always fails would block every posting after it, in every check. A used-up limit still stops the
 check, after one more failed call (OP7).
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D7: in the automatic check, failed calls in a row count over runs, with a wait of 6 hours._
 
 **D18 (NEW). Every check asks first, needs a terminal, and runs alone.** The prompt names the number of new postings and
 of postings to check again. The replies are "y" (all), "new" (new only, offered when both numbers are above 0) and "n"
@@ -420,6 +432,8 @@ of postings to check again. The replies are "y" (all), "new" (new only, offered 
 eval or label session runs, the command exits. It does not take the run lock of feature 1, so hourly runs go on.
 _When_: 2026-12-21 (spec lane). _Why_: D3 puts checks under Raman's control, and D6 asks for a yes. The first check can
 be large too, so the prompt is there every time.
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D5, D8: "every check asks first and needs a terminal" holds for manual checks. The
+automatic one has one question, at switch-on. The lock rule holds for both._
 
 **D19 (NEW). An unsure posting with no answer keeps the verdict of the rules.** The question stays open until Raman
 answers or the posting closes. Each `radar check` asks the open questions at its end, also when it has nothing to check.
@@ -429,6 +443,7 @@ _2026-12-23, Raman: once the first check ran, an unsure posting with no answer i
 _2026-12-23, Raman: a posting older than 30 days (spec 001 FR-001) is not asked about._
 _When_: 2026-12-21 (spec lane). _Why_: if an open question held a rule-`ok` posting back, a closed terminal would hide
 it with no sign.
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D9: a question of the automatic check also waits for the next `radar check`._
 
 **D20 (NEW). How the reason shows.** The reason is one line in English, cleaned and cut to 120 characters as every
 posting field is (feature 1, D10). In Telegram it is its own line under the posting, "fits: <reason>", after the line
@@ -447,6 +462,7 @@ _2026-12-23, Raman: the line ends with " (<M> with a fitting title)" when M, the
 is above 0._
 _When_: 2026-12-21 (spec lane). _Why_: D4 asks for the counter. Without the part E, a rejected posting would count as
 "location", because feature 4 counts every drop without a title reason there.
+_2026-12-28, [spec 006](../006-auto-check/spec.md) D9: two more summary lines when the switch is on._
 
 **D22 (NEW). The rubric is `rubric.md` in the project folder, and git ignores it.** It has three `##` sections: "Must
 have", "Deal-breakers" and "Nice to have", each with a list. The repository ships `examples/rubric.example.md` with
@@ -494,9 +510,11 @@ against D4 and B1. A clear in the migration leaves the digest rule as it is, and
 - **FR-001 (commands)**: There MUST be three commands: `radar check` (the check and the questions), `radar check label`
   (label fresh postings) and `radar check eval` (compare the check with the labels). Existing commands MUST keep their
   names and inputs.
+  _2026-12-28, [spec 006](../006-auto-check/spec.md) D4: one more command, `radar check auto on|off`._
 - **FR-002 (order)**: `radar check` MUST test these before the first call: a terminal, no other check, a usable rubric
   and facts, a passed eval (D13). It MUST then show the counts and wait (D18), run the checks, print "<C> checked: <F>
   fit, <D> do not fit, <U> unsure" (with ", <X> failed" when X > 0), and ask the questions (D10, D19).
+  _2026-12-28, [spec 006](../006-auto-check/spec.md) D2 to D8: this order holds for the manual check. The automatic one follows those decisions._
 - **FR-003 (selection)**: The selection of D12 MUST be one query in `src/query`. The check, the label session and the
   count N MUST all use it. It MUST read the location verdict, because `verdict` hides the postings that the title rule
   dropped (OP1).
@@ -516,6 +534,7 @@ against D4 and B1. A clear in the migration leaves the digest rule as it is, and
   posting. A rejected posting is a `drop`, so `radar new --all` shows it, as it does for every other drop.
   `radar show <id>` MUST show the verdict with its reason.
 - **FR-010 (summary)**: The summary MUST follow D21. All other lines and rules of feature 4 stay.
+  _2026-12-28, [spec 006](../006-auto-check/spec.md) D9: and two more lines when the switch is on._
 - **FR-011 (labels)**: Labels MUST go through the existing `setLabel` and `labels` table, with the origin of D14. `radar
 label` and the MCP tool write no origin and clear an old one. The answer to an unsure question and to `radar check
 label` MUST write the label and the experience verdict together.
@@ -702,6 +721,7 @@ After the spec gate (2026-12-21), a dated line was added to each changed rule, a
 ## Out of Scope
 
 - A Telegram command that starts a check, and checks on the hourly schedule (D3, D5).
+  _2026-12-28, [spec 006](../006-auto-check/spec.md) D1: checks on the hourly schedule are now in scope._
 - An API key, and a local model.
 - A "what to highlight" line, and cover letters.
 - New posting sources.
@@ -744,6 +764,7 @@ Raman resolved all open points at the spec gate on 2026-12-21, with every recomm
   while that rejection stands (checked in tests).
 - **SC-004**: Every scheduled run sends its report whether or not a check ever ran, and starts no check (checked in
   tests).
+  _2026-12-28, [spec 006](../006-auto-check/spec.md) D4, D7: with the switch off, a run starts no check. With it on, the report still goes out._
 - **SC-005**: The number N in a report is equal to the number of new postings that `radar check` offers at the same
   moment (checked in a test).
 - **SC-006**: A check that stops halfway loses no finished verdict and decides none of them again (checked in tests).
