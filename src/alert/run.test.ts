@@ -2028,6 +2028,90 @@ describe('automatic check in the scheduled run', () => {
     expect(macSent).toEqual([]);
   });
 
+  // D1
+  it('checks after the scoring and before the Notion read', async () => {
+    const events: string[] = [];
+    const score = vi.mocked(matchAll).getMockImplementation()!;
+    vi.mocked(matchAll).mockImplementation((d, p) => {
+      events.push('score');
+      return score(d, p);
+    });
+    during = () => events.push('check');
+    boards = { acme: ['Base 0.1', 'A 0.9'], beta: [] };
+    await runA({
+      env: {
+        ...ON,
+        NOTION_TOKEN: 'secret_abc',
+        NOTION_DATA_SOURCE_ID: '11111111-2222-3333-4444-555566667777',
+      },
+      fetch: ((url: string, init?: { body?: string }) => {
+        if (url.startsWith('https://api.notion.com/')) events.push('notion');
+        return fakeFetch(url, init);
+      }) as typeof fetch,
+    });
+    expect(events.filter((e, i) => e !== events[i - 1])).toEqual([
+      'score',
+      'check',
+      'notion',
+    ]);
+  });
+
+  // D6
+  it('counts the 30 minutes from the start of the run, not of the check', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const start = now;
+    await runA({
+      fetch: ((url: string, init?: { body?: string }) => {
+        if (!url.startsWith('https://api.telegram.org/'))
+          now = new Date(start.getTime() + 31 * 60_000);
+        return fakeFetch(url, init);
+      }) as typeof fetch,
+    });
+    expect(asked).toEqual([]);
+    expect(telegramSent).toHaveLength(1);
+    expect(report()).toContain('automatic check: ok, 0 of 30 calls today');
+  });
+
+  // D9, spec 004 FR-001
+  it('sends the digest without the summary when the open questions cannot be read', async () => {
+    await stored();
+    const openDb: RunDeps['openDb'] = async () => ({
+      query: ((sql: string, ...a: unknown[]) =>
+        /"locationDoubt"/.test(sql)
+          ? Promise.reject(new Error('questions boom'))
+          : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
+      end: async () => {},
+    });
+    expect(await runA({ openDb })).toEqual({ result: 'ok' });
+    expect(report()).toContain('R Old 0.5');
+    expect(report()).not.toContain('summary since');
+    expect(console.error).toHaveBeenCalledWith(
+      'hourly summary failed; the run goes on',
+    );
+  });
+
+  // FR-004
+  it('saves each verdict in the transaction of the run', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const verdicts = async () =>
+      (
+        await db.query(
+          'SELECT count(*)::int AS n FROM postings WHERE experience_verdict IS NOT NULL',
+        )
+      ).rows[0].n as number;
+    let saved = 0;
+    await runA({
+      withTransaction: async (tx, fn) => {
+        const before = await verdicts();
+        const value = await fn(tx);
+        saved += (await verdicts()) - before;
+        return value;
+      },
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(saved).toBe(asked.length);
+  });
+
   // D1: what `radar fetch` does (the lock, then one fetch per company) does not reach the check
   it('makes no call in a manual fetch', async () => {
     boards.acme = ['Base 0.1', 'A 0.9'];
