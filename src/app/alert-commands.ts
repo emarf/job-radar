@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Command } from 'commander';
 import { connect, type Db } from '../db.ts';
+import { readCount, readSwitch } from '../match/auto-state.ts';
+import { claudeRunner } from '../match/claude-runner.ts';
 import { lagReportText } from '../alert/lag-report.ts';
 import {
   sendTest,
@@ -50,6 +52,8 @@ export type AlertDeps = {
   openDb: RunDeps['openDb'];
   companiesPath: string;
   profilePath: string;
+  claude: RunDeps['claude'];
+  rubricPath: string;
   log: (line: string) => void;
   error: (line: string) => void;
   setExitCode: (code: number) => void;
@@ -100,6 +104,8 @@ export function realAlertDeps(): AlertDeps {
     openDb: connect,
     companiesPath: 'companies.yaml',
     profilePath: 'profile.yaml',
+    claude: claudeRunner,
+    rubricPath: 'rubric.md',
     log: console.log,
     error: console.error,
     setExitCode: (code) => {
@@ -222,6 +228,9 @@ export function registerAlertCommands(program: Command, d: AlertDeps): void {
           now: d.now(),
           notion: readNotionSettings(d.env),
           hourlySummary: summaryOn(d.env),
+          ...(readSwitch(d.folder) && {
+            autoCheck: { last: readCount(d.folder)?.last ?? null },
+          }),
         }),
       );
     });
@@ -243,6 +252,8 @@ export function registerAlertCommands(program: Command, d: AlertDeps): void {
         env: d.env,
         companiesPath: d.companiesPath,
         profilePath: d.profilePath,
+        claude: d.claude,
+        rubricPath: d.rubricPath,
       });
       // a handled failure exits 0; only a crash exits 1
       if (out.result === 'failed' && out.kind === 'crash') d.setExitCode(1);

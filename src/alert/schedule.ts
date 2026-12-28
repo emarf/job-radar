@@ -4,6 +4,7 @@ import { encodeXML } from 'entities';
 import type { LockInfo, RunState } from './state.ts';
 import { STUCK_AFTER_MS } from './state.ts';
 import type { NotionSettings } from '../collect/notion-settings.ts';
+import type { AutoCount } from '../match/auto-state.ts';
 
 export const LABEL = 'com.job-radar.run';
 
@@ -91,11 +92,20 @@ export type StatusInput = {
   now: Date;
   notion: NotionSettings;
   hourlySummary: boolean; // summaryOn(env), passed by the command
+  autoCheck?: { last: AutoCount['last'] }; // spec 006-auto-check D9: absent means the switch is off
 };
 
 export function statusText(i: StatusInput): string {
   const { state } = i;
   const out = [`Schedule: ${i.on ? 'on' : 'off'}`];
+  const auto = i.autoCheck;
+  out.push(
+    !auto
+      ? 'Automatic check: off'
+      : auto.last
+        ? `Automatic check: on, ${auto.last.state}, ${ymdhm(auto.last.at)}`
+        : 'Automatic check: on, no state yet',
+  );
   if (state.lastRunStartedAt) {
     const err = state.lastError ? `: ${state.lastError}` : '';
     out.push(

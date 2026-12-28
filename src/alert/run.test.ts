@@ -4,9 +4,24 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
-import { countUnchecked, listNewToCheck } from '../query/experience.ts';
+import {
+  countUnchecked,
+  listNewToCheck,
+  listOpenQuestions,
+} from '../query/experience.ts';
+import {
+  deleteSwitch,
+  localDay,
+  readCount,
+  writeCount,
+  writeSwitch,
+} from '../match/auto-state.ts';
+import { loadCheckInput } from '../match/check.ts';
+import { CHECK_VERSION, fingerprint } from '../match/check-input.ts';
+import type { ProcessRunner } from '../match/claude-runner.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
@@ -20,6 +35,7 @@ import { matchAll } from '../match/match.ts';
 import {
   markFirstCheck,
   saveCheckVerdict,
+  saveEval,
   saveOwnerAnswer,
 } from '../match/experience-store.ts';
 import { listNewPostings } from '../query/new-postings.ts';
@@ -59,6 +75,27 @@ type NRow = {
 let notion: { rows: NRow[] } | { fail: string };
 let blockStateWrite = false; // the Notion call makes the state folder read-only until the next Telegram send
 let notionCalls: string[];
+
+// the fake Claude Code: the titles it was asked about, and its answer per title
+let asked: string[];
+let answers: Record<string, string>; // title -> verdict or 'failed'; '*' for the others
+let takes: number; // how long one call takes
+let during: () => void;
+const claude: ProcessRunner = async (_file, _args, opts) => {
+  const title = /"title":"([^"]+)"/.exec(opts.input)![1]!;
+  asked.push(title);
+  during();
+  now = new Date(now.getTime() + takes);
+  const verdict = answers[title] ?? answers['*'] ?? 'fits';
+  if (verdict === 'failed') throw new Error('not signed in');
+  return {
+    code: 0,
+    stdout: JSON.stringify({
+      subtype: 'success',
+      structured_output: { verdict, reason: `why ${title}` },
+    }),
+  };
+};
 
 const lever = (titles: string[]) =>
   titles.map((t) => ({
@@ -177,6 +214,8 @@ const deps = (o: Partial<RunDeps> = {}): RunDeps => ({
   env: { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42', HOURLY_SUMMARY: '0' },
   companiesPath: join(dir, 'companies.yaml'),
   profilePath: join(dir, 'profile.yaml'),
+  claude,
+  rubricPath: join(dir, 'rubric.md'),
   ...o,
 });
 const run = (o?: Partial<RunDeps>) => runScheduled(deps(o));
@@ -220,6 +259,10 @@ beforeEach(async () => {
   atsCalls = 0;
   notion = { rows: [] };
   notionCalls = [];
+  asked = [];
+  answers = {};
+  takes = 0;
+  during = () => {};
   writeFileSync(
     join(dir, 'companies.yaml'),
     '- {name: Acme, ats: lever, board: acme}\n- {name: Beta, ats: lever, board: beta}\n',
@@ -1776,5 +1819,309 @@ describe('hourly failure text', () => {
     await failAt(11, env);
     expect(telegramSent).toEqual([]);
     expect(macSent).toHaveLength(1);
+  });
+});
+
+// spec 006-auto-check: the step in the scheduled run
+describe('automatic check in the scheduled run', () => {
+  const ON = { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42' };
+  const runA = (o: Partial<RunDeps> = {}) => run({ env: ON, ...o });
+  const turnOn = () => {
+    writeSwitch(dir, { claudeDir: '/opt/claude/bin' });
+    writeCount(dir, {
+      day: localDay(now),
+      calls: 0,
+      failedToday: [],
+      failuresInARow: 0,
+      lastFailureAt: null,
+      last: null,
+    });
+  };
+  const report = () => telegramSent.at(-1)!;
+  // a posting that already fits: the digest has something to send without a call
+  const stored = async () => {
+    boards.beta = ['Base 0.1', 'R Old 0.5'];
+    await run();
+    await setFits('R Old 0.5');
+    asked = [];
+  };
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    writeFileSync(
+      join(dir, 'rubric.md'),
+      '## Must have\n## Deal-breakers\n## Nice to have\n',
+    );
+    writeFileSync(join(dir, 'f.md'), '### React\n5 years\n');
+    await markFirstCheck(db, now);
+    const input = loadCheckInput(
+      join(dir, 'rubric.md'),
+      join(dir, 'profile.yaml'),
+    );
+    await saveEval(db, {
+      at: now.toISOString(),
+      version: CHECK_VERSION,
+      fingerprint: fingerprint(input.rubric, input.facts),
+      passed: true,
+      labels: 30,
+      fits: 11,
+      nos: 19,
+      oldest: now.toISOString(),
+      newest: now.toISOString(),
+      agreed: 25,
+      fitsRejected: 1,
+      unsure: 3,
+      titleRuleAgreed: 17,
+    });
+    turnOn();
+  });
+
+  // S1.1, D1
+  it('sends a posting that fits, with its reason, in the run that stored it', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    expect(await runA()).toEqual({ result: 'ok' });
+    expect(asked).toContain('A 0.9');
+    expect(report()).toContain('A 0.9');
+    expect(report()).toContain('fits: why A 0.9');
+    expect(report()).toMatch(
+      /\nnot checked by experience: .*\nautomatic check: ok, \d+ of 30 calls today\nwaiting for your answer: 0\n/,
+    );
+  });
+
+  // S1.3, D9
+  it('counts an unsure answer and an unclear location as waiting for the owner', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9', 'U 0.8'];
+    answers = { '*': 'does not fit', 'A 0.9': 'unsure', 'U 0.8': 'fits' };
+    expect(await runA()).toEqual({ result: 'nothing-new' });
+    expect(report()).toContain('waiting for your answer: 2');
+    expect(await alerted()).toEqual([]);
+    expect((await listOpenQuestions(db, now)).map((q) => q.title)).toEqual(
+      expect.arrayContaining(['A 0.9', 'U 0.8']),
+    );
+  });
+
+  // S2.1, D4
+  it('without the switch makes no call, and the message is the old one', async () => {
+    deleteSwitch(dir);
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const before = readCount(dir);
+    expect(await runA()).toEqual({ result: 'nothing-new' });
+    expect(asked).toEqual([]);
+    expect(report()).not.toMatch(/automatic check|waiting for your answer/);
+    expect(readCount(dir)).toEqual(before);
+    expect(existsSync(join(dir, 'check', 'run.lock'))).toBe(false);
+  });
+
+  // D9
+  it('gives the old summary when the switch is off at the time of the summary', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    during = () => deleteSwitch(dir);
+    expect(await runA()).toEqual({ result: 'ok' });
+    expect(asked).toHaveLength(1);
+    expect(report()).not.toMatch(/automatic check|waiting for your answer/);
+  });
+
+  // S3.1, D7, FR-005
+  it('sends the report with the normal result and no failure alert when calls fail', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8', 'C 0.7'];
+    answers = { '*': 'failed' };
+    expect(await runA()).toEqual({ result: 'nothing-new' });
+    expect(asked).toHaveLength(2);
+    expect(telegramSent).toHaveLength(1);
+    expect(report()).toMatch(
+      /automatic check: stopped after failed calls, next try after \d\d:\d\d, 2 of 30 calls today/,
+    );
+    expect(macSent).toEqual([]);
+    expect(state().lastResult).toBe('nothing-new');
+    expect(state().lastFailureAlertAt).toBeUndefined();
+  });
+
+  // S3.3
+  it('drops the failure text from the report and the state when a call works again', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8', 'C 0.7'];
+    answers = { '*': 'failed' };
+    await runA();
+    answers = {};
+    later(6);
+    await runA();
+    expect(report()).toContain('automatic check: ok, ');
+    expect(report()).not.toMatch(/automatic check:.*failed/);
+    expect(readCount(dir)!.last!.state).not.toMatch(/failed/);
+  });
+
+  // S3.6, D7
+  it('goes on to the digest when a query of the check fails', async () => {
+    await stored();
+    let broken = 0;
+    const openDb: RunDeps['openDb'] = async () => ({
+      query: ((sql: string, ...a: unknown[]) =>
+        /check_record/.test(sql) && !broken++
+          ? Promise.reject(new Error('check boom'))
+          : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
+      end: async () => {},
+    });
+    expect(await runA({ openDb })).toEqual({ result: 'ok' });
+    expect(report()).toContain('R Old 0.5');
+    expect(report()).toContain('automatic check: failed in this run');
+  });
+
+  // S3.8
+  it('says that the count file is missing, and sends the digest', async () => {
+    await stored();
+    rmSync(join(dir, 'check', 'auto-state.json'));
+    expect(await runA()).toEqual({ result: 'ok' });
+    expect(asked).toEqual([]);
+    expect(report()).toContain('R Old 0.5');
+    expect(report()).toContain(
+      'automatic check: blocked, run radar check auto on again',
+    );
+  });
+
+  // S4.1, D8
+  it('says that a manual check is open, and sends the digest', async () => {
+    await stored();
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    writeFileSync(
+      join(dir, 'check', 'run.lock'),
+      JSON.stringify({ pid: 1, startedAt: now.toISOString() }),
+    );
+    expect(await runA()).toEqual({ result: 'ok' });
+    expect(asked).toEqual([]);
+    expect(report()).toContain('R Old 0.5');
+    expect(report()).toContain(
+      'automatic check: waits, a manual check is open',
+    );
+  });
+
+  // D12
+  it('checks 30 waiting postings over several runs and sends each once', async () => {
+    const titles = Array.from({ length: 30 }, (_, i) => `P${i + 10} 0.5`);
+    boards.acme = ['Base 0.1', ...titles];
+    boards.beta = [];
+    takes = 60_000;
+    const perRun: number[] = [];
+    for (let h = 0; h < 4; h++) {
+      later(h);
+      const before = asked.length;
+      await run();
+      perRun.push(asked.length - before);
+    }
+    expect(perRun).toEqual([11, 11, 8, 0]);
+    const sent = telegramSent.join('\n');
+    for (const t of titles) expect(sent.split(` ${t} `), t).toHaveLength(2);
+  });
+
+  // SC-006
+  it('makes at most 6 calls in 24 hours of failures, and sends only the reports', async () => {
+    boards.acme = [
+      'Base 0.1',
+      ...Array.from({ length: 10 }, (_, i) => `P${i} 0.5`),
+    ];
+    answers = { '*': 'failed' };
+    for (let h = 0; h < 24; h++) {
+      later(h);
+      await runA();
+    }
+    expect(asked.length).toBeGreaterThan(2);
+    expect(asked.length).toBeLessThanOrEqual(6);
+    expect(telegramSent).toHaveLength(24);
+    expect(macSent).toEqual([]);
+  });
+
+  // D1
+  it('checks after the scoring and before the Notion read', async () => {
+    const events: string[] = [];
+    const score = vi.mocked(matchAll).getMockImplementation()!;
+    vi.mocked(matchAll).mockImplementation((d, p) => {
+      events.push('score');
+      return score(d, p);
+    });
+    during = () => events.push('check');
+    boards = { acme: ['Base 0.1', 'A 0.9'], beta: [] };
+    await runA({
+      env: {
+        ...ON,
+        NOTION_TOKEN: 'secret_abc',
+        NOTION_DATA_SOURCE_ID: '11111111-2222-3333-4444-555566667777',
+      },
+      fetch: ((url: string, init?: { body?: string }) => {
+        if (url.startsWith('https://api.notion.com/')) events.push('notion');
+        return fakeFetch(url, init);
+      }) as typeof fetch,
+    });
+    expect(events.filter((e, i) => e !== events[i - 1])).toEqual([
+      'score',
+      'check',
+      'notion',
+    ]);
+  });
+
+  // D6
+  it('counts the 30 minutes from the start of the run, not of the check', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const start = now;
+    await runA({
+      fetch: ((url: string, init?: { body?: string }) => {
+        if (!url.startsWith('https://api.telegram.org/'))
+          now = new Date(start.getTime() + 31 * 60_000);
+        return fakeFetch(url, init);
+      }) as typeof fetch,
+    });
+    expect(asked).toEqual([]);
+    expect(telegramSent).toHaveLength(1);
+    expect(report()).toContain('automatic check: ok, 0 of 30 calls today');
+  });
+
+  // D9, spec 004 FR-001
+  it('sends the digest without the summary when the open questions cannot be read', async () => {
+    await stored();
+    const openDb: RunDeps['openDb'] = async () => ({
+      query: ((sql: string, ...a: unknown[]) =>
+        /"locationDoubt"/.test(sql)
+          ? Promise.reject(new Error('questions boom'))
+          : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
+      end: async () => {},
+    });
+    expect(await runA({ openDb })).toEqual({ result: 'ok' });
+    expect(report()).toContain('R Old 0.5');
+    expect(report()).not.toContain('summary since');
+    expect(console.error).toHaveBeenCalledWith(
+      'hourly summary failed; the run goes on',
+    );
+  });
+
+  // FR-004
+  it('saves each verdict in the transaction of the run', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const verdicts = async () =>
+      (
+        await db.query(
+          'SELECT count(*)::int AS n FROM postings WHERE experience_verdict IS NOT NULL',
+        )
+      ).rows[0].n as number;
+    let saved = 0;
+    await runA({
+      withTransaction: async (tx, fn) => {
+        const before = await verdicts();
+        const value = await fn(tx);
+        saved += (await verdicts()) - before;
+        return value;
+      },
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(saved).toBe(asked.length);
+  });
+
+  // D1: what `radar fetch` does (the lock, then one fetch per company) does not reach the check
+  it('makes no call in a manual fetch', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    const before = readCount(dir);
+    expect(await guardManualFetch(dir, now, () => true)).toEqual({
+      proceed: true,
+    });
+    for (const c of loadCompanies(join(dir, 'companies.yaml')))
+      await runFetch(db, c, fakeFetch, now);
+    expect(asked).toEqual([]);
+    expect(readCount(dir)).toEqual(before);
   });
 });

@@ -367,6 +367,26 @@ describe('failed calls', () => {
     expect(readCount(folder)).toMatchObject({ failuresInARow: 0 });
   });
 
+  // spec 006-auto-check D7
+  it('clears the failures after an answer, also when the save fails', async () => {
+    await posting('A');
+    writeCount(
+      folder,
+      count({
+        calls: 2,
+        failuresInARow: 2,
+        lastFailureAt: at(4).toISOString(),
+      }),
+    );
+    expect(
+      await check({
+        withTransaction: () => Promise.reject(new Error('save')),
+      }),
+    ).toBe('failed in this run');
+    expect(called).toEqual(['A']);
+    expect(readCount(folder)).toMatchObject({ failuresInARow: 0 });
+  });
+
   // S3.4
   it('gives a posting that fails one call a day', async () => {
     await posting('A');
