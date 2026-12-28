@@ -1,11 +1,16 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Command } from 'commander';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { acquireLock } from '../alert/state.ts';
 import { connect } from '../db.ts';
+import { autoCheck } from '../match/auto-check.ts';
+import { readSwitch, writeCount, writeSwitch } from '../match/auto-state.ts';
+import { CHECK_VERSION } from '../match/check-input.ts';
+import { markFirstCheck, saveEval } from '../match/experience-store.ts';
 import {
   realTerminal,
   registerCheckCommands,
@@ -126,6 +131,134 @@ describe('radar check', () => {
     expect(printed).toEqual(['0 labels (0 fit, 0 no)', 'need 30 more labels']);
     expect(t.onSignal).toHaveBeenCalledWith(join(dir, 'check'));
     expect(existsSync(join(dir, 'check', 'run.lock'))).toBe(false);
+  });
+});
+
+describe('radar check auto', () => {
+  const noTerminal = {
+    isTTY: false,
+    ask: async () => null,
+    print: (l: string) => printed.push(l),
+  };
+
+  it('on needs a terminal and opens nothing', async () => {
+    const t = await radar(['check', 'auto', 'on'], { terminal: noTerminal });
+    expect(t.code).toBe(1);
+    expect(printed).toEqual(['radar check needs a terminal']);
+    expect(t.openDb).not.toHaveBeenCalled();
+  });
+
+  it('on takes the check lock, rubric and database', async () => {
+    write();
+    const profile = join(dir, 'other.yaml');
+    const args = ['check', 'auto', 'on', '--profile', profile];
+    const t = await radar(args, { rubricPath: join(dir, 'rubric.md') });
+    expect(t.code).toBe(1);
+    expect(printed).toEqual([
+      'no passed eval for the current instructions and model. Run radar check eval.',
+    ]);
+    expect(t.onSignal).toHaveBeenCalledWith(join(dir, 'check'));
+    expect(t.run).not.toHaveBeenCalled();
+  });
+
+  it('on names the rubric it cannot read', async () => {
+    const t = await radar(['check', 'auto', 'on']);
+    expect(t.code).toBe(1);
+    expect(printed[0]).toMatch(/^rubric\.md: missing or incomplete/);
+    expect(t.openDb).not.toHaveBeenCalled();
+    expect(readSwitch(dir)).toBeNull();
+  });
+
+  it('on names the profile it cannot read', async () => {
+    write();
+    const none = join(dir, 'none.yaml');
+    const t = await radar(['check', 'auto', 'on', '--profile', none], {
+      rubricPath: join(dir, 'rubric.md'),
+    });
+    expect(t.code).toBe(1);
+    expect(printed[0]).toContain('none.yaml');
+    expect(readSwitch(dir)).toBeNull();
+  });
+
+  // D4: no terminal and no lock
+  it('off deletes the switch, also while a check is open', async () => {
+    writeSwitch(dir, { claudeDir: '/x' });
+    await acquireLock(join(dir, 'check'), new Date(), () => true);
+    const t = await radar(['check', 'auto', 'off'], { terminal: noTerminal });
+    expect(t.code).toBe(0);
+    expect(readSwitch(dir)).toBeNull();
+    expect(printed).toEqual(['automatic check is off. No new call starts.']);
+    expect(t.openDb).not.toHaveBeenCalled();
+  });
+
+  // D4: off and on again gives no new calls
+  it('gives no new call after off and on again at 30 calls', async () => {
+    write();
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'bin', 'claude'), '', { mode: 0o755 });
+    const now = new Date(2026, 11, 22, 10, 0);
+    await saveEval(db, {
+      at: now.toISOString(),
+      version: CHECK_VERSION,
+      fingerprint: 'f',
+      passed: true,
+      labels: 30,
+      fits: 11,
+      nos: 19,
+      oldest: now.toISOString(),
+      newest: now.toISOString(),
+      agreed: 25,
+      fitsRejected: 1,
+      unsure: 3,
+      titleRuleAgreed: 17,
+    });
+    await markFirstCheck(db, now);
+    await db.query(
+      "INSERT INTO companies (id, name, ats, board) VALUES (1, 'Acme', 'lever', 'acme')",
+    );
+    await db.query(
+      `INSERT INTO postings (company_id, ats_job_id, title, location, url, content_hash,
+         location_verdict, location_reason, baseline, first_seen_at, last_seen_at, description_text)
+       VALUES (1, 'a', 'a', 'Warsaw', 'https://x/a', 'h', 'ok', 'Warsaw', false, $1, $1, 'Build.')`,
+      [now],
+    );
+    writeSwitch(dir, { claudeDir: join(dir, 'bin') });
+    writeCount(dir, {
+      day: '2026-12-22',
+      calls: 30,
+      failedToday: [],
+      failuresInARow: 0,
+      lastFailureAt: null,
+      last: null,
+    });
+    const over = {
+      rubricPath: join(dir, 'rubric.md'),
+      env: { PATH: join(dir, 'bin') },
+      terminal: {
+        isTTY: true,
+        ask: async () => 'y',
+        print: (l: string) => printed.push(l),
+      },
+    };
+    const profile = join(dir, 'other.yaml');
+    await radar(['check', 'auto', 'off'], over);
+    const t = await radar(['check', 'auto', 'on', '--profile', profile], over);
+    expect(t.code).toBe(0);
+
+    const run = vi.fn(async () => ({ code: 1, stdout: '' }));
+    const state = await autoCheck(db, {
+      folder: dir,
+      now: () => now,
+      startedAt: now,
+      withTransaction: (tx, fn) => fn(tx),
+      run,
+      env: {},
+      rubricPath: over.rubricPath,
+      profilePath: profile,
+      isAlive: () => true,
+    });
+    expect(state).toMatch(/^ok, 30 of 30 calls today/);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 
