@@ -125,6 +125,8 @@ async function check(
     async (p) => {
       // spec 006-auto-check D3: the call is counted on disk before it starts
       const today = onDay(count, opts.now());
+      // spec 006-auto-check FR-003: the clock can differ from that of the stop test
+      if (today.calls >= MAX_CALLS) return { kind: 'failed' };
       count = { ...today, calls: today.calls + 1 };
       writeCount(opts.folder, count);
       const answer = await callClaude(
@@ -141,19 +143,25 @@ async function check(
               lastFailureAt: opts.now().toISOString(),
               failedToday: [...count.failedToday, p.id],
             };
-      writeCount(opts.folder, count);
+      // after an answer, the verdict is saved first (FR-004)
+      if (answer.kind === 'failed') writeCount(opts.folder, count);
       return answer;
     },
     // spec 006-auto-check FR-004: each verdict is saved at once, in its own transaction
-    (p, { verdict, reason }) =>
-      opts.withTransaction(db, (tx) =>
-        saveCheckVerdict(
-          tx,
-          p.id,
-          { verdict, reason, fingerprint: print },
-          opts.now(),
-        ),
-      ),
+    async (p, { verdict, reason }) => {
+      try {
+        await opts.withTransaction(db, (tx) =>
+          saveCheckVerdict(
+            tx,
+            p.id,
+            { verdict, reason, fingerprint: print },
+            opts.now(),
+          ),
+        );
+      } finally {
+        writeCount(opts.folder, count);
+      }
+    },
     stop,
   );
 

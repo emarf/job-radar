@@ -433,6 +433,29 @@ describe('the daily count', () => {
     expect(readCount(folder)).toMatchObject({ day: '2026-12-29', calls: 2 });
   });
 
+  // FR-003: a clock set back over midnight between the stop test and the count
+  it('makes no 31st call when the clock goes back before the count', async () => {
+    await posting('A');
+    writeCount(folder, count({ calls: 30 }));
+    let reads = 0;
+    // the third read is that of the stop test
+    await check({
+      startedAt: at(23, 59),
+      now: () => (++reads === 3 ? at(0, 0, 29) : at(23, 59)),
+    });
+    expect(called).toEqual([]);
+    expect(readCount(folder)).toMatchObject({ day: '2026-12-28', calls: 30 });
+  });
+
+  // FR-004
+  it('saves the verdict when the count cannot be written after the answer', async () => {
+    await posting('A');
+    during = () =>
+      mkdirSync(join(folder, 'check', `auto-state.json.${process.pid}.tmp`));
+    expect(await check()).toBe('failed in this run');
+    expect(await experience()).toEqual({ A: 'fits/check' });
+  });
+
   // S3.7
   it('is on disk before the call, so a crash loses no count and no verdict', async () => {
     await many(8);
