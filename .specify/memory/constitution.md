@@ -4,8 +4,8 @@ Version: 3.0.0 -> 4.0.0 (MAJOR). Proposed 2026-12-28 with spec 006. Raman approv
 Changed: IV (the experience check MAY also start from the hourly run, without a question each time, after the owner
 turned it on: conditions, switch and daily maximum; the sentence about LLM calls of the scheduled run; the "Why").
 What may be sent does not change.
-Also to change outside this file, in the same merge: CLAUDE.md "Verifying" (spec 006, OP1), dated lines in specs 004
-and 005.
+Also to change outside this file, in the same merge: CLAUDE.md "Verifying" (spec 006, OP1), dated lines in specs 001,
+004 and 005.
 Earlier report:
 Version: 2.2.0 -> 3.0.0 (MAJOR). Amended 2026-12-21, approved by Raman at the spec gate of spec 005.
 Changed: IV (two more exceptions: the experience check MAY send the rubric, facts and posting text to Anthropic
@@ -77,11 +77,10 @@ company published it, which can name a contact person. It MUST run only in one o
 
 - The owner starts it in a terminal and confirms it.
 - The scheduled hourly run starts it without a question (spec 006). This is off by default. The owner turns it on in
-  a terminal with `radar check auto on`, which says what is sent, asks for a yes, and first makes one test call with
-  invented data only. `radar check auto off` turns it off, and no new call starts after that. It MUST take only new
-  postings that the title rule passed, MUST make at most 30 calls per local day (a failed call counts), and MUST make no
-  call without a passed eval for the current instructions and model. It MUST NOT recheck a rejected posting. The eval
-  never starts this way.
+  a terminal with `radar check auto on`, which says what is sent and asks for a yes. `radar check auto off` turns it
+  off, and no new call starts after that. It MUST take only new postings that the title rule passed, MUST make at
+  most 30 calls per local day (a failed call counts), and MUST make no call without a passed eval for the current
+  instructions and model. It MUST NOT recheck a rejected posting. The eval never starts this way.
 
 In both ways the model MUST have no tools, and the check MUST NOT send the owner's name, contacts, CV files, labels,
 Notion rows or a value from `.env`.
@@ -101,9 +100,8 @@ and the We Work Remotely RSS feed. These requests use fixed search keywords from
 CV or evidence text. It also reads the owner's Notion data source "Job Applications 2026" at `api.notion.com`
 with read-only calls. These requests carry only the token, the data source id, a page cursor and fixed query
 options. `radar fetch` calls no LLM, and the scheduled run calls one only for the experience check that the owner
-turned on. Only the experience check and its test call use an LLM, through Claude Code, which uses its own
-sign-in. The radar holds no Anthropic credential. It holds two credentials: the Telegram bot token and the
-Notion integration token.
+turned on. Only the experience check calls an LLM, through Claude Code, which uses its own sign-in. The radar
+holds no Anthropic credential. It holds two credentials: the Telegram bot token and the Notion integration token.
 
 Why: the owner's evidence goes only to Anthropic, only when the owner starts the check or turned it on, and other
 people's data goes nowhere except as a part of public posting text. The MCP client gets profile facts:
