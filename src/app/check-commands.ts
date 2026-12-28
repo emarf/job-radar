@@ -2,6 +2,8 @@ import { createInterface } from 'node:readline';
 import type { Command } from 'commander';
 import { isAlive } from '../alert/state.ts';
 import { connect, type Db } from '../db.ts';
+import { deleteSwitch } from '../match/auto-state.ts';
+import { turnAutoOn } from '../match/auto-switch.ts';
 import { runEval } from '../match/check-eval.ts';
 import { labelSession } from '../match/check-label.ts';
 import { loadCheckInput, runCheck, withCheckLock } from '../match/check.ts';
@@ -25,6 +27,7 @@ export type CheckDeps = {
   isAlive: (pid: number) => boolean | Promise<boolean>;
   onSignal: (folder: string) => () => void;
   rubricPath: string;
+  profilePath: string; // the profile that the hourly run reads
   setExitCode: (code: number) => void;
 };
 
@@ -71,6 +74,7 @@ export function realCheckDeps(): CheckDeps {
     isAlive,
     onSignal: (folder) => releaseLockOnSignal(folder),
     rubricPath: 'rubric.md',
+    profilePath: 'profile.yaml',
     setExitCode: (code) => {
       process.exitCode = code;
     },
@@ -93,8 +97,11 @@ export function registerCheckCommands(program: Command, d: CheckDeps): void {
     }
   };
 
-  // the two commands that call Claude Code
-  const calling = (profilePath: string, fn: typeof runCheck | typeof runEval) =>
+  // the commands that read the rubric and the facts
+  const calling = (
+    profilePath: string,
+    fn: typeof runCheck | typeof runEval | typeof turnAutoOn,
+  ) =>
     alone(async () => {
       let input;
       try {
@@ -109,6 +116,7 @@ export function registerCheckCommands(program: Command, d: CheckDeps): void {
           withTransaction: d.withTransaction,
           run: d.run,
           env: d.env,
+          folder: d.folder,
           ...input,
         }),
       );
@@ -144,4 +152,31 @@ export function registerCheckCommands(program: Command, d: CheckDeps): void {
     .command('eval')
     .description('compare the check with your labels: pass or fail')
     .action(() => calling(check.opts().profile, runEval));
+
+  const auto = check
+    .command('auto')
+    .description('let the hourly run check new postings without a question');
+
+  auto
+    .command('on')
+    .description('say what is sent, ask, and turn the automatic check on')
+    .action(() => {
+      // spec 006-auto-check D5: the consent must show the facts that the hourly run sends
+      if (check.opts().profile !== 'profile.yaml') {
+        term.print(
+          'auto on takes no --profile: the hourly run reads profile.yaml.',
+        );
+        return d.setExitCode(1);
+      }
+      return calling(d.profilePath, turnAutoOn);
+    });
+
+  // spec 006-auto-check D4: no terminal and no lock, so it works at any time
+  auto
+    .command('off')
+    .description('turn the automatic check off')
+    .action(() => {
+      deleteSwitch(d.folder);
+      term.print('automatic check is off. No new call starts.');
+    });
 }

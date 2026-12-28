@@ -7,8 +7,8 @@ keeps them in Postgres, and tells you what is new, what changed and what closed.
 (`ok` / `unclear` / `drop`) from simple rules, and you can search them by keywords and by meaning (hybrid search:
 Postgres full-text + pgvector, merged with reciprocal rank fusion). Postings are scored against your target role,
 the ranking is measured on your own labels, and Claude Code reads it all through an MCP server. Embeddings are
-computed locally. Only one command sends data to an LLM: `radar check`, which you start by hand (see
-[Fit by experience](#fit-by-experience)).
+computed locally. Only the experience check sends data to an LLM: `radar check`, which you start by hand, or which
+the hourly run starts after you turned it on (see [Fit by experience](#fit-by-experience)).
 
 The verdict combines two rules, each stored in its own column. The role rule reads the title: not an engineering job
 (manager, sales, designer…), too junior, or an engineering job off the candidate's stack (Android, backend,
@@ -64,6 +64,7 @@ pnpm radar eval                     # how well the ranking puts your fits first
 pnpm radar check                    # check new postings against your experience (Claude Code)
 pnpm radar check label              # label about 30 fresh postings for the check
 pnpm radar check eval               # does the check agree with your labels?
+pnpm radar check auto on            # let the hourly run check new postings (auto off stops it)
 pnpm api                            # HTTP API on http://localhost:3000
 ```
 
@@ -120,9 +121,9 @@ from your fact files and the text of that one posting. The answer is `fits`, `do
 one-line reason. The next hourly report sends the postings that fit, with the reason. Rejected postings are not sent.
 A posting older than 30 days (by its publish date, or by the day the radar first saw it) is not sent and not checked,
 even when it fits. `radar new` and search still find it.
-The hourly run never starts a check. Its summary shows how many postings are not checked, and how many of them have
-a fitting title. After your first check, a posting is sent only when the check or you say that it fits. Until then it
-waits, and `radar new` lists it.
+The hourly run starts a check only after you turned that on (see [Automatic check](#automatic-check)). Its summary
+shows how many postings are not checked, and how many of them have a fitting title. After your first check, a posting
+is sent only when the check or you say that it fits. Until then it waits, and `radar new` lists it.
 
 Setup, one time:
 
@@ -144,8 +145,23 @@ you about the unsure ones, and about each fit whose location is unclear. An uncl
 yes. Your answer is final. After a change to your facts or rubric, it also offers to check the rejected postings
 again. It stops after two failed calls in a row and keeps the finished verdicts.
 
-A check needs a new eval after a change of its instructions or model, with 30 new labels. All three commands need a
-terminal. Only one of them runs at a time. `radar new --all` and `radar show <id>` show each reason.
+A check needs a new eval after a change of its instructions or model, with 30 new labels. `radar check`,
+`check label`, `check eval` and `check auto on` need a terminal. Only one of them runs at a time. `radar new --all`
+and `radar show <id>` show each reason.
+
+### Automatic check
+
+By default, you start each check. To let the hourly run check new postings, do the setup above, run `radar check`
+one time, then run `pnpm radar check auto on`. It shows what goes to Anthropic and asks for a yes.
+`pnpm radar check auto off` turns it off: no new call starts.
+
+- **What is sent, and when:** each hourly run checks new postings whose title passes the title rule, with no
+  question. Each call sends your whole rubric, your facts and the text of one posting to Anthropic.
+- **Daily maximum:** 30 calls per local day. A failed call counts.
+- **First report:** after a run with a waiting posting, the hourly summary must show
+  `automatic check: ok, <K> of 30 calls today`, with K above 0 and without `last call failed`.
+  `radar schedule status` shows the same state.
+- **After a new fact:** run `pnpm radar facts` and read the list. New facts go out with no new question.
 
 ## HTTP API
 
@@ -190,7 +206,8 @@ Then ask "what's new for me in the last 2 days?" and "explain the fit for postin
 
 **Privacy:** the repo ships example files only. Your `profile.yaml`, `companies.yaml`, `.env` and fact files stay
 local; the radar reads fact files but never stores a fact with a private marker, and no tool returns them.
-`radar check` sends the rubric, the facts (without the private ones) and posting text to Anthropic. The rubric and
+The experience check (`radar check`, its eval and the automatic check) sends the rubric, the facts (without the
+private ones) and posting text to Anthropic. The rubric and
 the facts go as you wrote them. The radar adds no contacts, CV files or `.env` values.
 
 ## Sources
