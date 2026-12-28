@@ -223,3 +223,20 @@ describe('claudeRunner', () => {
     ).rejects.toThrow();
   });
 });
+
+// spec 006-auto-check D6
+describe('callEach with a stop test', () => {
+  it('asks before each call and makes no call after it says stop', async () => {
+    const called: number[] = [];
+    await callEach(
+      [1, 2, 3],
+      async (i) => (
+        called.push(i),
+        { kind: 'answer', verdict: 'no', reason: 'r' }
+      ),
+      async () => {},
+      () => called.length === 2,
+    );
+    expect(called).toEqual([1, 2]);
+  });
+});

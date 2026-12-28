@@ -100,10 +100,12 @@ export async function callEach<T>(
     item: T,
     answer: Extract<CheckAnswer, { kind: 'answer' }>,
   ) => Promise<void>,
+  stop: () => boolean = () => false, // spec 006-auto-check D6: asked before each call
 ): Promise<{ failed: number; stopped: boolean }> {
   let failed = 0;
   let inARow = 0;
   for (const item of items) {
+    if (stop()) break;
     const answer = await call(item);
     if (answer.kind === 'answer') {
       inARow = 0;
