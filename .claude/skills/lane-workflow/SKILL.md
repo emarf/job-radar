@@ -20,7 +20,10 @@ You were started by the fleet orchestrator for one task. Your brief says your ro
    You cannot finish while the checks fail: the Stop hook sends you back. Paste the last lines of the checks in
    your report.
 4. **Commit** on your branch with explicit `git add <files>`. Never commit `.env` or anything secret. Never
-   push. Never merge.
+   push. Never merge. You have no git login, and `gh` does not work. Do not change `.github/workflows` or
+   `.claude/`: tell the orchestrator what you need.
+   The sandbox lets you write only to your worktree and `/tmp`. A bare `mktemp` fails there: use
+   `mktemp -d /tmp/lane.XXXXXX`.
 5. **Write the PR description** to `.fleet/PR.md` (not committed; the orchestrator uses it as the merge
    message):
 
