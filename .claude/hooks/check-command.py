@@ -65,6 +65,18 @@ def guard_verdict(command):
     return None
 
 
+# git with its global options: git -C <dir> push, git -c <key=value> push
+GIT = r"git\s+(?:-[cC]\s+\S+\s+|-(?![cC]\s)\S+\s+)*"  # each option matches in one way only: no slow backtracking
+# A lane (a worker, reviewer or reader of the fleet) works without the git login. The launcher takes the login away;
+# these rules give the agent the reason instead of a login error.
+LANE_ROLES = {"worker", "reviewer", "reader"}
+AT_START = r"(?:^|[;&|(`\n]|-c\s+['\"])\s*(?:(?:env|command|exec|nohup|time)\s+)*(?:\w+=\S*\s+)*"
+LANE_RULES = [
+    (AT_START + GIT + r"push\b", "A lane does not push. Commit on your branch and report. The orchestrator pushes."),
+    (AT_START + r"(?:git\s+credential\b|git[\s-]+credential-\w+|gh\s+auth\s+token\b)",
+     "A lane does not read the git login. Tell the orchestrator what you need."),
+]
+
 RULES = [
     # secrets
     (r"(^|[\s/'\"=<])[\w.-]*\.env(\.(?!example\b|sample\b|template\b)[\w.-]+)?(?=$|[\s'\";|&)<>])",
@@ -76,8 +88,10 @@ RULES = [
     # destructive file and git operations
     (r"\brm\s+(-\S+\s+)*-\w*[rR]\w*(\s+\S+)*?\s+(/|~|\$HOME|\.\.|\*)(\s|/|$)",
      "Recursive delete outside the project. Delete only files inside your worktree, by name."),
-    (r"\bgit\s+push\b[^;&|\n]*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\w)", "Force push rewrites shared history."),
-    (r"\bgit\s+push\b[^;&|\n]*\s(main|master)\b", "Do not push to the main branch. The orchestrator merges."),
+    (r"\b" + GIT + r"push\b[^;&|\n]*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\w)",
+     "Force push rewrites shared history."),
+    (r"\b" + GIT + r"push\b[^;&|\n]*[\s:](refs/heads/)?(main|master)(?=$|[\s'\";|&)])",
+     "Do not push to the main branch. The orchestrator merges."),
     (r"\bgit\s+(branch\s+-D|update-ref\s+-d)\s+(main|master)\b", "Do not delete the main branch."),
     (r"\bgit\s+filter-(branch|repo)\b", "Do not rewrite history."),
     # supply chain and system
@@ -96,6 +110,7 @@ SQL_RULES = [
      r"\bprisma\s+(migrate\s+reset|db\s+push\b.*--force-reset)|\bdrizzle-kit\s+drop\b",
      "Migration rollback or reset destroys data. Write a new forward migration."),
 ]
+LANE = [(re.compile(rx), why) for rx, why in LANE_RULES]
 COMPILED = [(re.compile(rx, re.IGNORECASE), why) for rx, why in RULES]
 SQL = [(re.compile(rx, re.IGNORECASE), why) for rx, why in SQL_RULES]
 
@@ -105,8 +120,12 @@ REACHES_DB = re.compile(r"\b(psql|mysql|mongosh|mongo|redis-cli|sqlite3|knex|seq
 SAFE_DB = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])[^\s'\"]*test|test[^\s'\"]*(localhost|127\.0\.0\.1)", re.IGNORECASE)
 
 
-def verdict(command):
-    """None if allowed, else the reason."""
+def verdict(command, role=None):
+    """None if allowed, else the reason. role: FLEET_ROLE of the session, if any."""
+    if role in LANE_ROLES:
+        for rx, why in LANE:
+            if rx.search(command):
+                return why
     for rx, why in COMPILED:
         if rx.search(command):
             return why
@@ -125,7 +144,7 @@ def verdict(command):
 
 if __name__ == "__main__":
     event = json.load(sys.stdin)
-    reason = verdict((event.get("tool_input") or {}).get("command", ""))
+    reason = verdict((event.get("tool_input") or {}).get("command", ""), os.environ.get("FLEET_ROLE"))
     if reason:
         print(f"Blocked by guardrail: {reason}", file=sys.stderr)
         sys.exit(2)
