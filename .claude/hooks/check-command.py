@@ -54,7 +54,7 @@ def guard_verdict(command):
             if not re.search(r"\s-(delete|exec|execdir|ok|okdir|fprint\w*)\b", seg):
                 continue
         elif cmd == "hc":  # a brief may name the checks script: hc send, or hc run of a claude agent
-            if len(words) > 1 and (words[1] == "send" or (words[1] == "run" and "claude" in words)):
+            if len(words) > 1 and (words[1] == "send" or (words[1] == "run" and {"claude", "fleet-lane"} & set(words))):
                 continue
         elif cmd in ("sh", "bash"):
             if "-c" not in words[1:]:
