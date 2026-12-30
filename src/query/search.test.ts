@@ -23,6 +23,9 @@ describe('search', () => {
   beforeEach(async () => {
     db = await connect();
     await db.query('BEGIN');
+    // HNSW is approximate, and after many rolled-back rows its scan misses live ones: the tests failed at random.
+    // With index scans off (until ROLLBACK) these tests check the exact order, not the index.
+    await db.query('SET LOCAL enable_indexscan = off');
     const { rows } = await db.query(
       "INSERT INTO companies (name, ats, board) VALUES ('Test Co', 'lever', 'test-co') RETURNING id",
     );
