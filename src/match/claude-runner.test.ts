@@ -10,6 +10,7 @@ import {
 import {
   callClaude,
   callEach,
+  callEachShown,
   claudeRunner,
   type ProcessRunner,
 } from './claude-runner.ts';
@@ -238,5 +239,57 @@ describe('callEach with a stop test', () => {
       () => called.length === 2,
     );
     expect(called).toEqual([1, 2]);
+  });
+});
+
+describe('callEachShown', () => {
+  const answered: CheckAnswer = { kind: 'answer', verdict: 'no', reason: 'r' };
+  const terminal = (log: string[]) => ({
+    isTTY: true,
+    ask: async () => null,
+    print: (line: string) => log.push(line),
+    status: (line: string) => log.push(`status ${line}`),
+  });
+
+  it('counts each call before it starts, also the failed ones, and ends clean', async () => {
+    const log: string[] = [];
+    const totals = await callEachShown(
+      terminal(log),
+      ['.', 'x', '.', 'x', 'x', '.'],
+      async (c) => (
+        log.push(`call ${c}`),
+        c === 'x' ? { kind: 'failed' } : answered
+      ),
+      async () => {},
+    );
+    expect(totals).toEqual({ failed: 3, stopped: true });
+    expect(log).toEqual([
+      'status checking 1 of 6',
+      'call .',
+      'status checking 2 of 6',
+      'call x',
+      'status checking 3 of 6, 1 failed',
+      'call .',
+      'status checking 4 of 6, 1 failed',
+      'call x',
+      'status checking 5 of 6, 2 failed',
+      'call x',
+      'status ',
+    ]);
+  });
+
+  it('removes the counter when an answer cannot be saved', async () => {
+    const log: string[] = [];
+    await expect(
+      callEachShown(
+        terminal(log),
+        [1],
+        async () => answered,
+        async () => {
+          throw new Error('no database');
+        },
+      ),
+    ).rejects.toThrow('no database');
+    expect(log).toEqual(['status checking 1 of 1', 'status ']);
   });
 });

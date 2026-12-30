@@ -301,6 +301,21 @@ describe('runEval', () => {
     expect((await readCheckRecord(db)).eval).toBeNull();
   });
 
+  // spec 005-experience-fit FR-002: numbers only, no title or company
+  it('counts the calls on one line, and removes it before the result', async () => {
+    await thirty();
+    const term = terminal('y');
+    term.status = (line) => printed.push(`status ${line}`);
+
+    expect(await evaluate(term)).toBe(0);
+
+    expect(printed.slice(0, 31)).toEqual([
+      ...many(30, (i) => `status checking ${i + 1} of 30`),
+      'status ',
+    ]);
+    expect(printed[31]).toMatch(/^labels: 30 /);
+  });
+
   // spec 005-experience-fit D17
   it('stops after two failed calls in a row and stores nothing', async () => {
     await thirty();

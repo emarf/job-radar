@@ -279,6 +279,66 @@ describe('radar check auto', () => {
     expect(state).toMatch(/^ok, 30 of 30 calls today/);
     expect(run).not.toHaveBeenCalled();
   });
+
+  // spec 006-auto-check: the hourly run has its own output, with no counter
+  it('shows no counter in the hourly run', async () => {
+    write();
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'bin', 'claude'), '', { mode: 0o755 });
+    const now = new Date(2026, 11, 22, 10, 0);
+    await saveEval(db, {
+      at: now.toISOString(),
+      version: CHECK_VERSION,
+      fingerprint: 'f',
+      passed: true,
+      labels: 30,
+      fits: 11,
+      nos: 19,
+      oldest: now.toISOString(),
+      newest: now.toISOString(),
+      agreed: 25,
+      fitsRejected: 1,
+      unsure: 3,
+      titleRuleAgreed: 17,
+    });
+    await markFirstCheck(db, now);
+    await db.query(
+      "INSERT INTO companies (id, name, ats, board) VALUES (1, 'Acme', 'lever', 'acme')",
+    );
+    await db.query(
+      `INSERT INTO postings (company_id, ats_job_id, title, location, url, content_hash,
+         location_verdict, location_reason, baseline, first_seen_at, last_seen_at, description_text)
+       VALUES (1, 'a', 'a', 'Warsaw', 'https://x/a', 'h', 'ok', 'Warsaw', false, $1, $1, 'Build.')`,
+      [now],
+    );
+    writeSwitch(dir, { claudeDir: join(dir, 'bin') });
+    writeCount(dir, {
+      day: '2026-12-22',
+      calls: 0,
+      failedToday: [],
+      failuresInARow: 0,
+      lastFailureAt: null,
+      last: null,
+    });
+    const stdout = vi.spyOn(process.stdout, 'write');
+    const run = vi.fn(async () => ({ code: 1, stdout: '' }));
+    const state = await autoCheck(db, {
+      folder: dir,
+      now: () => now,
+      startedAt: now,
+      withTransaction: (tx, fn) => fn(tx),
+      run,
+      env: {},
+      rubricPath: join(dir, 'rubric.md'),
+      profilePath: join(dir, 'other.yaml'),
+      isAlive: () => true,
+    });
+    const written = stdout.mock.calls.map(String).join('');
+    stdout.mockRestore();
+    expect(run).toHaveBeenCalledOnce();
+    expect(state).toMatch(/^ok, 1 of 30 calls today/);
+    expect(written).not.toContain('checking');
+  });
 });
 
 describe('realTerminal', () => {
@@ -315,6 +375,21 @@ describe('realTerminal', () => {
   });
 
   // a stream that says it is a terminal puts readline in terminal mode, where it takes the keys itself
+  // spec 005-experience-fit FR-002
+  it('writes the counter over itself, and leaves no old characters', () => {
+    const output = new PassThrough();
+    const term = realTerminal(new PassThrough(), output);
+
+    term.status!('checking 9 of 10, 1 failed');
+    term.status!('checking 10 of 10');
+    term.status!('');
+    term.print('done');
+
+    expect(String(output.read())).toBe(
+      '\r\x1b[Kchecking 9 of 10, 1 failed\r\x1b[Kchecking 10 of 10\r\x1b[Kdone\n',
+    );
+  });
+
   it('passes Ctrl-C to the process, and gives null on Ctrl-D', async () => {
     const input = Object.assign(new PassThrough(), { isTTY: true });
     const output = Object.assign(new PassThrough(), { isTTY: true });

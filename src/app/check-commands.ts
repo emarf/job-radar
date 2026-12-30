@@ -59,6 +59,8 @@ export function realTerminal(
         });
       }),
     print: (line) => output.write(`${line}\n`),
+    // back to the first column, then erase to the end: a shorter line leaves nothing of a longer one
+    status: (line) => output.write(`\r\x1b[K${line}`),
   };
 }
 

@@ -291,6 +291,31 @@ describe('the prompt and the calls', () => {
     expect(rows).toEqual([]);
   });
 
+  // spec 005-experience-fit FR-002
+  it('counts the calls on one line, and removes it before the summary', async () => {
+    await posting('A', { seen: daysAgo(1) });
+    await posting('B', { seen: daysAgo(2) });
+    answers = { A: 'failed' };
+    const term = terminal('y');
+    term.status = (line) => printed.push(`status ${line}`);
+
+    await runCheck(db, term, {
+      now: () => NOW,
+      withTransaction: (tx, fn) => fn(tx),
+      rubric: RUBRIC,
+      facts: FACTS,
+      run,
+      env: {},
+    });
+
+    expect(printed).toEqual([
+      'status checking 1 of 2',
+      'status checking 2 of 2, 1 failed',
+      'status ',
+      '1 checked: 1 fit, 0 do not fit, 0 unsure, 1 failed',
+    ]);
+  });
+
   // B2, story 6 scenario 3
   it('saves each verdict before the next call', async () => {
     await posting('A', { seen: daysAgo(1) });
