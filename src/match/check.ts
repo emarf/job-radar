@@ -11,7 +11,11 @@ import {
 } from '../query/experience.ts';
 import { askOne, evalLines } from './check-eval.ts';
 import { buildInput, CHECK_VERSION, fingerprint } from './check-input.ts';
-import { callClaude, callEach, type ProcessRunner } from './claude-runner.ts';
+import {
+  callClaude,
+  callEachShown,
+  type ProcessRunner,
+} from './claude-runner.ts';
 import {
   markFirstCheck,
   saveCheckVerdict,
@@ -120,7 +124,8 @@ export async function runCheck(
 
   const postings = reply === 'y' ? [...fresh, ...again] : fresh;
   const said = { fits: 0, no: 0, unsure: 0 };
-  const { failed, stopped } = await callEach(
+  const { failed, stopped } = await callEachShown(
+    term,
     postings,
     (p) =>
       callClaude(opts.run, opts.env, buildInput(opts.rubric, opts.facts, p)),

@@ -10,6 +10,7 @@ import {
   type CheckAnswer,
   type Outcome,
 } from './check-input.ts';
+import type { Terminal } from './terminal.ts';
 
 // Rejects when the process does not start or runs out of time.
 export type ProcessRunner = (
@@ -116,4 +117,35 @@ export async function callEach<T>(
     }
   }
   return { failed, stopped: false };
+}
+
+// spec 005-experience-fit FR-002: callEach for a run that the owner waits for, with a live counter.
+// The counter holds numbers only, never text of a posting.
+export async function callEachShown<T>(
+  term: Terminal,
+  items: T[],
+  call: (item: T) => Promise<CheckAnswer>,
+  onAnswer: (
+    item: T,
+    answer: Extract<CheckAnswer, { kind: 'answer' }>,
+  ) => Promise<void>,
+): ReturnType<typeof callEach> {
+  let n = 0;
+  let failed = 0;
+  try {
+    return await callEach(
+      items,
+      async (item) => {
+        const errors = failed ? `, ${failed} failed` : '';
+        term.status?.(`checking ${++n} of ${items.length}${errors}`);
+        const answer = await call(item);
+        if (answer.kind === 'failed') failed++;
+        return answer;
+      },
+      onAnswer,
+    );
+  } finally {
+    // also after an error, so that its message starts on a clean line
+    term.status?.('');
+  }
 }

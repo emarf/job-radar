@@ -140,10 +140,11 @@ Setup, one time:
 6. Run `pnpm radar check eval`. It must print `result: pass`: the check agrees with at least 80% of your labels and
    rejects at most 10% of your fits.
 
-Then run `pnpm radar check` when you want. It shows the number of postings and waits for your yes. At the end it asks
-you about the unsure ones, and about each fit whose location is unclear. An unclear location is not sent without your
-yes. Your answer is final. After a change to your facts or rubric, it also offers to check the rejected postings
-again. It stops after two failed calls in a row and keeps the finished verdicts.
+Then run `pnpm radar check` when you want. It shows the number of postings and waits for your yes. While it works, one
+line that updates in place counts the calls, for example `checking 37 of 120`; `radar check eval` shows it too. At the
+end it asks you about the unsure ones, and about each fit whose location is unclear. An unclear location is not sent
+without your yes. Your answer is final. After a change to your facts or rubric, it also offers to check the rejected
+postings again. It stops after two failed calls in a row and keeps the finished verdicts.
 
 A check needs a new eval after a change of its instructions or model, with 30 new labels. `radar check`,
 `check label`, `check eval` and `check auto on` need a terminal. Only one of them runs at a time. `radar new --all`

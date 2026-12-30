@@ -514,6 +514,8 @@ against D4 and B1. A clear in the migration leaves the digest rule as it is, and
 - **FR-002 (order)**: `radar check` MUST test these before the first call: a terminal, no other check, a usable rubric
   and facts, a passed eval (D13). It MUST then show the counts and wait (D18), run the checks, print "<C> checked: <F>
   fit, <D> do not fit, <U> unsure" (with ", <X> failed" when X > 0), and ask the questions (D10, D19).
+  _2026-12-30: while the checks of `radar check` and `radar check eval` run, one line that updates in place shows
+  "checking <N> of <M>" (with ", <X> failed" when X > 0), and no posting text._
   _2026-12-28, [spec 006](../006-auto-check/spec.md) D2 to D8: this order holds for the manual check. The automatic one follows those decisions._
 - **FR-003 (selection)**: The selection of D12 MUST be one query in `src/query`. The check, the label session and the
   count N MUST all use it. It MUST read the location verdict, because `verdict` hides the postings that the title rule

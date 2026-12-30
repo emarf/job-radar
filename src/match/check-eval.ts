@@ -13,7 +13,11 @@ import {
   fingerprint,
   type ExperienceVerdict,
 } from './check-input.ts';
-import { callClaude, callEach, type ProcessRunner } from './claude-runner.ts';
+import {
+  callClaude,
+  callEachShown,
+  type ProcessRunner,
+} from './claude-runner.ts';
 import { saveEval } from './experience-store.ts';
 import type { Label } from './evaluate.ts';
 import type { Fact } from './profile.ts';
@@ -143,7 +147,8 @@ export async function runEval(
     number,
     { verdict: ExperienceVerdict; reason: string }
   >();
-  const { failed, stopped } = await callEach(
+  const { failed, stopped } = await callEachShown(
+    term,
     all,
     (p) =>
       callClaude(opts.run, opts.env, buildInput(opts.rubric, opts.facts, p)),
