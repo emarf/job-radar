@@ -219,7 +219,7 @@ describe('radar check auto on', () => {
   });
 
   // D5, D7
-  it('keeps the count and clears the failures', async () => {
+  it('keeps the count, clears the failures and the stored state', async () => {
     const last = { state: 'ok, 30 of 30 calls today', at: NOW.toISOString() };
     writeCount(
       folder,
@@ -232,7 +232,7 @@ describe('radar check auto on', () => {
       }),
     );
     await on();
-    expect(readCount(folder)).toEqual(count({ calls: 30, last }));
+    expect(readCount(folder)).toEqual(count({ calls: 30 }));
   });
 
   it.each([

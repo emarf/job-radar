@@ -7,6 +7,7 @@ import {
   type CheckPosting,
 } from '../query/experience.ts';
 import {
+  FAILURES_TO_STOP,
   MAX_CALLS,
   MAX_CHECK_MS,
   MAX_INTO_RUN_MS,
@@ -108,6 +109,16 @@ async function check(
     (p) => !failedToday.includes(p.id),
   );
 
+  // spec 006-auto-check D7: a failed call, also an answer whose verdict cannot be saved
+  const countFailure = (id: number) => {
+    count = {
+      ...count,
+      failuresInARow: count.failuresInARow + 1,
+      lastFailureAt: opts.now().toISOString(),
+      failedToday: [...count.failedToday, id],
+    };
+  };
+
   // spec 006-auto-check D3, D4, D6, D7: asked before each call
   const stop = () => {
     const now = opts.now();
@@ -134,17 +145,11 @@ async function check(
         env,
         buildInput(rubric, facts, p),
       );
-      count =
-        answer.kind === 'answer'
-          ? { ...count, failuresInARow: 0 }
-          : {
-              ...count,
-              failuresInARow: count.failuresInARow + 1,
-              lastFailureAt: opts.now().toISOString(),
-              failedToday: [...count.failedToday, p.id],
-            };
       // after an answer, the verdict is saved first (FR-004)
-      if (answer.kind === 'failed') writeCount(opts.folder, count);
+      if (answer.kind === 'failed') {
+        countFailure(p.id);
+        writeCount(opts.folder, count);
+      }
       return answer;
     },
     // spec 006-auto-check FR-004: each verdict is saved at once, in its own transaction
@@ -158,9 +163,14 @@ async function check(
             opts.now(),
           ),
         );
-      } finally {
+      } catch (error) {
+        countFailure(p.id);
         writeCount(opts.folder, count);
+        throw error;
       }
+      // only a saved verdict ends the failures in a row (D7)
+      count = { ...count, failuresInARow: 0 };
+      writeCount(opts.folder, count);
     },
     stop,
   );
@@ -168,9 +178,12 @@ async function check(
   const now = opts.now();
   const calls = `${onDay(count, now).calls} of ${MAX_CALLS} calls today`;
   const next = waitEnds(count, now);
+  // spec 006-auto-check D9: the wait can be over with no call made
   const state = next
     ? `stopped after failed calls, next try after ${hhmm(next)}, ${calls}`
-    : `ok, ${calls}${count.failuresInARow ? ', last call failed' : ''}`;
+    : count.failuresInARow >= FAILURES_TO_STOP
+      ? 'stopped after failed calls, next try when a posting waits'
+      : `ok, ${calls}${count.failuresInARow ? ', last call failed' : ''}`;
   // spec 006-auto-check D10 (OP3): a changed rubric or fact file does not block
   return record.eval.fingerprint === print
     ? state

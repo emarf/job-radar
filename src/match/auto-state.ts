@@ -18,7 +18,7 @@ export const MAX_CALLS = 30;
 export const MAX_CHECK_MS = 10 * 60_000;
 export const MAX_INTO_RUN_MS = 30 * 60_000;
 // spec 006-auto-check D7
-const FAILURES_TO_STOP = 2;
+export const FAILURES_TO_STOP = 2;
 const WAIT_MS = 6 * 3600_000;
 
 export type AutoSwitch = { claudeDir: string }; // the folder of `claude` (D5)

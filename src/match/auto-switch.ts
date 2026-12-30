@@ -82,11 +82,7 @@ export async function turnAutoOn(
   const tomorrow = localDay(
     new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
   );
-  const count = readCount(opts.folder) ?? {
-    day: today,
-    calls: 0,
-    last: null,
-  };
+  const count = readCount(opts.folder) ?? { day: today, calls: 0 };
   // spec 006-auto-check D3, D5: the count before the switch, so the check never runs without one
   writeCount(opts.folder, {
     ...count,
@@ -96,6 +92,8 @@ export async function turnAutoOn(
     failedToday: [],
     failuresInARow: 0,
     lastFailureAt: null,
+    // spec 006-auto-check D9: the status says "no run yet" until the next run
+    last: null,
   });
   writeSwitch(opts.folder, { claudeDir });
   term.print(
