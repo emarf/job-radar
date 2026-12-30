@@ -367,24 +367,56 @@ describe('failed calls', () => {
     expect(readCount(folder)).toMatchObject({ failuresInARow: 0 });
   });
 
-  // spec 006-auto-check D7
-  it('clears the failures after an answer, also when the save fails', async () => {
+  // C2, spec 006-auto-check D7: a verdict that cannot be saved is a failed call
+  const noSave: Partial<AutoCheckOptions> = {
+    withTransaction: () => Promise.reject(new Error('save')),
+  };
+
+  it('does not send a posting again that day when its verdict cannot be saved', async () => {
     await posting('A');
+    expect(await check(noSave)).toBe('failed in this run');
+    expect(readCount(folder)).toMatchObject({
+      failuresInARow: 1,
+      lastFailureAt: at(10).toISOString(),
+    });
+    clock = at(11);
+    expect(await check()).toBe('ok, 1 of 30 calls today, last call failed');
+    expect(called).toEqual(['A']);
+  });
+
+  it('stops for 6 hours after two save errors in a row', async () => {
+    await many(3);
+    await check(noSave);
+    clock = at(11);
+    await check(noSave);
+    clock = at(12);
+    expect(await check()).toBe(
+      'stopped after failed calls, next try after 17:00, 2 of 30 calls today',
+    );
+    expect(called).toEqual(['P1', 'P2']);
+  });
+
+  it('counts a save error after a failed call as the second failure', async () => {
+    await many(3);
+    answers = { P1: 'failed' };
+    expect(await check(noSave)).toBe('failed in this run');
+    expect(called).toEqual(['P1', 'P2']);
+    expect(readCount(folder)).toMatchObject({ failuresInARow: 2 });
+    clock = at(11);
+    await check();
+    expect(called).toEqual(['P1', 'P2']);
+  });
+
+  // C3, spec 006-auto-check D9
+  it('says that the next try needs a posting when the wait is over', async () => {
     writeCount(
       folder,
-      count({
-        calls: 2,
-        failuresInARow: 2,
-        lastFailureAt: at(4).toISOString(),
-      }),
+      count({ failuresInARow: 2, lastFailureAt: at(4).toISOString() }),
     );
-    expect(
-      await check({
-        withTransaction: () => Promise.reject(new Error('save')),
-      }),
-    ).toBe('failed in this run');
-    expect(called).toEqual(['A']);
-    expect(readCount(folder)).toMatchObject({ failuresInARow: 0 });
+    expect(await check()).toBe(
+      'stopped after failed calls, next try when a posting waits',
+    );
+    expect(called).toEqual([]);
   });
 
   // S3.4

@@ -170,6 +170,39 @@ describe('schedule', () => {
     );
   });
 
+  // C1, spec 006-auto-check D9
+  it.each(['missing', 'broken'])(
+    'status says blocked when the count file is %s, and writes nothing',
+    async (how) => {
+      const t = setup();
+      writeSwitch(t.deps.folder, { claudeDir: '/opt/claude/bin' });
+      const file = join(t.deps.folder, 'check', 'auto-state.json');
+      if (how === 'broken') writeFileSync(file, '{');
+      await t.run('schedule', 'status');
+      expect(t.out.join('\n')).toContain(
+        'Automatic check: on, blocked, run radar check auto on again\n',
+      );
+      if (how === 'broken') expect(readFileSync(file, 'utf8')).toBe('{');
+      else expect(existsSync(file)).toBe(false);
+    },
+  );
+
+  // C5, spec 006-auto-check D9
+  it('status says no run yet when no state is stored', async () => {
+    const t = setup();
+    writeSwitch(t.deps.folder, { claudeDir: '/opt/claude/bin' });
+    writeCount(t.deps.folder, {
+      day: '2026-12-18',
+      calls: 0,
+      failedToday: [],
+      failuresInARow: 0,
+      lastFailureAt: null,
+      last: null,
+    });
+    await t.run('schedule', 'status');
+    expect(t.out.join('\n')).toContain('Automatic check: on, no run yet\n');
+  });
+
   it('status prints the discovery lines (spec 002-more-companies FR-015)', async () => {
     const t = setup();
     const at = new Date('2026-12-18T09:05:00').toISOString();

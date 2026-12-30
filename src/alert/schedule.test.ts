@@ -308,6 +308,14 @@ describe('statusText automatic check line', () => {
     statusText(i)
       .split('\n')
       .filter((l) => l.startsWith('Automatic check'));
+  const stored = (last: { state: string; at: string } | null) => ({
+    day: '2026-12-28',
+    calls: 0,
+    failedToday: [],
+    failuresInARow: 0,
+    lastFailureAt: null,
+    last,
+  });
   it('is off without the switch', () => {
     expect(line(base)).toEqual(['Automatic check: off']);
   });
@@ -316,13 +324,18 @@ describe('statusText automatic check line', () => {
       state: 'ok, 3 of 30 calls today',
       at: new Date(2026, 11, 28, 14, 0).toISOString(),
     };
-    expect(line({ ...base, autoCheck: { last } })).toEqual([
+    expect(line({ ...base, autoCheck: { count: stored(last) } })).toEqual([
       'Automatic check: on, ok, 3 of 30 calls today, 2026-12-28 14:00',
     ]);
   });
   it('is on with no stored state', () => {
-    expect(line({ ...base, autoCheck: { last: null } })).toEqual([
-      'Automatic check: on, no state yet',
+    expect(line({ ...base, autoCheck: { count: stored(null) } })).toEqual([
+      'Automatic check: on, no run yet',
+    ]);
+  });
+  it('is blocked with no usable count file', () => {
+    expect(line({ ...base, autoCheck: { count: null } })).toEqual([
+      'Automatic check: on, blocked, run radar check auto on again',
     ]);
   });
 });

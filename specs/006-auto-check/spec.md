@@ -148,7 +148,8 @@ the radar makes few calls until it works again.
 
 Raman decided three points on 2026-12-28: the check may start on its own, there is a daily maximum, and he sees this
 spec before any code. The decisions below come from P1 to P9 and the spec lane. All are dated 2026-12-28. Raman approved
-them at the spec gate on 2026-12-28. Each "Test" names the acceptance scenario (S) that shows it.
+them at the spec gate on 2026-12-28. Each "Test" names the acceptance scenario (S) that shows it. On 2026-12-30 Raman
+answered the critic of this spec. D3, D5, D7 and D9 hold those answers.
 
 **D1. The check is a step of the hourly run, after the scoring and before the Notion read and the digest (P1).**
 `radar fetch` never starts it.
@@ -165,12 +166,13 @@ day of 23. _Test_: S1.2.
 holds the local day and the count. The day is that of the start of each call, and only a later day starts a new count.
 Each call counts, also a failed one. The count is written and flushed to disk before the call starts. If it cannot be
 written, there is no call. If the file is missing or broken while the switch is on, there is no call until Raman runs
-`radar check auto on` again. Manual checks and evals do not count: Raman confirms each of them. The number is a constant
-in the code, not a setting.
+`radar check auto on` again. The run writes nothing then, and the status says that the check is blocked (D9). Manual
+checks and evals do not count: Raman confirms each of them. The number is a constant in the code, not a setting.
 _Why_: a crash can then only make the count too high, and a lost count stops the calls. `state.json` is not safe for
 this: `readState` gives an empty state for a missing or broken file, so the count would start again at 0. Only the
-holder of the check lock writes the count file, so no second process changes the count. _Test_: S1.4, S3.7, S3.8, a later
-day that starts at 0, an earlier day that does not, and a run that passes midnight.
+holder of the check lock writes the count file, so no second process changes the count. _Test_: S1.4, S3.7, S3.8, a
+later day that starts at 0, an earlier day that does not, a run that passes midnight, and a status with a missing and
+with a broken count file that writes nothing.
 
 **D4. Off by default. The switch is its own file, `check/auto.json` in the state folder (P4).** `radar check auto on`
 writes it after D5. `radar check auto off` deletes it, with no question, no terminal and no lock. It keeps the count
@@ -186,20 +188,20 @@ switch, and off and on again after 30 calls.
    check was done, and that `claude` is in the PATH of the terminal. Each failure names its fix and changes nothing.
 2. It prints what goes to Anthropic (the whole rubric, the number of facts, the posting text), when, the daily maximum,
    how many postings wait now, and the command that turns it off. It asks y / n.
-3. After "y" it writes the count file, then the switch. A count file that can be read keeps its count. Its failures
-   are cleared (D7), and a stored day more than one day after today becomes today. Without such a file, the count
-   starts at 0.
+3. After "y" it writes the count file, then the switch. A count file that can be read keeps its count. Its failures are
+   cleared (D7), its stored state is cleared (D9), and a stored day more than one day after today becomes today. Without
+   such a file, the count starts at 0.
 4. It says that the next hourly report shows if the calls work.
 
 The switch holds the folder in which the PATH found `claude`, not the target of the link there. The automatic check puts
 this folder first in the PATH that `claude` gets. No other environment variable is added.
-_Why_: launchd gives a job a short PATH without `~/.local/bin`, where `claude` is now. The folder of the link stays
-the same after an update of Claude Code. The first manual check must exist because it changes what a digest holds (005
-D4). That start stays Raman's. There is no test call from a temporary launchd job. The first hourly run makes the same
-proof in the real job when a posting waits, a failed call does no harm (D7), and the report shows it. A temporary job
-would need its own command, plist, result file and cleanup after a crash. _Test_: S2.2 to S2.4, one test per failure
-of step 1, and one test of the full arguments, input and environment. By hand: the first report after the real
-switch-on shows at least 1 call and no failed call.
+_Why_: launchd gives a job a short PATH without `~/.local/bin`, where `claude` is now. The folder of the link stays the
+same after an update of Claude Code. The first manual check must exist because it changes what a digest holds (005 D4).
+That start stays Raman's. There is no test call from a temporary launchd job. The first hourly run makes the same proof
+in the real job when a posting waits, a failed call does no harm (D7), and the report shows it. A temporary job would
+need its own command, plist, result file and cleanup after a crash. _Test_: S2.2 to S2.4, one test per failure of step
+1, a switch-on that clears the stored state, and one test of the full arguments, input and environment. By hand: the
+first report after the real switch-on shows at least 1 call and no failed call.
 
 **D6. Two time limits keep the run safe.** No call starts later than 10 minutes after the check began, or later than 30
 minutes after the run started. One call takes at most 120 seconds, so the check delays the report by at most about 12
@@ -211,16 +213,21 @@ whose fetch took 31 minutes makes no call.
 **D7. A failed check never fails the run, and a long failure costs few calls (P7).**
 
 - An error in the step is caught. Later steps run, the run result does not change, and there is no failure alert.
-- 005 D17 defines a failed call. The count of failed calls in a row is kept in the count file and continues over runs
-  and days. At 2 or more, the check stops and makes no call for 6 hours after the last failure. Then it tries again,
-  and one more failure stops it for 6 more hours. An answer sets the count to 0.
+- 005 D17 defines a failed call. An answer whose verdict cannot be saved is a failed call too: it counts as one more
+  failure in a row with its time, and its posting fails for that day. The step then ends this run with `failed in this
+run`.
+- The count of failed calls in a row is kept in the count file and continues over runs and days. At 2 or more, the check
+  stops and makes no call for 6 hours after the last failure. Then it tries again, and one more failure stops it for 6
+  more hours. Only an answer with a saved verdict sets the count to 0.
 - A posting whose call failed gets no other automatic call on that local day.
 - A new `radar check auto on` ends the waiting time and clears the postings that failed. The daily count stays. A
   manual check does not touch this state.
 
 _Why_: with one waiting posting per run, "two in a row" inside one run would never happen, and a signed-out Mac would
 look healthy. An always-failing posting would otherwise use 24 of the 30 calls, or stop the check for all others each
-time. After the first 2 calls, a long outage costs at most 4 calls a day. _Test_: S3.1 to S3.4, S3.6.
+time. After the first 2 calls, a long outage costs at most 4 calls a day. _Test_: S3.1 to S3.4, S3.6, and with a save
+that fails: the posting does not go out again that day, two save errors in a row stop the check, and a save error after
+a failed call is the second failure.
 
 **D8. The automatic check takes the check lock of 005 D18 and decides only unchecked postings (P5, P9).** If the lock
 is busy or stuck, it skips this run and writes nothing. It releases the lock before the digest. A dead holder is taken
@@ -236,19 +243,26 @@ when U is 0. U is the number of open questions of 005 D19. The states are:
 
 - `ok, <K> of 30 calls today`, with `, last call failed` when it did
 - `stopped after failed calls, next try after <HH:MM>, <K> of 30 calls today`
+- `stopped after failed calls, next try when a posting waits` (2 or more failures in a row, the 6 hours are over, and no
+  call was made)
 - `waits, a manual check is open`
 - `blocked, run radar check eval`
 - `blocked, the rubric or the facts cannot be read`
 - `blocked, run radar check auto on again` (no usable count file, D3)
 - `failed in this run`
 
-The words `, rubric or facts changed since the eval` are added when that is so. `radar schedule status` shows
-`Automatic check: off`, or `on` with the last stored state and its time. A run that found the check lock busy stores
-no state, so only its report says it. No error text of Claude Code is stored or shown. There is no separate message:
-during a long failure, the line is a part of the report that comes each hour anyway. If the switch is off at the time
-of the summary, the summary is as before.
-_Why_: Raman sees the failure where he looks already. With `HOURLY_SUMMARY=0` or without Telegram, only the status
-shows it (OP4). _Test_: S2.6, S3.1, S3.3, S3.8, and one text test per state.
+When more than one state applies, the first in this order wins, also when nothing waits: the check lock, the count file,
+the eval, the rubric and the facts, the failure wait, `ok`. `failed in this run` is for an error in the step.
+
+The words `, rubric or facts changed since the eval` are added when that is so. `radar schedule status` shows `Automatic
+check: off`, or `on` with the last stored state and its time. With the switch on and no usable count file, it shows `on,
+blocked, run radar check auto on again`: no run can store that state. With a usable count file and no stored state, it
+shows `on, no run yet`. A run that found the check lock busy stores no state, so only its report says it. No error text
+of Claude Code is stored or shown. There is no separate message: during a long failure, the line is a part of the report
+that comes each hour anyway. If the switch is off at the time of the summary, the summary is as before.
+_Why_: Raman sees the failure where he looks already. With `HOURLY_SUMMARY=0` or without Telegram, only the status shows
+it (OP4). _Test_: S2.6, S3.1, S3.3, S3.8, one text test per state, the state after a wait that is over with no call, and
+the status with a missing count file, a broken one, and no stored state.
 
 **D10. No passed eval for the current instructions and model means no automatic call.** This is the rule of 005 D13,
 tested in every run and at switch-on. A missing or failed eval blocks in the same way. A changed rubric or fact file

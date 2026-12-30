@@ -92,20 +92,13 @@ export type StatusInput = {
   now: Date;
   notion: NotionSettings;
   hourlySummary: boolean; // summaryOn(env), passed by the command
-  autoCheck?: { last: AutoCount['last'] }; // spec 006-auto-check D9: absent means the switch is off
+  autoCheck?: { count: AutoCount | null }; // spec 006-auto-check D9: absent means the switch is off
 };
 
 export function statusText(i: StatusInput): string {
   const { state } = i;
   const out = [`Schedule: ${i.on ? 'on' : 'off'}`];
-  const auto = i.autoCheck;
-  out.push(
-    !auto
-      ? 'Automatic check: off'
-      : auto.last
-        ? `Automatic check: on, ${auto.last.state}, ${ymdhm(auto.last.at)}`
-        : 'Automatic check: on, no state yet',
-  );
+  out.push(autoCheckLine(i.autoCheck));
   if (state.lastRunStartedAt) {
     const err = state.lastError ? `: ${state.lastError}` : '';
     out.push(
@@ -141,6 +134,17 @@ export function statusText(i: StatusInput): string {
   );
   out.push(...discoveryLines(state.discovery));
   return out.join('\n');
+}
+
+// spec 006-auto-check D9: with no usable count file, no run stores a state, so the status says it
+function autoCheckLine(auto: StatusInput['autoCheck']): string {
+  if (!auto) return 'Automatic check: off';
+  if (!auto.count)
+    return 'Automatic check: on, blocked, run radar check auto on again';
+  const { last } = auto.count;
+  return last
+    ? `Automatic check: on, ${last.state}, ${ymdhm(last.at)}`
+    : 'Automatic check: on, no run yet';
 }
 
 // spec 002-more-companies FR-015, contracts/cli.md: fixed text, no error text

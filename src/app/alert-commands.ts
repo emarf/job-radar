@@ -229,7 +229,7 @@ export function registerAlertCommands(program: Command, d: AlertDeps): void {
           notion: readNotionSettings(d.env),
           hourlySummary: summaryOn(d.env),
           ...(readSwitch(d.folder) && {
-            autoCheck: { last: readCount(d.folder)?.last ?? null },
+            autoCheck: { count: readCount(d.folder) },
           }),
         }),
       );
