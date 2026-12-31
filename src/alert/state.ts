@@ -44,6 +44,13 @@ export type NotionState = {
 
 export type Delivery = { at: string; error: string | null };
 
+// spec 007-radar-health D16: a key is `<companyId>:<kind>`, so the state holds no name and no error text.
+// Times are ISO strings.
+export type HealthState = {
+  lastShownAt?: string;
+  firstShown: Record<string, string>;
+};
+
 export type RunState = {
   lastRunStartedAt?: string;
   lastRunEndedAt?: string;
@@ -55,6 +62,7 @@ export type RunState = {
   discovery?: DiscoveryState;
   notion?: NotionState;
   reportWindowEnd?: string; // spec 004-hourly-summary D4: ISO end of the last report window that reached Telegram; old files have none
+  health?: HealthState; // spec 007-radar-health D5: read it with readHealthState; old files have none
 };
 
 export type LockInfo = { pid: number; startedAt: string };
@@ -78,6 +86,24 @@ export function readState(folder: string): RunState {
   } catch {
     return {}; // unreadable file is empty state (R5)
   }
+}
+
+const isTime = (v: unknown) =>
+  typeof v === 'string' && !Number.isNaN(Date.parse(v));
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// spec 007-radar-health D16: a damaged value counts as missing as a whole
+export function readHealthState(state: RunState): HealthState {
+  const v: unknown = state.health;
+  if (
+    isRecord(v) &&
+    (v.lastShownAt === undefined || isTime(v.lastShownAt)) &&
+    isRecord(v.firstShown) &&
+    Object.values(v.firstShown).every(isTime)
+  )
+    return v as HealthState;
+  return { firstShown: {} };
 }
 
 export function writeState(folder: string, state: RunState): void {

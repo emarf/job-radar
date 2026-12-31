@@ -6,6 +6,7 @@ import {
   acquireLock,
   failureAlertDue,
   isAlive,
+  readHealthState,
   readState,
   releaseLock,
   writeState,
@@ -150,5 +151,51 @@ describe('reportWindowEnd (spec 004-hourly-summary D4)', () => {
     expect(readState(dir).reportWindowEnd).toBeUndefined();
     writeState(dir, { reportWindowEnd: T(10).toISOString() });
     expect(readState(dir).reportWindowEnd).toBe(T(10).toISOString());
+  });
+});
+
+describe('health line state (spec 007-radar-health D16)', () => {
+  const at = '2026-12-31T10:00:00.000Z';
+  const read = (health: unknown) => {
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({ lastResult: 'ok', health }),
+    );
+    return readHealthState(readState(dir));
+  };
+
+  it('missing: empty, and the other keys do not change', () => {
+    writeState(dir, { lastResult: 'ok', reportWindowEnd: at });
+    const state = readState(dir);
+    expect(readHealthState(state)).toEqual({ firstShown: {} });
+    expect(state).toEqual({ lastResult: 'ok', reportWindowEnd: at });
+  });
+
+  it('wrong type: empty', () => {
+    for (const bad of [
+      null,
+      'x',
+      [],
+      {},
+      { firstShown: null },
+      { firstShown: [] },
+    ])
+      expect(read(bad)).toEqual({ firstShown: {} });
+  });
+
+  it('a bad time: empty', () => {
+    for (const bad of [
+      { lastShownAt: 'soon', firstShown: {} },
+      { lastShownAt: 5, firstShown: {} },
+      { lastShownAt: at, firstShown: { '1:silent': at, '2:failing': 'x' } },
+      { firstShown: { '1:silent': 5 } },
+    ])
+      expect(read(bad)).toEqual({ firstShown: {} });
+  });
+
+  it('a good value round-trips, with and without lastShownAt', () => {
+    const good = { lastShownAt: at, firstShown: { '1:silent': at } };
+    expect(read(good)).toEqual(good);
+    expect(read({ firstShown: {} })).toEqual({ firstShown: {} });
   });
 });

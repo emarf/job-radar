@@ -50,9 +50,9 @@ caller yet.
     Times are ISO strings. A key is `<companyId>:<kind>`.
   - `readHealthState(state): HealthState`: a missing or damaged value gives `{ firstShown: {} }`.
 
-- [ ] T001 Add `HealthState` and `readHealthState` in `src/alert/state.ts`, with tests in `src/alert/state.test.ts`
+- [x] T001 Add `HealthState` and `readHealthState` in `src/alert/state.ts`, with tests in `src/alert/state.test.ts`
       (missing, wrong type, a bad time, a good value)
-- [ ] T002 Write the rules in `src/query/health.ts`, with tests in `src/query/health.test.ts`
+- [x] T002 Write the rules in `src/query/health.ts`, with tests in `src/query/health.test.ts`
 
 **Rules** (details that the code must keep):
 
