@@ -92,28 +92,34 @@ export async function listCompanyHealth(
               max(id) FILTER (WHERE status = 'ok') AS good_id,
               max(id) FILTER (WHERE closed_count > 0) AS closed_id
        FROM loads GROUP BY company_id
+     ),
+     -- one pass over all loads: a subquery for each company scans them again each time
+     stats AS (
+       SELECT l.company_id,
+              count(*) FILTER (WHERE l.status = 'error'
+                                 AND l.id > COALESCE(i.good_id, 0))::int AS errors,
+              -- the highest count of the 7 days before the closing load
+              max(l.open) FILTER (WHERE l.id < k.id
+                AND l.started_at >= k.started_at - interval '168 hours') AS in_week,
+              -- the last load before those days gives the count when they began
+              (array_agg(l.open ORDER BY l.id DESC) FILTER (WHERE l.id < k.id
+                AND l.started_at < k.started_at - interval '168 hours'))[1] AS at_start,
+              bool_or(l.status = 'ok' AND l.id > k.id
+                AND l.started_at >= k.started_at + interval '24 hours') AS confirmed
+       FROM loads l
+       JOIN ids i ON i.company_id = l.company_id
+       LEFT JOIN loads k ON k.id = i.closed_id
+       GROUP BY l.company_id
      )
      SELECT c.id AS "companyId", c.name,
-            first.started_at AS "firstAt", good.started_at AS "goodAt",
-            (SELECT count(*)::int FROM loads e
-             WHERE e.company_id = c.id AND e.status = 'error'
-               AND e.id > COALESCE(i.good_id, 0)) AS errors,
+            first.started_at AS "firstAt", good.started_at AS "goodAt", s.errors,
             last.status AS "lastStatus", last.error AS "lastError", last.open,
             closed.started_at AS "closedAt",
-            -- the loads of the 7 days, and the last load before them (the count when they began)
-            GREATEST(
-              (SELECT max(w.open) FROM loads w
-               WHERE w.company_id = c.id AND w.id < closed.id
-                 AND w.started_at >= closed.started_at - interval '168 hours'),
-              (SELECT b.open FROM loads b
-               WHERE b.company_id = c.id AND b.id < closed.id
-                 AND b.started_at < closed.started_at - interval '168 hours'
-               ORDER BY b.id DESC LIMIT 1)) AS before,
-            EXISTS (SELECT 1 FROM loads o
-                    WHERE o.company_id = c.id AND o.status = 'ok' AND o.id > closed.id
-                      AND o.started_at >= closed.started_at + interval '24 hours') AS confirmed,
+            GREATEST(s.in_week, s.at_start) AS before,
+            COALESCE(s.confirmed, false) AS confirmed,
             (SELECT max(p.first_seen_at) FROM postings p WHERE p.company_id = c.id) AS newest
      FROM ids i
+     JOIN stats s ON s.company_id = i.company_id
      JOIN companies c ON c.id = i.company_id
      JOIN loads first ON first.id = i.first_id
      JOIN loads last ON last.id = i.last_id

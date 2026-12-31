@@ -203,7 +203,7 @@ No task. The documents are in G4. The earlier specs already have their dated lin
 | D4   | G1, G4 | D16    | G1, G3, G4     |
 | D5   | G2     | FR-001 | G1, G2, G3, G4 |
 | D6   | G3     | FR-002 | G3             |
-| D7   | G2, G3 | FR-003 | G2             |
+| D7   | G2, G3 | FR-003 | G1, G2         |
 | D8   | G3     | FR-004 | G1, G2         |
 | D9   | G4     | SC-001 | G2, G3         |
 | D10  | G4     | SC-002 | G3             |

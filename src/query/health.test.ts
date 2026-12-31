@@ -33,11 +33,17 @@ async function company(name: string, active = true): Promise<number> {
   return rows[0].id;
 }
 
-type Load = { added?: number; closed?: number; error?: string };
+// `ended`: hours ago that the load finished, when that is not the start
+type Load = {
+  added?: number;
+  closed?: number;
+  error?: string;
+  ended?: number;
+};
 async function load(id: number, h: number, o: Load = {}) {
   await db.query(
     `INSERT INTO fetch_runs (company_id, started_at, finished_at, status, new_count, closed_count, error)
-     VALUES ($1, $2, $2, $3, $4, $5, $6)`,
+     VALUES ($1, $2, $7, $3, $4, $5, $6)`,
     [
       id,
       hoursAgo(h),
@@ -45,6 +51,7 @@ async function load(id: number, h: number, o: Load = {}) {
       o.added ?? 0,
       o.closed ?? 0,
       o.error ?? null,
+      hoursAgo(o.ended ?? h),
     ],
   );
 }
@@ -96,6 +103,24 @@ describe('failing (D1)', () => {
     await load(id, 25);
     await errors(id, 2, 1);
     expect(await only()).toMatchObject({ kind: 'last-failed', errors: 2 });
+  });
+
+  it('only the errors since the last good load count', async () => {
+    const id = await company('Acme Robotics');
+    await errors(id, 60, 59, 58);
+    await load(id, 25);
+    await errors(id, 2, 1);
+    expect(await only()).toMatchObject({ kind: 'last-failed', errors: 2 });
+  });
+
+  it('the 24 hours count from the start of a load, not its end', async () => {
+    const id = await company('Acme Robotics');
+    await load(id, 25, { ended: 1 });
+    await errors(id, 3, 2, 1);
+    expect(await only()).toMatchObject({
+      kind: 'failing',
+      since: hoursAgo(25),
+    });
   });
 
   it('good load 24 hours ago: failing; 23 hours ago: not', async () => {
@@ -169,6 +194,27 @@ describe('silent (D2)', () => {
     expect(await kind()).toBe('last-failed');
   });
 
+  it('the 24 hours of a silence also count between load starts', async () => {
+    const id = await company('Blue Yak');
+    await load(id, 72, { added: 40 });
+    await load(id, 48, { closed: 40, ended: 47 });
+    await load(id, 25, { ended: 23 }); // starts 23 hours after, ends 25 hours after
+    expect(await only()).toMatchObject({
+      kind: 'no-open',
+      since: hoursAgo(48),
+    });
+  });
+
+  it('the open count adds the loads in id order, not in start order', async () => {
+    const id = await company('Blue Yak');
+    await load(id, 200, { added: 3 });
+    await load(id, 60, { closed: 3 });
+    await load(id, 70, { added: 3 }); // a later row with an earlier start
+    await load(id, 48, { closed: 3 });
+    await load(id, 1);
+    expect(await kind()).toBe('no-open'); // 3 before; in start order it is 6
+  });
+
   it('5 before: silent; 4 before: not (S1.3)', async () => {
     await drop(5, 48, 24, 'Blue Yak');
     await drop(4, 48, 24, 'Cedar Labs');
@@ -207,6 +253,7 @@ describe('silent (D2)', () => {
   // the 40 ends `gap` hours before the start of the silence
   it.each([
     [7 * 24 - 1, 'silent'],
+    [7 * 24, 'silent'], // exactly when the 7 days begin: the 40 still counts
     [7 * 24 + 1, 'no-open'],
   ])('40 to 3, %i hours before 0: %s', async (gap, expected) => {
     const id = await company('Blue Yak');
