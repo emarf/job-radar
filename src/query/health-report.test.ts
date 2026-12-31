@@ -91,7 +91,33 @@ describe('listDropped (D4)', () => {
   });
 });
 
+describe('listDropped edges (D4)', () => {
+  it('keeps a drop of 29 days ago, not one of 31 days ago', async () => {
+    await dropped('Young Drop', 29 * 24);
+    await dropped('Old Drop', 31 * 24);
+    expect((await listDropped(db, NOW)).map((d) => d.name)).toEqual([
+      'Young Drop',
+    ]);
+  });
+
+  it('is not hidden by the same board name on another ATS', async () => {
+    await db.query(
+      "INSERT INTO companies (name, ats, board) VALUES ('Other', 'greenhouse', 'Gull Works')",
+    );
+    await dropped('Gull Works', 100);
+    expect(await listDropped(db, NOW)).toHaveLength(1);
+  });
+});
+
 describe('listLoadTimes (D11)', () => {
+  it('counts a load of 6 days ago, not one of 8 days ago', async () => {
+    await load(await company('Six Days'), 6 * 24);
+    await load(await company('Eight Days'), 8 * 24);
+    expect((await listLoadTimes(db, NOW)).map((t) => t.name)).toEqual([
+      'Six Days',
+    ]);
+  });
+
   it('one load of 2 h 11 min among loads of 48 s keeps the median', async () => {
     const id = await company('Hazel Cloud');
     await load(id, 3, 48);

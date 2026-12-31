@@ -345,12 +345,87 @@ describe('radar health', () => {
           throw new Error('boom');
         }) as never,
         end,
+        on: vi.fn(),
+        removeAllListeners: vi.fn(),
       }),
     });
     expect(r.err).toEqual(['The health data cannot be read.']);
     expect(r.out).toEqual([]);
     expect(r.code).toBe(1);
     expect(end).toHaveBeenCalled();
+  });
+
+  it('prints only the fixed text when the connection is lost (D13)', async () => {
+    const raw = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const r = await health({
+      openDb: async () => {
+        const client = await connect();
+        const { rows } = await client.query('SELECT pg_backend_pid() AS pid');
+        const query = client.query.bind(client);
+        // the server ends the connection before the first read of the command
+        client.query = (async (text: string, values?: unknown[]) => {
+          const lost = new Promise((done) => client.once('end', done));
+          await db.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+          await lost;
+          return query(text, values);
+        }) as never;
+        return client;
+      },
+    });
+    expect(raw.mock.calls).toEqual([]);
+    expect(r.out).toEqual([]);
+    expect(r.err).toEqual(['The health data cannot be read.']);
+    expect(r.code).toBe(1);
+    raw.mockRestore();
+  });
+
+  it('counts only the postings of the last 7 days (D9)', async () => {
+    const id = await company('Acme Robotics');
+    await load(id, dec(31, 15), { added: 2 });
+    await postings(id, 1, 'six', {}, dec(25, 15));
+    await postings(id, 1, 'eight', {}, dec(23, 15));
+    expect((await health()).text).toContain('new 1 = ');
+  });
+
+  it('cleans the reason of a drop (D10)', async () => {
+    await load(await company('Acme Robotics'), dec(31, 15), { added: 1 });
+    await dropped('Gull Works', dec(27, 12));
+    await db.query(
+      'UPDATE discovered_companies SET end_reason = $1 WHERE name = $2',
+      ['board\n\u001b[31mgone', 'Gull Works'],
+    );
+    expect((await health()).text).toContain(
+      '  Gull Works      2026-12-27, board  [31mgone\n',
+    );
+  });
+
+  it.each([
+    [25, true],
+    [23, false],
+  ])('a last good load %i h old: old data is %s (D12)', async (hours, old) => {
+    await load(
+      await company('Acme Robotics'),
+      new Date(NOW.getTime() - hours * 3_600_000),
+      { added: 1 },
+    );
+    expect((await health()).text.includes('The data is old.')).toBe(old);
+  });
+
+  it('prints the report when the connection does not close', async () => {
+    await load(await company('Acme Robotics'), dec(31, 15), { added: 1 });
+    const r = await health({
+      openDb: async () => ({
+        query: db.query.bind(db) as typeof db.query,
+        on: vi.fn(),
+        removeAllListeners: vi.fn(),
+        end: async () => {
+          throw new Error('end failed');
+        },
+      }),
+    });
+    expect(r.text).toContain('job-radar health,');
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
   });
 
   // the registration in cli.ts, with a home folder of its own, so the state folder is temporary

@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import type pg from 'pg';
 import { cleanField } from '../alert/text.ts';
 import type { Db } from '../db.ts';
 import {
@@ -17,7 +18,9 @@ import { countWindow } from '../query/summary-counts.ts';
 
 export type HealthDeps = {
   now: () => Date;
-  openDb: () => Promise<Db & { end(): Promise<unknown> }>;
+  openDb: () => Promise<
+    Db & Pick<pg.Client, 'end' | 'on' | 'removeAllListeners'>
+  >;
   log: (text: string) => void;
   error: (line: string) => void;
   setExitCode: (code: number) => void;
@@ -187,6 +190,10 @@ export function registerHealthCommands(program: Command, d: HealthDeps): void {
           'The database is not reachable. Start it with pnpm run db:up.',
         );
       }
+      // spec 007-radar-health D13: connect() logs the raw error of a lost connection, and here only the fixed
+      // text may show. A listener must stay, else the event stops the process.
+      db.removeAllListeners('error');
+      db.on('error', () => {});
       try {
         d.log(await healthReport(db, d.now()));
       } catch {
