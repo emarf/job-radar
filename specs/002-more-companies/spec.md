@@ -237,11 +237,14 @@ format. Check the run result, the state file, the alerts the fake channels get, 
 - **An ATS outage fails every board on that ATS for hours**: the dead-board rule counts only "board not found"
   answers, so the outage drops nothing (D11). The failing-company footer of feature 1 shows these companies after 3
   failed fetches, as for hand-added companies.
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D1, D5, D8: the health line replaces the footer. It names these companies after 24 hours, for 7
+  days._
 - **A discovery step takes very long** (many probes, slow hosts): the step stops after 20 minutes, or 50 minutes after
   the run started (D10). The items it did not reach wait for the next day. The next hourly run finds the lock free,
   and a run with discovery never reaches the 2-hour stuck-lock limit (feature 1, D16).
 - **A company is dropped, and its last fetch is the one that failed**: it leaves the failing-company footer at once,
   because the footer names only active companies (feature 1, FR-015).
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D8: the health line replaces the footer. The company leaves it at once too._
 - **The clock moves or the time zone changes**: "today" and "after 09:00" use local time. A change can skip one day's
   discovery or run it twice. A second run in one day finds only items that are not processed yet, so it adds no
   duplicate.
@@ -339,12 +342,16 @@ discovery cannot delay the digest of its own run. The 50-minute stop frees the l
 (feature 1, D15), so discovery cannot make the next run exit on a held lock and delay its alerts by one hour. Both
 limits keep the run far from the 2-hour stuck-lock limit (feature 1, D16). The auto-drop runs before the digest, so a
 dropped company does not show in the failing-company footer.
+_2026-12-31, [spec 007](../007-radar-health/spec.md) D8, FR-002: the health line replaces the footer. The run finds the problems after the auto-drop, so the
+reason holds._
 
 **D11 (NEW). Only a "board not found" answer counts toward the dead-board rule of B7.** A fetch counts as failed for
 this rule only when the ATS answered HTTP 404 or 410. A time-out, a connection error or a 5xx answer does not count.
 _When_: 2026-12-18 (spec lane). _Why_: during a network outage, every fetch fails. With a plain count of failed fetch
 runs, 3 hours offline would drop every auto-added company. Feature 1 shows such companies in the failing-company
 footer, so nothing goes silent.
+_2026-12-31, [spec 007](../007-radar-health/spec.md) D1, D5, D8: the health line replaces the footer. It names such a company after 24 hours, for 7 days. After
+that, `radar health` still shows it._
 
 **D12 (NEW). The 60-day clock of B7 starts again with each `ok` posting.** An auto-added company is dropped when 60
 days pass with no new `ok` posting. The clock starts at the later of two dates: the day the company was added, or the

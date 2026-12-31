@@ -108,8 +108,12 @@ company failing three times. Check which alerts the fake channels get and when.
 3. **Given** company Acme failed in its last two fetches, **When** a scheduled run fails to fetch Acme, **Then** no
    alert goes out for Acme alone, **And** the next digest has a footer line that names Acme and its count of
    failed fetches in a row.
+   _2026-12-31, [spec 007](../007-radar-health/spec.md) D1, D8: the health line replaces this footer. It names Acme after 24 hours without a good fetch and at
+   least 3 errors._
 4. **Given** Acme failed three fetches in a row and the run finds nothing new, **When** the run ends, **Then** no
    digest and no alert go out. The footer waits for the next digest.
+   _2026-12-31, [spec 007](../007-radar-health/spec.md) D7: the hourly summary can have the health line. With the summary off, a due line waits for the next
+   message._
 
 ---
 
@@ -191,6 +195,7 @@ database and check the median, the worst value and the adapter list that `radar 
 - **A company is removed from `companies.yaml`**: the run marks it inactive (as `radar fetch` does now). Its
   postings leave the digest candidates, and the failing-company footer leaves it out (FR-015). If it comes back
   into the file, it is not a first fetch, so its unalerted open `ok` postings go into the next digest.
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D8: the health line replaces the footer. It also names active companies only._
 - **`companies.yaml` is missing, cannot be read, or lists no company**: this is a whole-run failure (D11). A run
   with no company is not counted as "every company fetch fails".
 - **A run hangs** (for example, a database query that waits on a lock): for the first 2 hours, later runs find the
@@ -207,6 +212,7 @@ database and check the median, the worst value and the adapter list that `radar 
   never shown as negative: a `published_at` in the future shows as age 0 (FR-001).
 - **A long failing-company footer**: it counts inside the 4,096-character Telegram limit, like the "and K more"
   line (FR-015).
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D7, D8: the health line replaces the footer. It has at most 600 characters._
 - **The ATS gives a publication date later than first seen** (for example, a company re-dates a posting):
   `radar lag` leaves that posting out of the two intervals that start at publication and says how many it left
   out.
@@ -249,6 +255,7 @@ Telegram message (every posting with title, company, score and link, sorted by s
 nothing new.**
 _When_: 2026-12-17. _Why_: one message per run keeps the alerts useful. A message per posting would be noise.
 _2026-12-21, spec 004: "No alert when a run finds nothing new" now holds for macOS only. Telegram gets the hourly summary (spec 004 D1)._
+_2026-12-31, [spec 007](../007-radar-health/spec.md) D7: a digest or an hourly summary can have the health line. It never causes a message of its own._
 
 **D7. Failures.** A whole-run failure (database or Docker down, network, crash, a stuck run: D16) sends one alert
 to both channels.
@@ -256,6 +263,7 @@ The alert repeats at most once per 6 hours while the failure continues. One comp
 After 3 failed fetches in a row, that company appears in a footer line of the next digest.
 _When_: 2026-12-17. _Why_: a silent schedule is the worst outcome.
 _2026-12-21, spec 004 (D10, OP1 (b)): the failure alert keeps its 6-hour rule. While it is not due, each failed run sends the fixed failure text to Telegram only._
+_2026-12-31, [spec 007](../007-radar-health/spec.md) D1, D8: the health line replaces the footer line for a company with 3 failed fetches in a row._
 
 **D8. Measure the lag.** Store `alerted_at` per posting. The digest shows the posting age (from `published_at`
 when the ATS gives it). `radar lag` reports the median and the worst time for publication → first seen → alerted
@@ -310,6 +318,8 @@ is the only mode in which no character of a title can change the format of the m
 - "3 failed fetches in a row" counts the company's last fetches in `fetch_runs`, manual `radar fetch` runs
   included. The footer shows the company name and the count, never the error text. Every digest shows the footer
   while the company's latest fetches keep failing. A footer alone never triggers a digest.
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D1, D5, D8: the health line replaces this footer and its rule. It comes at most once a day for the
+  same problems and names one problem for 7 days. It holds no error text._
 
 _When_: 2026-12-17 (spec lane). _Why_: D7 names the kinds of failure but not how the run detects them. A network
 outage does not raise an error in the run: each company fails on its own. Error text sent to Telegram would break
@@ -428,6 +438,7 @@ after a crash or a reboot without a timer.
 - **FR-003**: A run that finds no digest candidates MUST send nothing. The failing-company footer alone MUST NOT
   trigger a digest (D11).
   _2026-12-21, spec 004 (D1, D11): reversed for Telegram while the hourly summary is on. A run with no digest candidates sends the summary to Telegram. macOS still gets nothing, and footer lines alone still trigger no digest._
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D7: the health line replaces the failing-company footer. It also triggers no message._
 - **FR-004**: A whole-run failure (D11) MUST send a failure alert to every channel that is on, unless the last
   failure alert went out less than 6 hours before. The run MUST record the time of each failure alert that at
   least one channel delivered (D12). A recorded time in the future (the clock moved back) MUST count as more than
@@ -442,6 +453,7 @@ after a crash or a reboot without a timer.
   data, no fact text, no CV data, no error text and no file paths.
   _Changed 2026-12-19 by spec 003 (OP5 (a), constitution 2.1.0): the note and the D11 line._
   _Changed 2026-12-21 by spec 004 (OP2 (a), constitution 2.2.0): the first lines and summary lines of spec 004 FR-003, with the count of postings hidden as applied._
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) FR-003: the health line replaces the failing-company footer. It holds company names, counts and times._
   _2026-12-21, spec 005: a posting can have the line "fits: <reason>". This is an exception to "no profile data, no fact
   text" (constitution 3.0.0, IV)._
 - **FR-008**: `radar lag` MUST accept `--since <window>` in the format of `radar new` (`12h`, `2d`, `1w`), default
@@ -470,6 +482,8 @@ on|off|status`, `radar notify test` and `radar lag`.
 - **FR-015**: The failing-company footer MUST name only active companies. In Telegram, the footer and the
   "and K more" line MUST fit inside the 4,096-character limit with the postings. When the footer itself is too
   long, it names the companies with the most failures in a row and ends with "and N more companies".
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D7, D8: the health line replaces the footer. It names active companies only, has at most 600 characters,
+  and names new problems first._
 
 ### Key Entities
 
