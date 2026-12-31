@@ -216,6 +216,9 @@ Change detection: `content_hash` of the normalized text; a posting missing from 
 #### Interfaces
 
 - CLI: `radar fetch`, `radar search "react typescript remote"`, `radar new --since 2d`, `radar match`, `radar eval`.
+- Health (specs/007-radar-health, 2026-12-31): `radar health` shows failing and silent companies, the drops of each
+  filter step and the load times. It only reads. The hourly Telegram message has one health line when a company is
+  failing or silent. There is no dashboard.
 - HTTP (Fastify): `GET /postings?q=&since=&remote=&cursor=`, `GET /postings/{id}`, `GET /matches?since=`.
   Keyset (cursor) pagination, as in `backend/exercises` module 5.
 - MCP server (`@modelcontextprotocol/sdk`): tools `search_postings`, `new_matches`, `get_posting`, `match_context`, `label_posting`. Claude Code in `cv_improver`

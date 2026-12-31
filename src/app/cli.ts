@@ -8,6 +8,7 @@ import {
 } from './alert-commands.ts';
 import { realCheckDeps, registerCheckCommands } from './check-commands.ts';
 import { registerDiscoverCommands } from './discover-commands.ts';
+import { registerHealthCommands } from './health-commands.ts';
 import { withTransaction } from './alert-commands.ts';
 import { refreshApplied } from '../alert/applied-refresh.ts';
 import { readNotionSettings } from '../collect/notion-settings.ts';
@@ -439,6 +440,16 @@ registerDiscoverCommands(program, {
   now: () => new Date(),
   openDb: connect,
   withTransaction,
+  log: console.log,
+  error: console.error,
+  setExitCode: (code) => {
+    process.exitCode = code;
+  },
+});
+
+registerHealthCommands(program, {
+  now: () => new Date(),
+  openDb: connect,
   log: console.log,
   error: console.error,
   setExitCode: (code) => {
