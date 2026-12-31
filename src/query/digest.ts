@@ -61,22 +61,3 @@ export async function listDigestCandidates(
   // stable sort: the SQL order stays inside a group
   return rows.sort((a, b) => ageGroup(a, now) - ageGroup(b, now));
 }
-
-export type FailingCompany = { name: string; failures: number };
-
-// Active companies with 3 or more error fetch runs since their last ok run, manual runs included
-// (spec 001-apply-early D6, FR-015). Most failures first.
-export async function listFailingCompanies(db: Db): Promise<FailingCompany[]> {
-  const { rows } = await db.query<FailingCompany>(
-    `SELECT c.name, count(*)::int AS failures
-     FROM companies c
-     JOIN fetch_runs r ON r.company_id = c.id AND r.status = 'error'
-     WHERE c.active
-       AND r.id > COALESCE((SELECT max(o.id) FROM fetch_runs o
-                            WHERE o.company_id = c.id AND o.status = 'ok'), 0)
-     GROUP BY c.id, c.name
-     HAVING count(*) >= 3
-     ORDER BY failures DESC, c.name`,
-  );
-  return rows;
-}

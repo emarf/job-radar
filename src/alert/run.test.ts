@@ -39,6 +39,7 @@ import {
   saveOwnerAnswer,
 } from '../match/experience-store.ts';
 import { listNewPostings } from '../query/new-postings.ts';
+import { stamp } from '../query/health.ts';
 import { guardManualFetch, runScheduled, type RunDeps } from './run.ts';
 
 vi.mock('../enrich/embed.ts', () => ({ embedPending: vi.fn(async () => 0) }));
@@ -239,6 +240,44 @@ const setFits = async (title: string) => {
   );
 };
 const later = (h: number) => (now = new Date(T0.getTime() + h * H));
+// a load that an earlier run wrote, `h` hours after T0
+const load = async (name: string, h: number, status: 'ok' | 'error') => {
+  await db.query(
+    `INSERT INTO fetch_runs (company_id, started_at, finished_at, status, error)
+     SELECT id, $2, $2, $3, $4 FROM companies WHERE name = $1`,
+    [
+      name,
+      new Date(T0.getTime() + h * H),
+      status,
+      status === 'error' ? 'HTTP 500 secret-detail' : null,
+    ],
+  );
+};
+// with the failed load of the next run these are the 3 errors of a failing company
+const twoErrors = async (name: string) => {
+  await load(name, 1, 'error');
+  await load(name, 2, 'error');
+};
+const companyId = async (name: string): Promise<number> =>
+  (await db.query('SELECT id FROM companies WHERE name = $1', [name])).rows[0]
+    .id;
+// runFetch stamps its loads with the system clock, so it must show the time of the run
+const onFakeClock = (o: Partial<RunDeps> = {}) => {
+  vi.setSystemTime(now);
+  return run(o);
+};
+const fakeClock = async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  await db.query('UPDATE fetch_runs SET started_at = $1', [T0]);
+};
+// the only good load of these tests is the first run, at T0
+const failingEntry = (name: string, errors: number) =>
+  `${name}: no good load since ${stamp(T0)} (${errors} errors).`;
+const listFiles = () =>
+  readdirSync(join(dir, 'digests'))
+    .filter((f) => f.endsWith('.html'))
+    .sort()
+    .map((f) => readFileSync(join(dir, 'digests', f), 'utf8'));
 
 beforeEach(async () => {
   db = await connect();
@@ -394,7 +433,8 @@ describe('digest', () => {
     expect(state().delivery.mac.error).toBeNull();
   });
 
-  it('footer after 3 failures of one company; no alert; no digest without news', async () => {
+  // spec 007-radar-health D8
+  it('3 errors in 3 hours give no name and no alert; no digest without news', async () => {
     failBoards.add('beta');
     await run();
     await run();
@@ -402,8 +442,8 @@ describe('digest', () => {
     boards.acme = ['Base 0.1', 'A 0.9'];
     await run(); // third failure
     expect(telegramSent).toHaveLength(1);
-    expect(telegramSent[0]).toContain('Failing: Beta (3)');
-    await run(); // nothing new: the footer alone sends nothing
+    expect(telegramSent[0]).not.toContain('Beta');
+    await run(); // nothing new: nothing is sent
     expect(telegramSent).toHaveLength(1);
     expect(state().lastFailureAlertAt).toBeUndefined();
   });
@@ -1200,19 +1240,21 @@ describe('discovery in the scheduled run', () => {
     });
   });
 
-  it('a company dropped in this run is not in the digest or the failing footer (D10)', async () => {
+  it('a company dropped in this run is not in the digest or the health line (D10)', async () => {
+    await fakeClock();
     failBoards.add('beta');
-    await run();
-    await run();
+    await twoErrors('Beta');
+    later(25);
     vi.mocked(dropDueCompanies).mockImplementationOnce(async (d) => {
       await d.query("UPDATE companies SET active = false WHERE name = 'Beta'");
       return { count: 1, reasons: ['board gone'] };
     });
     boards.acme = ['Base 0.1', 'A 0.9'];
-    await run(); // third failure, but Beta is dropped first
+    await onFakeClock(); // Beta would be failing, but it is dropped first
+    vi.useRealTimers();
     expect(telegramSent).toHaveLength(1);
     expect(telegramSent[0]).not.toContain('Beta');
-    expect(telegramSent[0]).not.toContain('Failing');
+    expect(telegramSent[0]).not.toContain('health:');
   });
 });
 
@@ -1232,11 +1274,7 @@ describe('applied filter in the scheduled run', () => {
     status,
     on,
   });
-  const html = () =>
-    readdirSync(join(dir, 'digests'))
-      .filter((f) => f.endsWith('.html'))
-      .map((f) => readFileSync(join(dir, 'digests', f), 'utf8'))
-      .join('');
+  const html = () => listFiles().join('');
   const FOOTER = 'Notion failed: applied postings not hidden';
   let errors: string[];
   beforeEach(() => {
@@ -1420,11 +1458,11 @@ describe('applied filter in the scheduled run', () => {
     expect(telegramSent).toHaveLength(0);
   });
 
-  it('the footer order is failing, Notion, discovery (T501 wiring)', async () => {
-    boards.acme = ['Base 0.1'];
+  it('the footer order is health, Notion, discovery (T501 wiring)', async () => {
+    await fakeClock();
     failBoards.add('beta');
-    await run();
-    await run();
+    await twoErrors('Beta');
+    later(25);
     boards.acme = ['Base 0.1', 'A 0.9'];
     writeFileSync(
       join(dir, 'state.json'),
@@ -1434,10 +1472,12 @@ describe('applied filter in the scheduled run', () => {
       }),
     );
     notion = { fail: '500' };
-    await runN(); // third failure of beta
+    vi.setSystemTime(now);
+    await runN();
+    vi.useRealTimers();
     const t = telegramSent.at(-1)!;
-    expect(t).toContain('Failing: Beta');
-    expect(t.indexOf('Failing: Beta')).toBeLessThan(t.indexOf(FOOTER));
+    expect(t).toContain('health: 1 problem. Beta:');
+    expect(t.indexOf('health:')).toBeLessThan(t.indexOf(FOOTER));
     expect(t.indexOf(FOOTER)).toBeLessThan(t.indexOf('2 companies added'));
   });
 
@@ -1578,7 +1618,7 @@ describe('hourly summary', () => {
     });
     telegramSent = [];
     await runS();
-    expect(telegramSent[0]).not.toContain('Failing');
+    expect(telegramSent[0]).not.toContain('health:');
     expect(telegramSent[0]).not.toContain('companies added');
     expect(state().discovery.addedUnshown).toBe(2);
     expect(telegramSent[0]).toContain('companies: 1 ok, 1 failed');
@@ -2144,5 +2184,309 @@ describe('automatic check in the scheduled run', () => {
       await runFetch(db, c, fakeFetch, now);
     expect(asked).toEqual([]);
     expect(readCount(dir)).toEqual(before);
+  });
+});
+
+// spec 007-radar-health user story 1: the health line in the scheduled run
+describe('health line in the scheduled run', () => {
+  const ON = { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: '42' };
+  const OFF = { ...ON, HOURLY_SUMMARY: '0' };
+  const runH = (o: Partial<RunDeps> = {}) => onFakeClock({ env: ON, ...o });
+  const lines = () => telegramSent.at(-1)!.split('\n');
+  const healthLines = () => telegramSent.filter((t) => t.includes('health:'));
+  let errors: string[];
+
+  beforeEach(async () => {
+    errors = [];
+    vi.spyOn(console, 'error').mockImplementation(
+      (m) => void errors.push(String(m)),
+    );
+    failBoards.add('beta');
+    await fakeClock();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('S1.1: 25 hours and 3 errors: the line is the second line', async () => {
+    await twoErrors('Beta');
+    later(25);
+    expect(await runH()).toEqual({ result: 'nothing-new' });
+    expect(lines()[1]).toBe(
+      `health: 1 problem. ${failingEntry('Beta', 3)} More: radar health`,
+    );
+    expect(lines()[2]).toBe('companies: 1 ok, 1 failed');
+    expect(state().health).toEqual({
+      lastShownAt: now.toISOString(),
+      firstShown: { [`${await companyId('Beta')}:failing`]: now.toISOString() },
+    });
+  });
+
+  it.each([
+    ['2 errors', 1, 25],
+    ['a good load 23 hours ago', 2, 23],
+  ])('S1.1: %s: no line', async (_name, rows, hours) => {
+    for (let i = 1; i <= rows; i++) await load('Beta', i / 10, 'error');
+    later(hours);
+    await runH();
+    expect(lines()[1]).toBe('companies: 1 ok, 1 failed');
+  });
+
+  // the first run after the feature ships has no line state
+  it('one line shows all problems and starts the 7 days of each', async () => {
+    failBoards.add('acme');
+    boards.gamma = ['Base 0.1'];
+    writeFileSync(
+      join(dir, 'companies.yaml'),
+      '- {name: Acme, ats: lever, board: acme}\n- {name: Beta, ats: lever, board: beta}\n- {name: Gamma, ats: lever, board: gamma}\n',
+    );
+    await twoErrors('Acme');
+    await twoErrors('Beta');
+    later(25);
+    await runH();
+    expect(lines()[1]).toBe(
+      `health: 2 problems. ${failingEntry('Acme', 3)} ${failingEntry('Beta', 3)} More: radar health`,
+    );
+    expect(Object.keys(state().health.firstShown)).toHaveLength(2);
+  });
+
+  it.each([
+    [72, 3],
+    [240, 7],
+  ])(
+    'SC-001: %i hourly runs of one lasting problem give %i lines',
+    async (runs, expected) => {
+      await twoErrors('Beta');
+      for (let i = 0; i < runs; i++) {
+        later(25 + i);
+        await runH();
+      }
+      expect(telegramSent).toHaveLength(runs);
+      expect(healthLines()).toHaveLength(expected);
+    },
+    60_000,
+  );
+
+  it('SC-002: no problem, and only expired ones, give the old message', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    failBoards.clear();
+    await onFakeClock();
+    const [header, posting, ...rest] = telegramSent[0]!.split('\n');
+    expect(header).toBe('job-radar: 1 new posting');
+    expect(posting).toContain('A 0.9');
+    expect(rest).toEqual([]);
+
+    failBoards.add('beta');
+    await twoErrors('Beta');
+    later(200);
+    const old = new Date(now.getTime() - 7 * 24 * H).toISOString();
+    const health = {
+      lastShownAt: old,
+      firstShown: { [`${await companyId('Beta')}:failing`]: old },
+    };
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({ ...state(), health }),
+    );
+    boards.acme = ['Base 0.1', 'A 0.9', 'B 0.8'];
+    telegramSent = [];
+    await onFakeClock();
+    expect(lines()).toHaveLength(2);
+    expect(telegramSent[0]).not.toContain('Beta');
+    expect(state().health).toEqual(health); // expired stays while it lasts
+  });
+
+  it.each([
+    ['a digest', ['Base 0.1', 'A 0.9']],
+    ['a summary-only message', ['Base 0.1']],
+  ])(
+    'S1.6, D6: after a failed send of %s the next message has the line',
+    async (_name, titles) => {
+      boards.acme = titles;
+      await twoErrors('Beta');
+      later(25);
+      telegramStatus = 500;
+      await runH();
+      expect(healthLines()).toHaveLength(1); // the refused try
+      expect(state().health).toEqual({ firstShown: {} });
+
+      telegramStatus = 200;
+      telegramSent = [];
+      later(26);
+      await runH();
+      expect(healthLines()).toHaveLength(1);
+      expect(state().health.lastShownAt).toBe(now.toISOString());
+    },
+  );
+
+  it('a store that fails after the send: the next run sends the line again', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    await twoErrors('Beta');
+    later(25);
+    let calls = 0;
+    const withTransaction: RunDeps['withTransaction'] = async (tx, fn) => {
+      if (++calls > 3) throw new Error('write failed'); // markAlerted
+      return fn(tx);
+    };
+    expect(await runH({ withTransaction })).toEqual({
+      result: 'failed',
+      kind: 'database',
+    });
+    expect(healthLines()).toHaveLength(1);
+    expect(state().health).toEqual({ firstShown: {} }); // not touched
+    telegramSent = [];
+    later(26);
+    await runH();
+    expect(healthLines()).toHaveLength(1);
+  });
+
+  it('S1.7: a removed company ends without a message; added again it shows at once', async () => {
+    await twoErrors('Beta');
+    later(25);
+    await runH();
+    const both = readFileSync(join(dir, 'companies.yaml'), 'utf8');
+    writeFileSync(
+      join(dir, 'companies.yaml'),
+      '- {name: Acme, ats: lever, board: acme}\n',
+    );
+    telegramSent = [];
+    later(26);
+    await runH();
+    expect(telegramSent[0]).not.toContain('Beta');
+    expect(healthLines()).toEqual([]);
+    expect(state().health.firstShown).toEqual({});
+
+    writeFileSync(join(dir, 'companies.yaml'), both);
+    later(27);
+    await runH();
+    expect(healthLines()).toHaveLength(1);
+    expect(Object.values(state().health.firstShown)).toEqual([
+      now.toISOString(),
+    ]);
+  });
+
+  it('S1.8: in a digest the line is the first footer line, also in the list file', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    await twoErrors('Beta');
+    later(25);
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({
+        ...state(),
+        discovery: { day: '2026-12-19', addedUnshown: 2, sources: {} },
+      }),
+    );
+    await onFakeClock();
+    const line = `health: 1 problem. ${failingEntry('Beta', 3)} More: radar health`;
+    expect(lines().slice(2)).toEqual([line, '2 companies added']);
+    expect(listFiles()[0]).toContain(
+      `<p>${line}</p>\n<p>2 companies added</p>`,
+    );
+    expect(telegramSent[0]).not.toContain('Failing');
+    expect(macSent[0]).not.toContain('health');
+    expect(state().health.lastShownAt).toBe(now.toISOString());
+  });
+
+  it('D7: with HOURLY_SUMMARY off and nothing new the line waits for the next digest', async () => {
+    await twoErrors('Beta');
+    later(25);
+    await onFakeClock({ env: OFF });
+    expect(telegramSent).toEqual([]);
+    expect(state().health).toEqual({ firstShown: {} });
+
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    later(26);
+    await onFakeClock({ env: OFF });
+    expect(healthLines()).toHaveLength(1);
+    expect(Object.values(state().health.firstShown)).toEqual([
+      now.toISOString(),
+    ]);
+  });
+
+  it('D7: without Telegram each list file has the line and the 7 days do not start', async () => {
+    const env = { TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '' };
+    await twoErrors('Beta');
+    for (const [h, titles] of [
+      [25, ['Base 0.1', 'A 0.9']],
+      [26, ['Base 0.1', 'A 0.9', 'B 0.8']],
+    ] as const) {
+      boards.acme = [...titles];
+      later(h);
+      await onFakeClock({ env });
+    }
+    expect(listFiles()).toHaveLength(2);
+    for (const file of listFiles())
+      expect(file).toContain('health: 1 problem.');
+    expect(state().health).toEqual({ firstShown: {} });
+  });
+
+  it('S1.12: all companies fail: no line; then only one fails and the line names only it', async () => {
+    failBoards.add('acme');
+    await twoErrors('Acme');
+    await twoErrors('Beta');
+    later(25);
+    expect(await runH()).toEqual({
+      result: 'failed',
+      kind: 'all-fetches-failed',
+    });
+    expect(healthLines()).toEqual([]);
+    expect(state().health).toEqual({ firstShown: {} }); // not touched
+
+    failBoards.delete('beta');
+    telegramSent = [];
+    later(26);
+    await runH();
+    expect(lines()[1]).toBe(
+      `health: 1 problem. ${failingEntry('Acme', 4)} More: radar health`,
+    );
+  });
+
+  it.each([
+    ['with', ['Base 0.1', 'A 0.9'], 'ok'],
+    ['without', ['Base 0.1'], 'nothing-new'],
+  ])(
+    'D15: a health query that throws, %s a digest: no line, state kept, same result',
+    async (_name, titles, result) => {
+      boards.acme = titles;
+      await twoErrors('Beta');
+      later(25);
+      const health = { firstShown: { '999:silent': T0.toISOString() } };
+      writeFileSync(
+        join(dir, 'state.json'),
+        JSON.stringify({ ...state(), health }),
+      );
+      const openDb = async () => ({
+        query: ((sql: string, ...a: unknown[]) =>
+          /WITH loads AS/.test(sql)
+            ? Promise.reject(new Error('health boom'))
+            : (db.query as (...x: unknown[]) => unknown)(sql, ...a)) as never,
+        end: async () => {},
+      });
+      expect(await runH({ openDb })).toEqual({ result });
+      expect(telegramSent).toHaveLength(1);
+      expect(healthLines()).toEqual([]);
+      expect(state().health).toEqual(health);
+      expect(errors).toEqual(['health step failed; the run goes on']);
+    },
+  );
+
+  it('D16: no error text in Telegram, list file or state, and no name in the line state', async () => {
+    boards.acme = ['Base 0.1', 'A 0.9'];
+    await twoErrors('Beta');
+    later(25);
+    await runH();
+    const { rows } = await db.query(
+      'SELECT error FROM fetch_runs WHERE error IS NOT NULL',
+    );
+    const out = [
+      ...telegramSent,
+      ...listFiles(),
+      readFileSync(join(dir, 'state.json'), 'utf8'),
+    ].join('\n');
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    for (const { error } of rows) expect(out).not.toContain(error);
+    expect(out).not.toContain('secret-detail');
+    expect(JSON.stringify(state().health)).not.toContain('Beta');
   });
 });

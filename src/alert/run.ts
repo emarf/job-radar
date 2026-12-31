@@ -15,7 +15,8 @@ import { matchAll } from '../match/match.ts';
 import { autoCheck } from '../match/auto-check.ts';
 import { readSwitch } from '../match/auto-state.ts';
 import type { ProcessRunner } from '../match/claude-runner.ts';
-import { listDigestCandidates, listFailingCompanies } from '../query/digest.ts';
+import { listDigestCandidates } from '../query/digest.ts';
+import { listCompanyHealth, problemsOf } from '../query/health.ts';
 import { countUnchecked, listOpenQuestions } from '../query/experience.ts';
 import { countWindow, listWindowFit } from '../query/summary-counts.ts';
 import { markAlerted } from './alerted.ts';
@@ -30,6 +31,7 @@ import {
   type FetchFn,
   type Runner,
 } from './notify.ts';
+import { planHealthLine } from './health-line.ts';
 import {
   countHidden,
   discoverySummary,
@@ -39,6 +41,7 @@ import {
 import {
   acquireLock,
   failureAlertDue,
+  readHealthState,
   readState,
   releaseLock,
   writeState,
@@ -393,16 +396,32 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
           ? []
           : [{ ...c, ...(m.kind === 'note' && { note: appliedNote(m) }) }];
       });
-      const failing = (
-        await step('database', () => listFailingCompanies(db))
-      ).map((f) => ({ name: f.name, count: f.failures }));
-
       const base: RunState = {
         ...readState(deps.folder),
         lastRunStartedAt: startedAt,
         failureKind: null,
         lastError: null,
       };
+      // spec 007-radar-health D15: outside step(): it never fails the run; FR-002: after the loads and the drop
+      let health: ReturnType<typeof planHealthLine> | undefined;
+      try {
+        health = planHealthLine(
+          problemsOf(await listCompanyHealth(db, now)),
+          readHealthState(base),
+          now,
+          tg.on,
+        );
+      } catch {
+        console.error('health step failed; the run goes on');
+      }
+      const line = health?.line ?? null;
+      // spec 007-radar-health D6: only a line that Telegram accepted counts as shown; after a failed step
+      // nothing is added, so `base` keeps the old line state
+      const healthAfter = (accepted: boolean) =>
+        health && {
+          health:
+            accepted && line !== null ? health.ifShown : health.ifNotShown,
+        };
       // spec 004-hourly-summary FR-001, FR-009: a failed build means no summary, never a failed run
       let summary: SummaryInput | undefined;
       if (summaryOn(deps.env) && tg.on) {
@@ -442,13 +461,14 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
           ...base,
           lastRunEndedAt: deps.now().toISOString(),
           lastResult: 'nothing-new',
+          ...healthAfter(false),
         };
         if (summary && tg.on) {
           // spec 004-hourly-summary D2, D3, D9: Telegram only; the window moves only when Telegram accepted it
           const sent = await sendTelegram(
             deps.fetch as unknown as FetchFn,
             tg.config,
-            summaryOnlyText(summary, now),
+            summaryOnlyText(summary, now, line),
           );
           next.delivery = {
             ...base.delivery,
@@ -458,6 +478,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
             },
           };
           if (sent.ok) next.reportWindowEnd = now.toISOString();
+          Object.assign(next, healthAfter(sent.ok));
         }
         writeState(deps.folder, next);
         await dailyDiscovery(db, yaml, profile.spokenLanguages);
@@ -472,7 +493,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
             ({ id: _id, ats: _a, board: _b, atsJobId: _j, ...p }) => p,
           ),
         },
-        failing,
+        line,
         [
           // spec 003-applied-filter D11: only after a failed read of this run
           ...(applied.status === 'failed'
@@ -503,6 +524,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunResult> {
           ? null
           : clean(report.mac.error ?? report.telegram?.error ?? 'delivery'),
         delivery: delivery(report),
+        ...healthAfter(report.telegram?.ok ?? false),
         // spec 004-hourly-summary D4, D9: only a delivered Telegram text moves the window
         ...(summary &&
           report.telegram?.ok && { reportWindowEnd: now.toISOString() }),

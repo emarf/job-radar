@@ -12,12 +12,10 @@ export type DigestPosting = {
   fitReason?: string | null; // spec 005-experience-fit D20
 };
 export type Digest = { postings: DigestPosting[]; now: Date };
-export type FailingCompany = { name: string; count: number };
 export type FailureKind =
   'database' | 'config' | 'scoring' | 'all-fetches-failed' | 'stuck' | 'crash';
 
 const TELEGRAM_LIMIT = 4096;
-const FOOTER_MAX = 600; // keeps room for postings (FR-015)
 const FIELD_MAX = 120;
 
 // spec 001-apply-early D10: control chars, line breaks, tabs, direction marks → one space; cut to 120.
@@ -107,14 +105,9 @@ export function notionFooterNotes(state: {
 
 const plural = (n: number) => `${n} new posting${n === 1 ? '' : 's'}`;
 
-function footerLine(items: string[], shown: number): string {
-  const rest = items.length - shown;
-  return `Failing: ${items.slice(0, shown).join(', ')}${rest ? `, and ${rest} more companies` : ''}`;
-}
-
-// spec 001-apply-early FR-015: most failures first (input order); always names at least one
-function footerText(failing: FailingCompany[], notes: string[]): string {
-  return [failingLine(failing), ...notes].filter(Boolean).join('\n');
+// spec 007-radar-health D7, D8: the health line is first and is never cut
+function footerText(health: string | null, notes: string[]): string {
+  return [health, ...notes].filter(Boolean).join('\n');
 }
 
 // spec 002-more-companies B9, FR-005: fixed text and numbers only, no company or error text
@@ -146,18 +139,6 @@ export function discoveryNotes(
       `${d.addedUnshown} ${d.addedUnshown === 1 ? 'company' : 'companies'} added`,
     );
   return notes;
-}
-
-function failingLine(failing: FailingCompany[]): string {
-  if (failing.length === 0) return '';
-  const items = failing.map((f) => `${cleanField(f.name)} (${f.count})`);
-  let shown = 1;
-  while (
-    shown < items.length &&
-    footerLine(items, shown + 1).length <= FOOTER_MAX
-  )
-    shown++;
-  return footerLine(items, shown);
 }
 
 // spec 004-hourly-summary data-model: local type, the counts come from src/query/summary-counts.ts
@@ -224,10 +205,16 @@ export function summaryLines(s: SummaryInput): string[] {
   ];
 }
 
-// spec 004-hourly-summary D8: no footer lines in a summary-only message
-export function summaryOnlyText(s: SummaryInput, now: Date): string {
+// spec 004-hourly-summary D8: no footer lines in a summary-only message, but
+// spec 007-radar-health D7: the health line is the second line
+export function summaryOnlyText(
+  s: SummaryInput,
+  now: Date,
+  health: string | null = null,
+): string {
   return [
     `job-radar ${hhmm(now)}: nothing new since ${startText(s.since, now)}`,
+    ...(health ? [health] : []),
     ...summaryLines(s),
   ].join('\n');
 }
@@ -235,12 +222,12 @@ export function summaryOnlyText(s: SummaryInput, now: Date): string {
 // spec 001-apply-early D6, B6, FR-007, FR-015
 export function telegramText(
   digest: Digest,
-  failing: FailingCompany[],
+  health: string | null,
   notes: string[] = [],
   summary?: SummaryInput,
 ): string {
   const header = `job-radar: ${plural(digest.postings.length)}`;
-  const footer = footerText(failing, notes);
+  const footer = footerText(health, notes);
   const lines = digest.postings.map((p, i) => {
     const link = safeUrl(p.url);
     const fit = fitLine(p);
@@ -281,7 +268,7 @@ export function notificationText(digest: Digest): {
 // spec 001-apply-early D10, B5: every field escaped; only http(s) hrefs; no script
 export function listFileHtml(
   digest: Digest,
-  failing: FailingCompany[],
+  health: string | null,
   notes: string[] = [],
 ): string {
   const rows = digest.postings
@@ -299,7 +286,7 @@ export function listFileHtml(
         .join('<br>')}</td></tr>`;
     })
     .join('\n');
-  const footer = footerText(failing, notes);
+  const footer = footerText(health, notes);
   const title = `job-radar: ${plural(digest.postings.length)}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>
