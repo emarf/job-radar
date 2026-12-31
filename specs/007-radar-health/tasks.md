@@ -162,11 +162,11 @@ Edge cases: the first run after the feature ships, a store that fails after the 
 **Closes**: D4 (dropped companies, same problems as the line), D9, D10, D11, D12, D13, D14, D16 (error text only in the
 terminal).
 
-- [ ] T007 [US2] Write the reads in `src/query/health-report.ts` (any load, last good load, dropped companies, load
+- [x] T007 [US2] Write the reads in `src/query/health-report.ts` (any load, last good load, dropped companies, load
       times), with tests in `src/query/health-report.test.ts`
-- [ ] T008 [US2] Write `registerHealthCommands(program, deps)` in `src/app/health-commands.ts`, register it in
+- [x] T008 [US2] Write `registerHealthCommands(program, deps)` in `src/app/health-commands.ts`, register it in
       `src/app/cli.ts`, with tests in `src/app/health-commands.test.ts`
-- [ ] T009 [US2] Describe `radar health` and the health line in `README.md` and `docs/BRIEF.md`
+- [x] T009 [US2] Describe `radar health` and the health line in `README.md` and `docs/BRIEF.md`
 
 **Rules**:
 

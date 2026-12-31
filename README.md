@@ -61,6 +61,7 @@ pnpm radar match                    # score open postings against the target rol
 pnpm radar new --sort score         # new postings, best match first
 pnpm radar label 1734 fit            # your verdict on a posting (fit or no)
 pnpm radar eval                     # how well the ranking puts your fits first
+pnpm radar health                   # which companies are broken or silent, filter drops, load times
 pnpm radar check                    # check new postings against your experience (Claude Code)
 pnpm radar check label              # label about 30 fresh postings for the check
 pnpm radar check eval               # does the check agree with your labels?
@@ -112,6 +113,30 @@ and prints a message. The exit code is 1. A manual fetch sends no alert.
 
 Checks by hand (they need a real Mac, so tests do not cover them): see
 [quickstart.md](specs/001-apply-early/quickstart.md).
+
+## Health of the companies
+
+A company can stop giving postings without a clear sign. The hourly Telegram message has one health line, only when
+something is broken:
+
+- A company is **failing** when it had no good load for 24 hours and has at least 3 errors since the last good load. A
+  good load is a load without an error.
+- A company is **silent** when it had 5 or more open postings and now has 0 for 24 hours.
+
+The line names each problem once a day, for 7 days. After that, only `radar health` shows it.
+
+`pnpm radar health` prints:
+
+- the age of the last good load;
+- failing and silent companies, with the text of the last error;
+- companies whose last load failed;
+- companies with no open postings, or no new posting for 30 days;
+- companies that discovery dropped in the last 30 days;
+- how many postings of the last 7 days each filter dropped, by the verdicts of today;
+- the 5 companies with the slowest loads of the last 7 days.
+
+The command only reads. It sends nothing, and it does not count as a shown line. It exits with 0 when it prints the
+report, also with problems. It exits with 1 when it cannot read the database.
 
 ## Fit by experience
 
