@@ -90,7 +90,7 @@ company recovers and breaks again, a company comes back.
 **Shared name**: `planHealthLine(problems, state, now, telegramOn)` returns `{ line: string | null, ifShown:
 HealthState, ifNotShown: HealthState }`.
 
-- [ ] T003 [US1] Write `planHealthLine` in `src/alert/health-line.ts`, with tests in `src/alert/health-line.test.ts`
+- [x] T003 [US1] Write `planHealthLine` in `src/alert/health-line.ts`, with tests in `src/alert/health-line.test.ts`
 
 **Rules**:
 
