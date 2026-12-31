@@ -2407,6 +2407,16 @@ describe('health line in the scheduled run', () => {
   it('D7: without Telegram each list file has the line and the 7 days do not start', async () => {
     const env = { TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '' };
     await twoErrors('Beta');
+    // shown 1 hour before: with Telegram on, the line would not be due
+    const shown = new Date(T0.getTime() + 24 * H).toISOString();
+    const health = {
+      lastShownAt: shown,
+      firstShown: { [`${await companyId('Beta')}:failing`]: shown },
+    };
+    writeFileSync(
+      join(dir, 'state.json'),
+      JSON.stringify({ ...state(), health }),
+    );
     for (const [h, titles] of [
       [25, ['Base 0.1', 'A 0.9']],
       [26, ['Base 0.1', 'A 0.9', 'B 0.8']],
@@ -2418,7 +2428,17 @@ describe('health line in the scheduled run', () => {
     expect(listFiles()).toHaveLength(2);
     for (const file of listFiles())
       expect(file).toContain('health: 1 problem.');
-    expect(state().health).toEqual({ firstShown: {} });
+    expect(state().health).toEqual(health);
+  });
+
+  it('D5: the line state holds the start of the run, not the time of the send', async () => {
+    await twoErrors('Beta');
+    later(25);
+    let calls = 0;
+    await runH({ now: () => new Date(now.getTime() + calls++ * 60_000) });
+    expect(healthLines()).toHaveLength(1);
+    expect(calls).toBeGreaterThan(1);
+    expect(state().health.lastShownAt).toBe(now.toISOString());
   });
 
   it('S1.12: all companies fail: no line; then only one fails and the line names only it', async () => {
