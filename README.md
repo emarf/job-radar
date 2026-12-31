@@ -123,12 +123,16 @@ something is broken:
   good load is a load without an error.
 - A company is **silent** when it had 5 or more open postings and now has 0 for 24 hours.
 
-The line names each problem once a day, for 7 days. After that, only `radar health` shows it.
+The line comes when a new problem appears, and then once a day while a problem lasts. Each line covers all problems
+that are not older than 7 days, so a new problem also brings the older ones. The 7 days of a problem start with the
+first line that Telegram accepted. When there are too many problems for one line, it names some of them and gives the
+count of the others (`and K more`). After 7 days, only `radar health` shows a problem. Without Telegram, the 7 days do
+not start, and each list file has the line.
 
 `pnpm radar health` prints:
 
 - the age of the last good load;
-- failing and silent companies, with the text of the last error;
+- failing and silent companies, and the text of the last error of each failing company;
 - companies whose last load failed;
 - companies with no open postings, or no new posting for 30 days;
 - companies that discovery dropped in the last 30 days;
