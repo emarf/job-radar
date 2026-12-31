@@ -107,6 +107,7 @@ Each scenario ends with a scheduled run. The load of that run counts.
   In the first run after it, D1 and D5 decide as usual.
 - **The line state is missing or damaged**: the line is due, and the 7 days of each problem start again.
 - **The run stops between send and store**: the next run sends the line again.
+- **The first run after this feature ships**: one line shows all problems, and the 7 days of each start.
 - **Two runs near the same time**: the run lock lets only one work. The other changes no line state.
 - **`radar fetch` by hand**: its loads count. It sends nothing and changes no line state.
 
@@ -160,6 +161,7 @@ counted from the first shown line that named it.** **NEW**, except the 7 days:
 - Each run removes ended problems from the state. No message says that a company works again.
 - An expired problem stays in the state until it ends, so it never starts again by itself.
 - A new kind (silent to failing), or a problem that ended and came back, is a new problem with new 7 days.
+- Run times shift a little, so a problem can get 8 lines and not 7. This is accepted.
 
 _Why_: a company that really stopped hiring would give a line each day, and a line that is often useless loses its
 reader. Runs do not start at the exact second, so a full 24 hours would often move the line one hour. _Rejected_: a line
@@ -167,7 +169,7 @@ each day without an end. A daily time per problem, which gives several lines a d
 
 **D6 (NEW). Only a line that Telegram accepted counts as shown.** Else the next run tries again. macOS does not count,
 because it does not show the line.
-_Why_: a failed message must not lose a problem.
+_Why_: a failed message must not lose a problem. _Rejected_: one try per day.
 
 **D7 (Raman). The line is in the usual hourly message, never in its own.** **NEW**:
 
@@ -179,8 +181,8 @@ _Why_: a failed message must not lose a problem.
 - It has at most 600 characters, as the footer now. New problems come first, then the order is by name. Problems
   behind "and N more" count as shown. A long digest loses posting lines, never the health line.
 
-_Why_: with the summary off, he wants fewer messages. _Test_: one per point, 60 problems with long
-names that expire together.
+_Why_: with the summary off, he wants fewer messages. _Rejected_: a separate message then. _Test_: one per point, 60
+problems with long names that expire together.
 
 **D8 (default). The line replaces the `Failing:` footer.** Other footer lines stay.
 
@@ -188,7 +190,7 @@ names that expire together.
   7 days, the message has only the count ("1 failed").
 - **Gained**: names on days with no digest, silent companies, start times.
 
-_Why_: two lines with different rules would confuse. _Test_: 3 errors in 3 hours give no name.
+_Why_: two lines with different rules would confuse. _Rejected_: keep both. _Test_: 3 errors in 3 hours give no name.
 
 **D9 (default). The filter counts are the present verdicts of the last 7 days.** **NEW**: set and groups are those of
 the hourly summary (spec 004, D5), so without first loads and postings over the age limit.
@@ -198,8 +200,8 @@ once, as the new one. The groups add up to the total.
 
 **D10 (NEW). The lists are complete, and outside text is cleaned.** The last error is one line of at most 120
 characters. Names and errors lose their control characters.
-_Why_: he wants to see everything, and an error can hold a stranger's text. _Test_: a list of 50, a name and an
-error with line breaks and terminal codes.
+_Why_: he wants to see everything, and an error can hold a stranger's text. _Rejected_: 20 rows per list. _Test_: a
+list of 50, a name and an error with line breaks and terminal codes.
 
 **D11 (default). Load times come from stored data.** **NEW**: median and longest good load of the last 7 days, for the
 5 companies with the highest median. A fixed remark names sleep. A load that ends before it starts is left out.
@@ -220,20 +222,23 @@ not help while the Mac is off. _Test_: only failed loads.
 - Database down: only `The database is not reachable. Start it with pnpm run db:up.`, exit code 1
 - Another read error: only `The health data cannot be read.`, exit code 1
 
-_Why_: code 1 for a problem would look like a broken command, and no script needs it. _Test_: one per case.
+_Why_: code 1 for a problem would look like a broken command. _Rejected_: code 1 for problems. No script needs it.
+_Test_: one per case.
 
 **D14 (NEW). The command only reads.** It takes no lock, sends nothing, and does not count as "shown".
-_Why_: he can run it at any time, also during a run.
+_Why_: he can run it at any time, also during a run. _Rejected_: mark problems as seen. That would hide the
+daily line.
 
 **D15 (NEW). A failed health step never fails the run.** The message goes out without the line, the line state does
 not change, and the run log gets a fixed text.
-_Why_: the postings matter more. _Test_: a health query that throws, with and without a digest.
+_Why_: the postings matter more. _Rejected_: a whole-run failure, as today for the footer. _Test_: a health query that
+throws, with and without a digest.
 
 **D16 (NEW). Where the output can go.** Names, counts and times go only to the terminal, Raman's Telegram chat and the
 local list file. Error text goes to the terminal only. The line state keeps the database number of a company, not the
 name. The repository and pull requests hold invented companies only.
-_Why_: the list shows whom Raman watches. Telegram gets such names now. _Test_: Telegram text, list file
-and line state hold no error text.
+_Why_: the list shows whom Raman watches. Telegram gets such names now. _Rejected_: no names. He would need the Mac to
+learn them. _Test_: Telegram text, list file and line state hold no error text.
 
 ## Requirements _(mandatory)_
 
