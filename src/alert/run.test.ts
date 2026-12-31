@@ -2223,6 +2223,22 @@ describe('health line in the scheduled run', () => {
     });
   });
 
+  it('S1.2: from 5 open postings to 0 for 24 hours: the line names a silent company', async () => {
+    failBoards.delete('beta');
+    boards.beta = [1, 2, 3, 4, 5].map((n) => `Job${n} 0.1`);
+    later(1);
+    await runH();
+    boards.beta = [];
+    later(2);
+    await runH();
+    expect(healthLines()).toEqual([]);
+    later(26);
+    expect(await runH()).toEqual({ result: 'nothing-new' });
+    expect(lines()[1]).toBe(
+      `health: 1 problem. Beta: 0 open postings since ${stamp(new Date(T0.getTime() + 2 * H))}, 5 before. More: radar health`,
+    );
+  });
+
   it.each([
     ['2 errors', 1, 25],
     ['a good load 23 hours ago', 2, 23],

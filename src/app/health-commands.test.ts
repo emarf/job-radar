@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import { Command } from 'commander';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { planHealthLine } from '../alert/health-line.ts';
 import { connect } from '../db.ts';
 import { listCompanyHealth, problemsOf } from '../query/health.ts';
 import { registerHealthCommands, type HealthDeps } from './health-commands.ts';
@@ -19,18 +20,14 @@ import { registerHealthCommands, type HealthDeps } from './health-commands.ts';
 // local times: the report prints local time
 const NOW = new Date(2026, 11, 31, 15, 20);
 const dec = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m);
+const TABLES = ['companies', 'postings', 'fetch_runs', 'discovered_companies'];
 
 let db: pg.Client;
 beforeEach(async () => {
   db = await connect();
   await db.query('BEGIN');
   // empty copies: other rows of the test database must not show up
-  for (const t of [
-    'companies',
-    'postings',
-    'fetch_runs',
-    'discovered_companies',
-  ])
+  for (const t of TABLES)
     await db.query(`CREATE TEMP TABLE ${t} (LIKE public.${t} INCLUDING ALL)`);
   await db.query('SET LOCAL search_path TO pg_temp, public');
 });
@@ -203,6 +200,17 @@ LOAD TIMES: good loads of the last 7 days, 5 slowest companies
 
 See also: radar schedule status`;
 
+// each row version of the temp tables: an insert, update or delete changes the list
+async function rowVersions() {
+  const all = [];
+  for (const t of TABLES)
+    all.push(
+      (await db.query(`SELECT ctid::text, xmin::text FROM ${t} ORDER BY ctid`))
+        .rows,
+    );
+  return all;
+}
+
 describe('radar health', () => {
   it('prints the report of the spec example (S2.1)', async () => {
     await example();
@@ -216,19 +224,25 @@ describe('radar health', () => {
     await example();
     const request = vi.fn();
     vi.stubGlobal('fetch', request);
-    // Postgres now rejects each write until the rollback
+    const before = await rowVersions();
+    // Postgres now rejects a write to a permanent table, but not to a temp table: compare those
     await db.query('SET LOCAL transaction_read_only = on');
     expect((await health()).text).toBe(EXAMPLE);
+    expect(await rowVersions()).toEqual(before);
     expect(request).not.toHaveBeenCalled();
   });
 
   it('names the same problems as the line does (D4)', async () => {
     await example();
-    const names = problemsOf(await listCompanyHealth(db, NOW)).map(
-      (p) => p.name,
-    );
+    const problems = problemsOf(await listCompanyHealth(db, NOW));
+    const { line } = planHealthLine(problems, { firstShown: {} }, NOW, true);
+    const inLine = line!
+      .replace(' More: radar health', '')
+      .match(/(?<=\. )[^.:]+(?=: )/g)!;
     const block = (await health()).text.split('\n\n')[1].split('\n').slice(1);
-    expect(block.map((l) => l.trim().split(/ {2,}/)[0])).toEqual(names);
+    const inCommand = block.map((l) => l.trim().split(/ {2,}/)[0]);
+    expect(inLine).toHaveLength(2);
+    expect(inCommand.sort()).toEqual(inLine.sort());
   });
 
   it('says that the data is old, not that all is well (S2.2)', async () => {
