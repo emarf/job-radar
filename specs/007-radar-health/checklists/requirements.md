@@ -33,5 +33,4 @@
 
 - As in specs 001 to 006, the spec names project files, commands and launchd, because the task asks for decisions about
   them. The items about implementation details pass with this exception.
-- Two points wait for Raman at the spec gate, with the defaults and the NEW decisions: the daily line has no last day
-  (D5), and a failing company is named after 24 hours and not after about 3 hours (D8).
+- Raman approved the spec on 2026-12-31 with one change: the line names one problem for 7 days (D5). No point is open.

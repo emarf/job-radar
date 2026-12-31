@@ -2,20 +2,23 @@
 
 **Feature Branch**: `spec/007-radar-health` | **Created**: 2026-12-31 | **Input**: the grill on 2026-12-31
 
-**Status**: Draft, reviewed, waits for the spec gate
+**Status**: Approved by Raman on 2026-12-31 (spec gate)
 
 ## Summary
 
-Raman does not see when a company stops giving postings. An empty board counts as "ok", only a digest names failing
-companies, and nobody tells him about dropped ones.
+Raman does not see when a company stops giving postings. An empty board counts as "ok", and only a digest names failing
+companies.
 
 The new command `radar health` shows companies that fail or are silent for too long, the drops of each filter step,
-and the load times. The hourly Telegram message gets one health line, only when something is broken. There is no dashboard and no constant database monitoring.
+and the load times. The hourly Telegram message gets one health line, only when something is broken. It names one
+problem for 7 days. There is no dashboard and no constant database monitoring.
 
-- **Load**: one try to read a company's board, one row in `fetch_runs`. Its time is its start time. A **good load**
-  has no error, but the board can be empty.
+- **Load**: one try to read a company's board, one row in `fetch_runs`. Its time is its start time. The row is written
+  only when the load ends, so no rule sees a load that still runs or was stopped. A **good load** has no error, but the
+  board can be empty.
 - **Problem**: a **failing** (D1) or **silent** (D2) company.
 - **Shown**: Telegram accepted a message with the health line.
+- **Expired**: a problem whose first shown line is 7 days old or more (D5).
 
 The command (all companies are invented):
 
@@ -61,8 +64,7 @@ companies: 118 ok, 1 failed
 
 ## User Scenarios & Testing _(mandatory)_
 
-Tests use fakes, a fixed clock, a temporary state folder and the test database. They write old load rows directly,
-because a load takes its times from the real clock.
+Tests use fakes, a fixed clock, a temporary state folder and the test database. They write old load rows directly.
 
 ### User Story 1 - Telegram tells me that a company is broken (Priority: P1)
 
@@ -74,15 +76,20 @@ Each scenario ends with a scheduled run. The load of that run counts.
 4. Line shown at 10:00, and the problem lasts: the next line comes at 10:00 the next day.
 5. A shown at 10:00, and B appears at 16:00: the 16:00 line names B and A. The next line comes at 16:00 the next day.
 6. The Telegram send of a due line fails: the next message has the line, also when macOS delivered the digest.
-7. Raman removes a company with a shown problem: no message says that the problem ended. After a run without it, he
-   adds it again the same day, and the problem is still there: a line comes at once.
+7. Raman removes a company with a shown problem: no message says that it ended. After a run without it, he adds it again
+   the same day with the same problem: a line comes at once.
 8. A due line and a digest: the line is the first footer line, and there is no `Failing:` footer.
+9. A problem first shown at 10:00 lasts: 7 lines come, one a day. From 10:00 on day 8, only the command shows it.
+10. A is expired and B appears: the line has `1 problem` and names only B.
+11. A is silent and expired, then becomes failing, or works again and then breaks again: a line at once, new 7 days.
+12. All companies fail for 25 hours: no line. In the next run only A fails: the line names only A.
 
 ### User Story 2 - I look at the state of the radar (Priority: P1)
 
 1. With the data of the example, `radar health` prints these sections in this order.
 2. Last good load 3 days ago: it says that the data is old, not `No problems found.`
 3. With any data: no table and no state file changes, and no request goes out.
+4. All companies failed in the last run: the command lists all of them.
 
 ### Edge Cases
 
@@ -96,21 +103,22 @@ Each scenario ends with a scheduled run. The load of that run counts.
 - **A repost with a new number**: one new and one closed, so the open count stays right.
 - **The computer was off for two days**: the hours count. But a silent company needs a good load after them, and a
   failing company needs 3 errors in total.
-- **All companies fail in one run**: a whole-run failure (spec 001, D11), with no line and no change of the line
-  state.
-- **The line state is missing or damaged, or the run stops between send and store**: the line is due. The cost is one
-  extra line.
-- **The first run after this feature ships**: one line shows all problems.
+- **All companies fail in one run**: a whole-run failure (spec 001, D11), with no line and no change of the line state.
+  In the first run after it, D1 and D5 decide as usual.
+- **The line state is missing or damaged**: the line is due, and the 7 days of each problem start again.
+- **The run stops between send and store**: the next run sends the line again.
 - **Two runs near the same time**: the run lock lets only one work. The other changes no line state.
 - **`radar fetch` by hand**: its loads count. It sends nothing and changes no line state.
 
 ## Decisions
 
 All are dated 2026-12-31. "Raman" marks his answers, "default" an orchestrator default from the grill, **NEW** what
-this spec adds. He checks the rest at the spec gate. _Test_ lists only what the scenarios do not cover.
+this spec adds. He approved all at the spec gate, with one change: the 7 days in D5. _Test_ lists only what the scenarios
+do not cover.
 
 **D1 (default). A company is failing when it had no good load for 24 hours and has at least 3 errors since the last
-good load.** **NEW**: without any good load, the 24 hours start at its first load.
+good load.** **NEW**: without any good load, the 24 hours start at its first load. Errors of a whole-run failure
+count for each company.
 _Why_: the errors prove that the radar tried. _Rejected_: 3 errors in a row, as today. It reports outages that end
 without help. _Test_: no good load.
 
@@ -119,12 +127,13 @@ rule for a company with 0 open postings:
 
 - The start is the last load that closed a posting.
 - "Had" is the highest open count in the 7 days before the start, including the count when they began. The open count
-  after a load is the sum of new minus closed postings of all loads up to it.
+  after a load is the sum of new minus closed postings of all loads up to it. The stored "new" count includes postings
+  that came back, so each adds 1.
 - "For 24 hours" means that a good load 24 hours or more after the start found 0.
 
 _Why_: all of this is stored. The 7 days catch a break in two steps (40, 3, 0), but not a company that slowly fills
-its last jobs. _Rejected_: the highest count ever. A company that stops hiring would give a line every day. _Test_: 40
-to 3 to 0 in one day, 5 to 0 with one posting closed every 10 days.
+its last jobs. _Rejected_: the highest count ever. It would report each company that slowly stops hiring. _Test_: 40
+to 3 to 0 in one day, 5 to 0 with one posting closed every 10 days, a posting that closes and comes back.
 
 **D3 (Raman). Other silent companies are in the command only.** A partial drop (40 to 5) gives no alert (default) and
 is not listed (**NEW**).
@@ -132,26 +141,33 @@ _Why_: these are often normal, and a line that is often wrong loses its reader. 
 
 **D4 (NEW). The line and the command use one rule set for active companies.** Each company has one entry. The first
 match wins: failing, silent, last load failed, no open postings, no posting first seen in 30 days. The command also
-names automatically dropped companies (default), **NEW**: of the last 30 days, if still not active.
+names automatically dropped companies (default), **NEW**: of the last 30 days, if still not active. An active company
+without a finished load is in no list.
 _Why_: two rule sets would disagree one day. _Rejected_: a company in each list that fits, which repeats one fact.
-_Test_: the same problems in line and command, a company that fits three lists, a dropped company that Raman added again.
+_Test_: the same problems in line and command when none is expired, a company that fits three lists, a dropped company
+that Raman added again, a company without a load.
 
-**D5 (Raman). The line comes when a problem appears, then once a day while it lasts.** **NEW**:
+**D5 (Raman). The line comes when a problem appears, then once a day while it lasts. It names one problem for 7 days,
+counted from the first shown line that named it.** **NEW**, except the 7 days:
 
-- The line state, in `state.json`, is the time of the last shown line and its problems (company and kind). Silent to
-  failing is a new problem.
-- The line is due when a current problem is not in the state, or when the last shown line is 23 hours 30 minutes old
-  or more. A time in the future counts as old.
-- A line covers all current problems, so they share one daily time.
+- The line state, in `state.json`, keeps the time of the last shown line, and of the first one for each problem
+  (company and kind).
+- These times and "now" in each comparison are the start of the run, not the time of the send.
+- The line does not name or count an expired problem. The command still shows it.
+- The line is due when a problem is not in the state. It is also due when a problem is not expired and the last shown
+  line is 23 hours 30 minutes old or more, or in the future.
+- A line covers all problems that are not expired, so they share one daily time.
 - Each run removes ended problems from the state. No message says that a company works again.
-- There is no last day. The line stops when the company recovers or is not active.
+- An expired problem stays in the state until it ends, so it never starts again by itself.
+- A new kind (silent to failing), or a problem that ended and came back, is a new problem with new 7 days.
 
-_Why_: runs do not start at the exact second, so a full 24 hours would often move the line one hour. _Rejected_: a
-daily time per problem, which gives several lines a day. _Test_: a damaged state.
+_Why_: a company that really stopped hiring would give a line each day, and a line that is often useless loses its
+reader. Runs do not start at the exact second, so a full 24 hours would often move the line one hour. _Rejected_: a line
+each day without an end. A daily time per problem, which gives several lines a day. _Test_: a damaged state, a slow send.
 
 **D6 (NEW). Only a line that Telegram accepted counts as shown.** Else the next run tries again. macOS does not count,
 because it does not show the line.
-_Why_: a failed message must not lose a problem. _Rejected_: one try per day.
+_Why_: a failed message must not lose a problem.
 
 **D7 (Raman). The line is in the usual hourly message, never in its own.** **NEW**:
 
@@ -159,20 +175,20 @@ _Why_: a failed message must not lose a problem. _Rejected_: one try per day.
 - With nothing new, it is the second line.
 - When no message goes out (for example `HOURLY_SUMMARY` is off and nothing is new), a due line waits for the next
   one.
-- Without Telegram, the line is always due, so each list file has it.
+- Without Telegram, no line is shown. So the 7 days do not start, the line is always due, and each list file has it.
 - It has at most 600 characters, as the footer now. New problems come first, then the order is by name. Problems
   behind "and N more" count as shown. A long digest loses posting lines, never the health line.
 
-_Why_: with the summary off, he wants fewer messages. _Rejected_: a separate message then. _Test_: one
-per point, 60 problems with long names.
+_Why_: with the summary off, he wants fewer messages. _Test_: one per point, 60 problems with long
+names that expire together.
 
 **D8 (default). The line replaces the `Failing:` footer.** Other footer lines stay.
 
-- **Lost**: the name of a failing company after about 3 hours, and in every digest. In the first 24 hours, the message
-  has only the count ("1 failed").
+- **Lost**: the name of a failing company after about 3 hours, and in every digest. In the first 24 hours and after the
+  7 days, the message has only the count ("1 failed").
 - **Gained**: names on days with no digest, silent companies, start times.
 
-_Why_: two lines with different rules would confuse. _Rejected_: keep both. _Test_: 3 errors in 3 hours give no name.
+_Why_: two lines with different rules would confuse. _Test_: 3 errors in 3 hours give no name.
 
 **D9 (default). The filter counts are the present verdicts of the last 7 days.** **NEW**: set and groups are those of
 the hourly summary (spec 004, D5), so without first loads and postings over the age limit.
@@ -182,8 +198,8 @@ once, as the new one. The groups add up to the total.
 
 **D10 (NEW). The lists are complete, and outside text is cleaned.** The last error is one line of at most 120
 characters. Names and errors lose their control characters.
-_Why_: he wants to see everything, and an error can hold a stranger's text. _Rejected_: 20 rows per list. _Test_: a
-list of 50, a name and an error with line breaks and terminal codes.
+_Why_: he wants to see everything, and an error can hold a stranger's text. _Test_: a list of 50, a name and an
+error with line breaks and terminal codes.
 
 **D11 (default). Load times come from stored data.** **NEW**: median and longest good load of the last 7 days, for the
 5 companies with the highest median. A fixed remark names sleep. A load that ends before it starts is left out.
@@ -204,31 +220,28 @@ not help while the Mac is off. _Test_: only failed loads.
 - Database down: only `The database is not reachable. Start it with pnpm run db:up.`, exit code 1
 - Another read error: only `The health data cannot be read.`, exit code 1
 
-_Why_: code 1 for a problem would look like a broken command. _Rejected_: code 1 for problems. No script needs it.
-_Test_: one per case.
+_Why_: code 1 for a problem would look like a broken command, and no script needs it. _Test_: one per case.
 
 **D14 (NEW). The command only reads.** It takes no lock, sends nothing, and does not count as "shown".
-_Why_: he can run it at any time, also during a run. _Rejected_: mark problems as seen. That would hide the
-daily line.
+_Why_: he can run it at any time, also during a run.
 
 **D15 (NEW). A failed health step never fails the run.** The message goes out without the line, the line state does
 not change, and the run log gets a fixed text.
-_Why_: the postings matter more. _Rejected_: a whole-run failure, as today for the footer. _Test_: a health query that
-throws, with and without a digest.
+_Why_: the postings matter more. _Test_: a health query that throws, with and without a digest.
 
 **D16 (NEW). Where the output can go.** Names, counts and times go only to the terminal, Raman's Telegram chat and the
 local list file. Error text goes to the terminal only. The line state keeps the database number of a company, not the
 name. The repository and pull requests hold invented companies only.
-_Why_: the list shows whom Raman watches. Telegram gets such names now. _Rejected_: no names. He would need the Mac to
-learn them. _Test_: Telegram text, list file and line state hold no error text.
+_Why_: the list shows whom Raman watches. Telegram gets such names now. _Test_: Telegram text, list file
+and line state hold no error text.
 
 ## Requirements _(mandatory)_
 
 - **FR-001**: The feature MUST follow D1 to D16, with no migration.
 - **FR-002**: A run MUST find the problems after its loads and the automatic drop, and before the send.
 - **FR-003**: The line MUST be `health: <N> problem(s). <entry>. <entry>. More: radar health`, with `and <K> more.`
-  before `More:` when entries are cut. N counts all problems. The word is `problem` for 1, else `problems`. The
-  entries are:
+  before `More:` when entries are cut. N counts all problems that are not expired. The word is
+  `problem` for 1, else `problems`. The entries are:
   - `<company>: no good load since <time> (<E> errors)`
   - `<company>: no good load yet, first try <time> (<E> errors)`
   - `<company>: 0 open postings since <time>, <H> before`
@@ -236,11 +249,11 @@ learn them. _Test_: Telegram text, list file and line state hold no error text.
 
 ## Changes to Earlier Specs
 
-These get a dated line after the spec gate.
+Each has a dated line of 2026-12-31.
 
-- **Spec 001, D6, D11, FR-003, FR-007, FR-015, story 3, footer edge cases**: the health line replaces the footer.
+- **Spec 001, D6, D7, D11, FR-003, FR-007, FR-015, story 3, footer edge cases**: the health line replaces the footer.
 - **Spec 002, D10, D11, edge cases "ATS outage" and "dropped company"**: the same. An outage names a company after 24
-  hours.
+  hours, for 7 days.
 - **Spec 004, D8, FR-003, FR-004, story 1 scenario 16, edge case "summary text"**: a message with nothing new can have
   the health line, with company names.
 - **Spec 004, FR-002, SC-006**: the list file, and the digest with the summary off, change by D8 only.
@@ -257,13 +270,11 @@ All principles and "What Must Not Change" hold. IV needs no amendment: the foote
 
 ## Success Criteria _(mandatory)_
 
-- **SC-001**: In a test of 72 hourly runs with one lasting problem, exactly 3 messages have the line.
-- **SC-002**: With no problem, a message is as before, without a `Failing:` footer (test).
-- **SC-003**: Raman can say from the output alone what is broken and since when. No test proves this. He checks it
-  once.
+- **SC-001**: With one lasting problem, exactly 3 messages of 72 hourly runs have the line, and exactly 7 of 240 (test).
+- **SC-002**: With no problem, or only expired ones, a message is as before, without a `Failing:` footer (test).
+- **SC-003**: Raman can say from the output alone what is broken and since when. He checks this once, by hand.
 
 ## Assumptions
 
 - No code removes load rows. After a change by hand to loads or postings, the start and "before" can be wrong.
-
 - About 100 to 200 companies are active, so complete lists stay readable. This number is not checked.

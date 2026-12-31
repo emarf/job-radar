@@ -99,6 +99,8 @@ gets nothing.
     companies that no digest showed yet, **When** a run with no digest candidate sends the summary, **Then** the
     message holds no footer line, **And** the "2 companies added" line waits for the next delivered digest (feature 2,
     B9; D8).
+    _2026-12-31, [spec 007](../007-radar-health/spec.md) D7, D8: the health line replaces the failing-company footer. When it is due, this message has it as the
+    second line._
 17. **Given** the count query fails with a database error and there is no digest candidate, **When** the run ends,
     **Then** nothing is sent, the run result is "nothing-new", no failure alert goes out, **And** the stored window
     end does not change (FR-009).
@@ -253,6 +255,7 @@ but it can say that it failed. Raman confirmed this reading at the spec gate on 
   with no stored report (D4).
 - **The summary text holds no company name, title, link or error text**: only fixed words, numbers, times and the fixed
   source names (FR-004).
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D7: a due health line is an exception. It holds company names, but no error text._
 
 ## Decisions
 
@@ -332,6 +335,8 @@ _2026-12-21, spec 005: the same shapes, with the line "not checked by experience
 "fit, hidden as applied"._
 _2026-12-28, [spec 006](../006-auto-check/spec.md) D9: when the switch is on, two more lines after "not checked by experience":
 "automatic check: <state>" and "waiting for your answer: <U>"._
+_2026-12-31, [spec 007](../007-radar-health/spec.md) D7, D8: the health line replaces the failing-company footer. When it is due, it is the second line of a
+summary-only message and the first footer line of a digest._
 
 **D9 (NEW). The summary goes to Telegram only, and only once.** A summary-only message that Telegram does not accept
 is dropped. The run result stays "nothing-new", no failure alert goes out, and the run state records the Telegram
@@ -386,6 +391,8 @@ feature 1._
   feature 1 D12.
 - **FR-002 (no macOS)**: A summary-only message MUST NOT reach the macOS notifier or write an HTML list file (D3). The
   macOS notification and the HTML list file of a digest MUST NOT change.
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D7, D8: the list file has the health line in place of the failing-company footer. The macOS notification
+  does not change._
 - **FR-003 (lines)**: The summary lines MUST be exactly these, in this order:
   - `companies: <N> ok, <M> failed`
   - `new postings: <T> (location <L>, role <R>, unclear <U>, fit <F>)`
@@ -402,11 +409,13 @@ feature 1._
   "role" when E > 0, and T = L + R + E + U + F (spec 005 D21)._
   _2026-12-28, [spec 006](../006-auto-check/spec.md) D9: when the switch is on, two more lines after "not checked by experience":
   "automatic check: <state>" and "waiting for your answer: <U>"._
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D7: with no digest candidate, a due health line comes after the first line._
 
 - **FR-004 (content)**: The summary MUST hold only fixed words, numbers, local times and the fixed source names. It MUST
   NOT hold a company name, a title, a link, Notion row text or error text. The hidden count H is allowed by constitution IV 2.2.0
   (OP2).
   _2026-12-21, spec 005: holds. Both additions are a number and fixed words._
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D7, D16: a due health line is an exception. It holds company names, counts and times, but no error text._
 - **FR-005 (counts)**: T, L, R, U and F MUST come from the set of D5, in the window of D4 (after the start, at or
   before the end), with T = L + R + U + F and H ≤ F. N and M MUST come from this
   run's fetch step (D6). The SQL that counts goes in `src/query` (constitution VII). It reads `role_reason` only to
@@ -621,6 +630,7 @@ Raman resolved all open points at the spec gate on 2026-12-21, with every recomm
   tests).
 - **SC-006**: With `HOURLY_SUMMARY=0`, the messages of every test of features 1 to 3 are the same as before this
   feature.
+  _2026-12-31, [spec 007](../007-radar-health/spec.md) D8: except the health line, which replaces the failing-company footer in a digest._
 
 ## Assumptions
 
