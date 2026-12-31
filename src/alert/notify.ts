@@ -7,7 +7,6 @@ import {
   scrubToken,
   telegramText,
   type Digest,
-  type FailingCompany,
   type SummaryInput,
 } from './text.ts';
 
@@ -188,16 +187,16 @@ async function sendAll(
 export function deliver(
   c: Channels,
   digest: Digest,
-  failing: FailingCompany[],
+  health: string | null, // spec 007-radar-health D7
   notes: string[] = [],
   summary?: SummaryInput, // spec 004-hourly-summary D8: Telegram text only
 ): Promise<DeliveryReport> {
   return sendAll(
     c,
     digest.now,
-    listFileHtml(digest, failing, notes),
+    listFileHtml(digest, health, notes),
     notificationText(digest),
-    telegramText(digest, failing, notes, summary),
+    telegramText(digest, health, notes, summary),
   );
 }
 
