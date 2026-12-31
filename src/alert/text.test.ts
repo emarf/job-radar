@@ -45,7 +45,7 @@ describe('telegramText', () => {
   it('is plain text: markup stays as it is, one line per posting', () => {
     const t = telegramText(
       digest([post({ title: '<b>Hi</b> *bold*\nline2\u202E' })]),
-      [],
+      null,
     );
     expect(t).toContain('<b>Hi</b> *bold* line2 ');
     expect(t.split('\n')).toHaveLength(2);
@@ -55,23 +55,23 @@ describe('telegramText', () => {
   it('matches the contract shape', () => {
     const t = telegramText(
       digest([post(), post({ score: null, publishedAt: null, url: 'x' })]),
-      [
-        { name: 'Acme', count: 3 },
-        { name: 'Beta', count: 5 },
-      ],
+      'health: 1 problem. More: radar health',
     );
     expect(t).toBe(
       [
         'job-radar: 2 new postings',
         '1. 0.742 · Senior Engineer · Acme · posted 2 hours ago · https://acme.example/1',
         '2. no score · Senior Engineer · Acme · first seen 1 hour ago · no link',
-        'Failing: Acme (3), Beta (5)',
+        'health: 1 problem. More: radar health',
       ].join('\n'),
     );
   });
 
   it('shows no link for javascript: URLs', () => {
-    const t = telegramText(digest([post({ url: 'javascript:alert(1)' })]), []);
+    const t = telegramText(
+      digest([post({ url: 'javascript:alert(1)' })]),
+      null,
+    );
     expect(t).toContain('no link');
     expect(t).not.toContain('javascript');
   });
@@ -79,7 +79,7 @@ describe('telegramText', () => {
   it('shows age 0 for a future published_at', () => {
     const t = telegramText(
       digest([post({ publishedAt: new Date('2026-12-19T00:00:00Z') })]),
-      [],
+      null,
     );
     expect(t).toContain('· posted today ·');
   });
@@ -92,30 +92,28 @@ describe('telegramText', () => {
         url: 'https://e.example/' + 'u'.repeat(100),
       }),
     );
-    const t = telegramText(digest(many), [{ name: 'Acme', count: 3 }]);
+    const t = telegramText(digest(many), 'health: x');
     expect(t.length).toBeLessThanOrEqual(4096);
-    expect(t).toMatch(/\nand \d+ more\nFailing: Acme \(3\)$/);
+    expect(t).toMatch(/\nand \d+ more\nhealth: x$/);
     expect(t).toContain('1. 0.742');
   });
 
-  it('a long footer ends with "and N more companies" and still fits', () => {
-    const failing = Array.from({ length: 200 }, (_, i) => ({
-      name: 'Company' + i,
-      count: 300 - i,
-    }));
+  // spec 007-radar-health D7
+  it('a long digest loses posting lines, never the health line', () => {
+    const health = 'h'.repeat(600);
     const many = Array.from({ length: 80 }, () =>
       post({ title: 'T'.repeat(120) }),
     );
-    const t = telegramText(digest(many), failing);
+    const t = telegramText(digest(many), health, ['1 company added']);
     expect(t.length).toBeLessThanOrEqual(4096);
-    expect(t).toMatch(/Failing: Company0 \(300\).*, and \d+ more companies$/);
+    expect(t.endsWith(`\n${health}\n1 company added`)).toBe(true);
   });
 
   it('shows a link over 120 chars whole, over 2048 as "no link"', () => {
     const ok = 'https://a.example/' + 'p'.repeat(300);
     const t = telegramText(
       digest([post({ url: ok }), post({ url: ok + 'p'.repeat(2000) })]),
-      [],
+      null,
     );
     const [, l1, l2] = t.split('\n');
     expect(l1.endsWith(' · ' + ok)).toBe(true);
@@ -125,20 +123,16 @@ describe('telegramText', () => {
   it('keeps a newline in a URL from starting a new line', () => {
     const t = telegramText(
       digest([post({ url: 'https://a.example/a\nb' })]),
-      [],
+      null,
     );
     expect(t.split('\n')).toHaveLength(2);
   });
 
-  it('worst case (2048-char links, many postings, long footer) fits and K is exact', () => {
+  it('worst case (2048-char links, many postings, long health line) fits and K is exact', () => {
     const url = 'https://a.example/' + 'p'.repeat(2048 - 18);
     expect(url).toHaveLength(2048);
     const many = Array.from({ length: 60 }, () => post({ url }));
-    const failing = Array.from({ length: 200 }, (_, i) => ({
-      name: 'Company' + i,
-      count: 1,
-    }));
-    const t = telegramText(digest(many), failing);
+    const t = telegramText(digest(many), 'h'.repeat(600));
     expect(t.length).toBeLessThanOrEqual(4096);
     const shown = t.split('\n').filter((l) => /^\d+\. /.test(l)).length;
     const k = Number(/\nand (\d+) more\n/.exec(t)![1]);
@@ -147,7 +141,7 @@ describe('telegramText', () => {
   });
 
   it('holds only FR-007 fields (SC-005)', () => {
-    const t = telegramText(digest([post()]), []);
+    const t = telegramText(digest([post()]), null);
     expect(t.split('\n')[1]).toMatch(
       /^1\. [\d.]+ · [^·]+ · [^·]+ · posted \d+ hours ago · \S+$/,
     );
@@ -199,7 +193,7 @@ describe('notificationText', () => {
 describe('listFileHtml', () => {
   it('shows the age in its cell', () => {
     const publishedAt = new Date('2026-12-13T12:00:00Z');
-    const h = listFileHtml(digest([post({ publishedAt })]), []);
+    const h = listFileHtml(digest([post({ publishedAt })]), null);
     expect(h).toContain('<td>posted 5 days ago</td>');
   });
 
@@ -213,7 +207,7 @@ describe('listFileHtml', () => {
         post({ url: 'javascript:alert(1)' }),
         post({ url: 'https://a.example/?q="x"&y=1' }),
       ]),
-      [],
+      null,
     );
     expect(h).not.toContain('<script');
     expect(h).not.toContain('<img');
@@ -225,7 +219,7 @@ describe('listFileHtml', () => {
 
   it('keeps the href whole, cuts only the label, escapes all five characters', () => {
     const url = 'https://a.example/' + 'p'.repeat(200) + "?a='1'&b=<2>";
-    const h = listFileHtml(digest([post({ url, title: `O'Neil "x"` })]), []);
+    const h = listFileHtml(digest([post({ url, title: `O'Neil "x"` })]), null);
     expect(h).toContain(
       `href="${url.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;')}"`,
     );
@@ -302,7 +296,7 @@ describe('discoveryNotes and the footer notes (spec 002-more-companies B9, FR-00
     ]);
     expect(discoveryNotes(undefined)).toEqual([]);
   });
-  it('puts the notes after the failing line, in telegram and html', () => {
+  it('puts the notes after the health line, in telegram and html', () => {
     const digest = {
       now: new Date(),
       postings: [
@@ -316,12 +310,12 @@ describe('discoveryNotes and the footer notes (spec 002-more-companies B9, FR-00
         },
       ],
     };
-    const failing = [{ name: 'Beta', count: 3 }];
-    expect(telegramText(digest, failing, ['2 companies added'])).toMatch(
-      /Failing: Beta \(3\)\n2 companies added$/,
+    const health = 'health: <b>';
+    expect(telegramText(digest, health, ['2 companies added'])).toMatch(
+      /health: <b>\n2 companies added$/,
     );
-    expect(listFileHtml(digest, [], ['2 companies added'])).toContain(
-      '<p>2 companies added</p>',
+    expect(listFileHtml(digest, health, ['2 companies added'])).toContain(
+      '<p>health: &lt;b&gt;</p>\n<p>2 companies added</p>',
     );
   });
 });
@@ -349,14 +343,16 @@ describe('applied note (spec 003-applied-filter B3, D11, FR-010)', () => {
   });
   const noted = post({ note: 'already applied 2026-11-14, Rejected' });
   it('ends the telegram line, the notification body and the html row', () => {
-    expect(telegramText(digest([noted]), [])).toContain(
+    expect(telegramText(digest([noted]), null)).toContain(
       'https://acme.example/1 · already applied 2026-11-14, Rejected',
     );
-    expect(telegramText(digest([post()]), [])).toMatch(/1\.[^\n]*example\/1$/m);
+    expect(telegramText(digest([post()]), null)).toMatch(
+      /1\.[^\n]*example\/1$/m,
+    );
     expect(notificationText(digest([noted])).body).toBe(
       'Senior Engineer · Acme · 0.742 · already applied 2026-11-14, Rejected',
     );
-    const h = listFileHtml(digest([post({ note: '<b>&' }), post()]), []);
+    const h = listFileHtml(digest([post({ note: '<b>&' }), post()]), null);
     expect(h).toContain('<th>Note</th>');
     expect(h).toContain('<td>&lt;b&gt;&amp;</td></tr>');
     expect(h).toContain('<td></td></tr>');
@@ -365,11 +361,11 @@ describe('applied note (spec 003-applied-filter B3, D11, FR-010)', () => {
     const many = Array.from({ length: 60 }, (_, i) =>
       post({ title: `Job ${i}`, note: 'already applied 2026-11-14, Rejected' }),
     );
-    const t = telegramText(digest(many), []);
+    const t = telegramText(digest(many), null);
     expect(t.length).toBeLessThanOrEqual(4096);
     expect(t).toMatch(/and \d+ more/);
   });
-  it('footer line after a failed read only, between failing and discovery', () => {
+  it('footer line after a failed read only, between health and discovery', () => {
     const failed = {
       at: 'x',
       result: 'failed' as const,
@@ -387,10 +383,8 @@ describe('applied note (spec 003-applied-filter B3, D11, FR-010)', () => {
       ...notionFooterNotes({ notion: failed }),
       ...discoveryNotes({ addedUnshown: 1, sources: {} }),
     ];
-    expect(
-      telegramText(digest([post()]), [{ name: 'Beta', count: 3 }], notes),
-    ).toMatch(
-      /Failing: Beta \(3\)\nNotion failed: applied postings not hidden\n1 company added$/,
+    expect(telegramText(digest([post()]), 'health: x', notes)).toMatch(
+      /health: x\nNotion failed: applied postings not hidden\n1 company added$/,
     );
   });
 });
@@ -428,6 +422,13 @@ describe('summaryOnlyText', () => {
         'discovery today: 2 added',
       ].join('\n'),
     );
+  });
+
+  // spec 007-radar-health D7
+  it('the health line is the second line', () => {
+    const lines = summaryOnlyText(sum(), at, 'health: x').split('\n');
+    expect(lines[1]).toBe('health: x');
+    expect(lines.toSpliced(1, 1).join('\n')).toBe(summaryOnlyText(sum(), at));
   });
 
   it('scenario 2: zero postings, no hidden line', () => {
@@ -513,14 +514,14 @@ describe('telegramText with a summary', () => {
   it('summary follows the footer after "summary since"', () => {
     const out = telegramText(
       digest([post()]),
-      [{ name: 'Beta', count: 3 }],
+      'health: x',
       [],
       sum({
         since: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
       }), // local midnight: same local day as the digest in every time zone
     );
     expect(out).toMatch(
-      /Failing: Beta \(3\)\nsummary since \d\d:\d\d\ncompanies: 118 ok, 2 failed\n/,
+      /health: x\nsummary since \d\d:\d\d\ncompanies: 118 ok, 2 failed\n/,
     );
     expect(out.endsWith('discovery today: 2 added')).toBe(true);
   });
@@ -532,17 +533,17 @@ describe('telegramText with a summary', () => {
         url: 'https://x.example/' + 'a'.repeat(300),
       }),
     );
-    const out = telegramText(digest(posts), [], [], sum());
+    const out = telegramText(digest(posts), null, [], sum());
     expect(out.length).toBeLessThanOrEqual(4096);
     expect(out).toMatch(/\nand \d+ more\n/);
     expect(out.endsWith(summaryLines(sum()).join('\n'))).toBe(true);
   });
 
   it('without a summary the text is the old one', () => {
-    expect(telegramText(digest([post()]), [], [])).toBe(
-      telegramText(digest([post()]), [], [], undefined),
+    expect(telegramText(digest([post()]), null, [])).toBe(
+      telegramText(digest([post()]), null, [], undefined),
     );
-    expect(telegramText(digest([post()]), [])).not.toContain('summary since');
+    expect(telegramText(digest([post()]), null)).not.toContain('summary since');
   });
 });
 
@@ -554,16 +555,16 @@ describe('the reason line', () => {
   it('goes under the posting line, after the applied note', () => {
     const lines = telegramText(
       digest([post({ fitReason: reason, note: 'already applied' })]),
-      [],
+      null,
     ).split('\n');
     expect(lines[1]).toMatch(/^1\. .*already applied$/);
     expect(lines[2]).toBe(`fits: ${reason}`);
   });
 
   it('is absent without a reason', () => {
-    expect(telegramText(digest([post({ fitReason: null })]), [])).not.toContain(
-      'fits:',
-    );
+    expect(
+      telegramText(digest([post({ fitReason: null })]), null),
+    ).not.toContain('fits:');
   });
 
   it.each([
@@ -573,7 +574,7 @@ describe('the reason line', () => {
     'the salary matches',
   ])('is not sent for "%s"', (bad) => {
     const d = digest([post({ fitReason: bad })]);
-    for (const out of [telegramText(d, []), listFileHtml(d, [])]) {
+    for (const out of [telegramText(d, null), listFileHtml(d, null)]) {
       expect(out).toContain('fits: reason not shown, see radar show');
       expect(out).not.toContain(bad);
     }
@@ -582,7 +583,7 @@ describe('the reason line', () => {
   it('is cleaned to one line of at most 120 characters', () => {
     const out = telegramText(
       digest([post({ fitReason: 'a\nb' + 'x'.repeat(200) })]),
-      [],
+      null,
     );
     const line = out.split('\n').at(-1)!;
     expect(line.startsWith('fits: a b')).toBe(true);
@@ -591,7 +592,7 @@ describe('the reason line', () => {
 
   it('is cut together with its posting line in a long digest', () => {
     const many = Array.from({ length: 80 }, () => fit);
-    const out = telegramText(digest(many), []);
+    const out = telegramText(digest(many), null);
     expect(out.length).toBeLessThanOrEqual(4096);
     const shown = out.split('\n').filter((l) => /^\d+\. /.test(l)).length;
     expect(out.split('\n').filter((l) => l.startsWith('fits:'))).toHaveLength(
@@ -603,7 +604,7 @@ describe('the reason line', () => {
   it('is in the Note column of the list file, escaped', () => {
     const html = listFileHtml(
       digest([post({ fitReason: '<b>React</b>', note: 'already applied' })]),
-      [],
+      null,
     );
     expect(html).toContain(
       '<td>already applied<br>fits: &lt;b&gt;React&lt;/b&gt;</td>',

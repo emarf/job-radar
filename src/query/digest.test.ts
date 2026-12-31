@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { connect } from '../db.ts';
-import { listDigestCandidates, listFailingCompanies } from './digest.ts';
+import { listDigestCandidates } from './digest.ts';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
 
@@ -256,63 +256,6 @@ describe('send only after the check', () => {
     await db.query('INSERT INTO check_record (first_check_at) VALUES (now())');
 
     expect(await titles()).toEqual(['fits']);
-  });
-});
-
-describe('listFailingCompanies', () => {
-  let t = 0;
-  async function run(companyId: number, status: 'ok' | 'error') {
-    t += 1;
-    await db.query(
-      `INSERT INTO fetch_runs (company_id, started_at, finished_at, status)
-       VALUES ($1, $2, $2, $3)`,
-      [companyId, new Date(Date.UTC(2026, 11, 1, 0, t)), status],
-    );
-  }
-
-  it('is absent with 2 failures and present with 3', async () => {
-    const c = await company('Acme');
-    await run(c, 'error');
-    await run(c, 'error');
-    expect(await listFailingCompanies(db)).toEqual([]);
-
-    await run(c, 'error');
-    expect(await listFailingCompanies(db)).toEqual([
-      { name: 'Acme', failures: 3 },
-    ]);
-  });
-
-  it('resets on an ok run and counts only errors after it', async () => {
-    const c = await company('Acme');
-    for (let i = 0; i < 4; i++) await run(c, 'error');
-    await run(c, 'ok');
-    await run(c, 'error');
-    await run(c, 'error');
-    expect(await listFailingCompanies(db)).toEqual([]);
-
-    await run(c, 'error');
-    expect(await listFailingCompanies(db)).toEqual([
-      { name: 'Acme', failures: 3 },
-    ]);
-  });
-
-  it('leaves out an inactive company', async () => {
-    const c = await company('Off', false);
-    for (let i = 0; i < 3; i++) await run(c, 'error');
-
-    expect(await listFailingCompanies(db)).toEqual([]);
-  });
-
-  it('counts manual runs (same table, same rows) and sorts most failures first', async () => {
-    const a = await company('A');
-    const b = await company('B');
-    for (let i = 0; i < 3; i++) await run(a, 'error');
-    for (let i = 0; i < 5; i++) await run(b, 'error');
-
-    expect(await listFailingCompanies(db)).toEqual([
-      { name: 'B', failures: 5 },
-      { name: 'A', failures: 3 },
-    ]);
   });
 });
 

@@ -121,12 +121,12 @@ marks.
 
 **Closes**: D6, D7 (place), D8, D15, D16 (message, list file, state), FR-002.
 
-- [ ] T004 [US1] In `src/alert/text.ts` and `src/alert/notify.ts`, replace the `failing` argument with the health line
+- [x] T004 [US1] In `src/alert/text.ts` and `src/alert/notify.ts`, replace the `failing` argument with the health line
       (`string | null`): the first footer line in the digest and the list file, and the second line of
       `summaryOnlyText`. The macOS notification does not change
-- [ ] T005 [US1] In `src/alert/run.ts`, call `listCompanyHealth` and `planHealthLine` after the loads and the automatic
+- [x] T005 [US1] In `src/alert/run.ts`, call `listCompanyHealth` and `planHealthLine` after the loads and the automatic
       drop, and store the next state after the send
-- [ ] T006 [US1] Remove `listFailingCompanies` and `FailingCompany` from `src/query/digest.ts` and
+- [x] T006 [US1] Remove `listFailingCompanies` and `FailingCompany` from `src/query/digest.ts` and
       `src/alert/text.ts`, with their tests
 
 **Rules**:

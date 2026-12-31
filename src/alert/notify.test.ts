@@ -218,7 +218,7 @@ describe('writeListFile', () => {
 describe('deliver (D12)', () => {
   it('both fine: both called, mac gets the list file', async () => {
     const c = chans();
-    const r = await deliver(c, digest, []);
+    const r = await deliver(c, digest, null);
     expect(r.anyDelivered).toBe(true);
     expect(r.telegram).toEqual({ ok: true, error: null });
     const argv = (c.runner as unknown as ReturnType<typeof vi.fn>).mock
@@ -230,11 +230,30 @@ describe('deliver (D12)', () => {
 
   it('notes go to the list file (spec 002-more-companies B9)', async () => {
     const c = chans();
-    await deliver(c, digest, [], ['2 companies added']);
+    await deliver(c, digest, null, ['2 companies added']);
     const argv = (c.runner as unknown as ReturnType<typeof vi.fn>).mock
       .calls[0]![1] as string[];
     const file = new URL(argv[argv.indexOf('-open') + 1]!).pathname;
     expect(readFileSync(file, 'utf8')).toContain('2 companies added');
+  });
+
+  // spec 007-radar-health D7
+  it('the health line goes to Telegram and the list file, not to the notification', async () => {
+    const c = chans();
+    await deliver(c, digest, 'health: 1 problem. More: radar health');
+    const argv = (c.runner as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0]![1] as string[];
+    const file = new URL(argv[argv.indexOf('-open') + 1]!).pathname;
+    expect(readFileSync(file, 'utf8')).toContain('<p>health: 1 problem.');
+    expect(argv.slice(0, argv.indexOf('-open')).join(' ')).not.toContain(
+      'health',
+    );
+    expect(
+      JSON.parse(
+        (c.fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1]
+          .body,
+      ).text,
+    ).toContain('\nhealth: 1 problem.');
   });
 
   // spec 004-hourly-summary D8: summary goes to Telegram only
@@ -249,7 +268,7 @@ describe('deliver (D12)', () => {
     };
     const run = async (s?: SummaryInput) => {
       const c = chans();
-      await deliver(c, digest, [], [], s);
+      await deliver(c, digest, null, [], s);
       const argv = (c.runner as unknown as ReturnType<typeof vi.fn>).mock
         .calls[0]![1] as string[];
       const file = new URL(argv[argv.indexOf('-open') + 1]!).pathname;
@@ -279,7 +298,7 @@ describe('deliver (D12)', () => {
         })) as unknown as FetchFn,
       }),
       digest,
-      [],
+      null,
     );
     expect(r.anyDelivered).toBe(true);
     expect(r.telegram!.ok).toBe(false);
@@ -289,7 +308,7 @@ describe('deliver (D12)', () => {
     const r = await deliver(
       chans({ runner: down as unknown as Runner }),
       digest,
-      [],
+      null,
     );
     expect(r.anyDelivered).toBe(true);
     expect(r.mac.ok).toBe(false);
@@ -305,7 +324,7 @@ describe('deliver (D12)', () => {
         fetchFn: to as unknown as FetchFn,
       }),
       digest,
-      [],
+      null,
     );
     expect(r.anyDelivered).toBe(false);
     expect(r.telegram!.error).toBe('telegram: timeout');
@@ -317,13 +336,13 @@ describe('deliver (D12)', () => {
       runner: (() => new Promise(() => {})) as unknown as Runner,
       fetchFn: f as unknown as FetchFn,
     });
-    void deliver(c, digest, []);
+    void deliver(c, digest, null);
     await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(1));
   });
 
   it('Telegram off: only Mac is called', async () => {
     const c = chans({ telegram: null });
-    const r = await deliver(c, digest, []);
+    const r = await deliver(c, digest, null);
     expect(c.fetchFn).not.toHaveBeenCalled();
     expect(r.telegram).toBeNull();
     expect(r.anyDelivered).toBe(true);
