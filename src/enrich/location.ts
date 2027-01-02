@@ -65,9 +65,6 @@ const IN_EUROPE =
 // "our customers are based in Europe" says nothing about the candidate
 const NOT_THE_CANDIDATE = /\b(customers?|clients?|offices?|investors?)\b/;
 const SENTENCE_END = /[.!?](?=\s)|[\n•]/;
-// a line break inside a sentence: after a comma or a joining word, or before a lower-case letter
-const HARD_WRAP =
-  /(?<=,|\b(?:in|within|from|or|and|the))[ \t\r]*\n[ \t]*|[ \t\r]*\n[ \t]*(?=\p{Ll})/gu;
 
 // abbreviations are matched case-sensitively on the original text: "est" is a French word
 const US_TIME_ZONE_ABBR = /\b(PST|PDT|EST|EDT|CST|CDT|MST|MDT)\b/;
@@ -235,10 +232,11 @@ function offersRemote(location: string): boolean {
   return options.length > 1 && options.some((o) => REMOTE_OPTION.test(o));
 }
 
-// The text in lower case, by sentence. The dots of "e.g.", "i.e." and "U.S." do not end one.
+// The text in lower case, by sentence. The dots of "e.g.", "i.e." and "U.S." do not end one,
+// but "U.S." before a capital letter does: that is read before the text is made lower case.
 function sentences(rawText: string): string[] {
   return rawText
-    .replace(HARD_WRAP, ' ')
+    .replace(/\b[Uu]\.[Ss]\.([Aa]\.)?(?=\s+\p{Lu})/gu, 'usa.')
     .toLowerCase()
     .replace(/\b(e\.g\.|i\.e\.)/g, '')
     .replace(/\bu\.s\.(a\.)?/g, 'usa')

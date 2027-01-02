@@ -192,14 +192,24 @@ describe('classifyLocation', () => {
         OPTION_OK,
       ],
       [
+        'US or Remote',
+        'You must be located in the U.S. to apply.',
+        ['drop', 'remote limited to usa'],
+      ],
+      [
         'Berlin or Remote',
-        'You must be based in Germany\nor anywhere in the\nEU.',
+        'Office staff must be based in Germany. Our customers are in the U.S. Remote staff can be based anywhere in Europe.',
+        OPTION_UNCLEAR,
+      ],
+      [
+        'Berlin or Remote',
+        'Our clients are in the U.S. You can work from anywhere in Europe.',
         OPTION_OK,
       ],
       [
         'Berlin or Remote',
-        'You must be based in\nGermany.',
-        ['drop', 'remote limited to germany'],
+        'Our clients are in the U.S.A. You can work from anywhere in Europe.',
+        OPTION_OK,
       ],
     ] as const)('%s, "%s"', (location, text, [verdict, reason]) => {
       expect(classifyLocation(location, remote, text)).toEqual({
