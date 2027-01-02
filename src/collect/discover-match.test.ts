@@ -60,6 +60,20 @@ describe('passesRules', () => {
     ).toBe(false);
   });
 
+  it.each([
+    ['Based in Europe', true],
+    ['', true],
+    ['Remote within Germany only', false],
+  ])('judges "Berlin or Remote" by its text: "%s"', (text, passes) => {
+    const item = {
+      title: 'Frontend Engineer',
+      location: 'Berlin or Remote',
+      remote: null,
+      text,
+    };
+    expect(passesRules(item, ['english'])).toBe(passes);
+  });
+
   it('passes a multi-role line', () => {
     const title = 'Senior Frontend Engineer / Android Engineer | Remote (EU)';
     expect(passesRules({ ...base, title, location: title }, ['english'])).toBe(

@@ -22,25 +22,50 @@ const EU = /\b(eu|europe|european union|emea|cet|cest)\b/;
 const REMOTE_WORD = /\bremote\b/;
 // Countries, regions and big cities that are not Poland. "Remote, Germany" usually means living in Germany.
 // shortcut: a list, not a geocoder; add names when `radar new --all` shows "no country or time zone" for one.
-const FOREIGN = word(
+const FOREIGN_NAMES =
   'united kingdom|uk|england|scotland|wales|ireland|germany|deutschland|france|spain|portugal|italy|netherlands|' +
-    'belgium|luxembourg|austria|switzerland|sweden|norway|denmark|finland|iceland|estonia|latvia|lithuania|' +
-    'czech republic|czechia|slovakia|hungary|romania|bulgaria|greece|croatia|serbia|slovenia|ukraine|belarus|' +
-    'moldova|georgia|armenia|macedonia|kosovo|albania|bosnia|montenegro|cyprus|malta|dubai|turkey|t[uü]rkiye|israel|uae|united arab emirates|saudi arabia|egypt|south africa|' +
-    'nigeria|kenya|india|pakistan|bangladesh|sri lanka|singapore|malaysia|indonesia|philippines|vietnam|' +
-    'thailand|japan|korea|china|hong kong|taiwan|australia|new zealand|canada|mexico|brazil|argentina|chile|' +
-    'colombia|peru|uruguay|costa rica|amer|americas|north america|latam|latin america|apac|asia|anz|mena|' +
-    'middle east|africa|london|berlin|munich|hamburg|paris|amsterdam|dublin|stockholm|copenhagen|oslo|helsinki|' +
-    'barcelona|madrid|lisbon|zurich|vienna|prague|budapest|bucharest|toronto|vancouver|montreal|new york|' +
-    'san francisco|seattle|austin|boston|chicago|denver|los angeles|tel aviv|bangalore|bengaluru|sydney|' +
-    'melbourne|tokyo',
-);
+  'belgium|luxembourg|austria|switzerland|sweden|norway|denmark|finland|iceland|estonia|latvia|lithuania|' +
+  'czech republic|czechia|slovakia|hungary|romania|bulgaria|greece|croatia|serbia|slovenia|ukraine|belarus|' +
+  'moldova|georgia|armenia|macedonia|kosovo|albania|bosnia|montenegro|cyprus|malta|dubai|turkey|t[uü]rkiye|israel|uae|united arab emirates|saudi arabia|egypt|south africa|' +
+  'nigeria|kenya|india|pakistan|bangladesh|sri lanka|singapore|malaysia|indonesia|philippines|vietnam|' +
+  'thailand|japan|korea|china|hong kong|taiwan|australia|new zealand|canada|mexico|brazil|argentina|chile|' +
+  'colombia|peru|uruguay|costa rica|amer|americas|north america|latam|latin america|apac|asia|anz|mena|' +
+  'middle east|africa|london|berlin|munich|hamburg|paris|amsterdam|dublin|stockholm|copenhagen|oslo|helsinki|' +
+  'barcelona|madrid|lisbon|zurich|vienna|prague|budapest|bucharest|toronto|vancouver|montreal|new york|' +
+  'san francisco|seattle|austin|boston|chicago|denver|los angeles|tel aviv|bangalore|bengaluru|sydney|' +
+  'melbourne|tokyo';
+const FOREIGN = word(FOREIGN_NAMES);
 const HYBRID_OR_ONSITE = /\b(hybrid|on-?site|in office|office-based)\b/;
 
 // \b after a dot only matches before a letter, so u.s. sits outside the \b…\b group
 const US_LOCATION = /\b(us|usa|united states)\b|\bu\.s\./;
 const US_ONLY_TEXT =
   /\b(based in the (us|united states)|us only|us-based|usa only|united states only|reside in the (us|united states)|authorized to work in the (us|united states))\b/;
+// A location can offer remote as one of several options: "Berlin or Remote", "Remote / Berlin".
+// "Remote (US)" or "Remote - Germany" is not that: there the place limits the remote work.
+const OPTION_SEPARATOR = /\bor\b|[/|;]/;
+const REMOTE_OPTION = /^(fully )?remote$/;
+// What the text says about where a remote person may be.
+// The text is lower case, so a bare "us" is the pronoun: only "the us" is the country here.
+const FOREIGN_PLACE = `(?:the )?(${FOREIGN_NAMES}|usa|united states|(?<=the )us)(?!\\p{L})`;
+// only words about the remote job may stand between "remote" and the place
+const REMOTE =
+  '\\bremote(?:[ -](?:work|working|role|position|job|is|are|available|possible))*[ :,-]{1,3}';
+const LIMITED_TO_FOREIGN = [
+  // "must be based in Germany", "must reside in the UK"
+  `\\bmust (?:be )?(?:based|located|resident|residing|reside|live|living|work) (?:in|within) ${FOREIGN_PLACE}`,
+  // "remote within Germany only"
+  `${REMOTE}(?:in|within|from) ${FOREIGN_PLACE} only\\b`,
+  // "remote only within Germany"
+  `${REMOTE}only (?:in|within|from) ${FOREIGN_PLACE}`,
+].map((pattern) => new RegExp(pattern, 'u'));
+const ALLOWS_EUROPE = /\b(eu|europe|european union|emea)\b/;
+const IN_EUROPE =
+  /\b(based|located|remote|remotely|reside|resident|residing|live|living|work|working|anywhere|elsewhere) (in|within|across|from) (the )?(eu|europe|european union|emea)\b/;
+// "our customers are based in Europe" says nothing about the candidate
+const NOT_THE_CANDIDATE = /\b(customers?|clients?|offices?|investors?)\b/;
+const SENTENCE_END = /[.!?](?=\s)|[\n•]/;
+
 // abbreviations are matched case-sensitively on the original text: "est" is a French word
 const US_TIME_ZONE_ABBR = /\b(PST|PDT|EST|EDT|CST|CDT|MST|MDT)\b/;
 const US_TIME_ZONE_NAMES = /\b(pacific|eastern|central|mountain) time\b/;
@@ -78,7 +103,7 @@ const RULES: Rule[] = [
     verdict: 'drop',
     reason: 'US location',
     test: ({ location: l }) =>
-      US_LOCATION.test(l) && !POLAND.test(l) && !EU.test(l),
+      US_LOCATION.test(l) && !offersRemote(l) && !POLAND.test(l) && !EU.test(l),
   },
   {
     verdict: 'drop',
@@ -115,6 +140,28 @@ const RULES: Rule[] = [
     reason: 'remote in EU',
     test: ({ location, remote }) =>
       isRemote(location, remote) && EU.test(location),
+  },
+  // remote is offered as its own option, so the other places do not decide; the text does
+  {
+    verdict: 'drop',
+    reason: ({ rawText }) => `remote limited to ${foreignLimit(rawText)}`,
+    test: ({ location, rawText }) =>
+      offersRemote(location) &&
+      foreignLimit(rawText) !== null &&
+      !allowsEurope(rawText),
+  },
+  {
+    verdict: 'ok',
+    reason: 'remote option, Europe allowed in the text',
+    test: ({ location, rawText }) =>
+      offersRemote(location) &&
+      allowsEurope(rawText) &&
+      foreignLimit(rawText) === null,
+  },
+  {
+    verdict: 'unclear',
+    reason: 'remote option, country not stated',
+    test: ({ location }) => offersRemote(location),
   },
   {
     verdict: 'drop',
@@ -178,6 +225,46 @@ function missingLanguage({ rawText, spokenLanguages }: Input): string | null {
     }
   }
   return null;
+}
+
+function offersRemote(location: string): boolean {
+  const options = location.split(OPTION_SEPARATOR).map((o) => o.trim());
+  return options.length > 1 && options.some((o) => REMOTE_OPTION.test(o));
+}
+
+// The text in lower case, by sentence. The dots of "e.g.", "i.e." and "U.S." do not end one,
+// but "U.S." before a capital letter does: that is read before the text is made lower case.
+function sentences(rawText: string): string[] {
+  return rawText
+    .replace(/\b[Uu]\.[Ss]\.([Aa]\.)?(?=\s+\p{Lu})/gu, 'usa.')
+    .toLowerCase()
+    .replace(/\b(e\.g\.|i\.e\.)/g, '')
+    .replace(/\bu\.s\.(a\.)?/g, 'usa')
+    .split(SENTENCE_END);
+}
+
+// The foreign place that the text limits the work to, or null. A sentence that also allows
+// Europe or Poland is not a limit.
+function foreignLimit(rawText: string): string | null {
+  for (const sentence of sentences(rawText)) {
+    if (ALLOWS_EUROPE.test(sentence) || POLAND.test(sentence)) continue;
+    for (const pattern of LIMITED_TO_FOREIGN) {
+      const match = pattern.exec(sentence);
+      if (match) return match[1];
+    }
+  }
+  return null;
+}
+
+// Does the text say that the candidate can be in Europe?
+function allowsEurope(rawText: string): boolean {
+  return sentences(rawText).some((sentence) => {
+    const match = IN_EUROPE.exec(sentence);
+    // only the words before the phrase name its subject: "anywhere in Europe, no office" counts
+    return (
+      match !== null && !NOT_THE_CANDIDATE.test(sentence.slice(0, match.index))
+    );
+  });
 }
 
 function isRemote(location: string, remote: boolean | null): boolean {

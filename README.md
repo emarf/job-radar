@@ -14,7 +14,9 @@ The verdict combines two rules, each stored in its own column. The role rule rea
 (manager, sales, designer…), too junior, or an engineering job off the candidate's stack (Android, backend,
 Rust…) is `drop`, unless the title also names the own stack ("Full-Stack Engineer, Python" stays). The location
 rule keeps Warsaw, remote in Poland and remote in the EU, and drops the US, a required language the candidate does
-not speak, on-site elsewhere and remote in a named country other than Poland. Both are keyword lists in
+not speak, on-site elsewhere and remote in a named country other than Poland. A location that offers remote as a
+separate option ("Berlin or Remote") is judged by the text: `ok` when it lets you be in Europe, `drop` when it limits
+the work to a foreign country, and `unclear` when it does both in different sentences or neither. Both are keyword lists in
 `src/enrich/role.ts` and `src/enrich/location.ts`. They land in `role_reason` and `location_verdict`, and
 Postgres computes `verdict` from both (a generated column: `drop` when the role does not fit, else the location
 verdict), so every query filters on that one column and none can forget a rule. `radar new --all` shows every drop
