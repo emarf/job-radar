@@ -142,6 +142,65 @@ describe('classifyLocation', () => {
       ['Berlin or Remote', 'US only', ['drop', 'US only']],
       ['Berlin or Remote', 'Overlap with PST hours', ['drop', 'US time zone']],
       ['Berlin or Remote', 'German C1 required', ['drop', 'German required']],
+      ['Berlin or Fully Remote', 'Based in Europe', OPTION_OK],
+      ['Fully remote / Berlin', '', OPTION_UNCLEAR],
+      [
+        'US or Remote',
+        'You must be located in the US.',
+        ['drop', 'remote limited to us'],
+      ],
+      [
+        'US or Remote',
+        'You must live in the United States',
+        ['drop', 'remote limited to united states'],
+      ],
+      [
+        'US or Remote',
+        'You must reside in the U.S. to apply.',
+        ['drop', 'remote limited to usa'],
+      ],
+      [
+        'US or Remote',
+        'You must be located in USA',
+        ['drop', 'remote limited to usa'],
+      ],
+      ['US or Remote', 'Remote only from us', OPTION_UNCLEAR],
+      ['US or Remote', 'You must work within us', OPTION_UNCLEAR],
+      [
+        'Berlin or Remote',
+        'Office staff must live in Berlin. Remote staff can be based anywhere in Europe.',
+        OPTION_UNCLEAR,
+      ],
+      [
+        'Berlin or Remote',
+        'Fully remote role, visa sponsorship in Germany only.',
+        OPTION_UNCLEAR,
+      ],
+      [
+        'Berlin or Remote',
+        'Remote work is possible within Germany only.',
+        ['drop', 'remote limited to germany'],
+      ],
+      [
+        'Berlin or Remote',
+        'You must be based in Germany, e.g. Berlin, or anywhere in the EU.',
+        OPTION_OK,
+      ],
+      [
+        'Berlin or Remote',
+        'You must be based in Germany, i.e. near us, or elsewhere in Europe.',
+        OPTION_OK,
+      ],
+      [
+        'Berlin or Remote',
+        'You must be based in Germany\nor anywhere in the\nEU.',
+        OPTION_OK,
+      ],
+      [
+        'Berlin or Remote',
+        'You must be based in\nGermany.',
+        ['drop', 'remote limited to germany'],
+      ],
     ] as const)('%s, "%s"', (location, text, [verdict, reason]) => {
       expect(classifyLocation(location, remote, text)).toEqual({
         verdict,

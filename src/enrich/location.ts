@@ -45,15 +45,19 @@ const US_ONLY_TEXT =
 // "Remote (US)" or "Remote - Germany" is not that: there the place limits the remote work.
 const OPTION_SEPARATOR = /\bor\b|[/|;]/;
 const REMOTE_OPTION = /^(fully )?remote$/;
-// What the text says about where a remote person may be
-const FOREIGN_PLACE = `(?:the )?(${FOREIGN_NAMES})(?!\\p{L})`;
+// What the text says about where a remote person may be.
+// The text is lower case, so a bare "us" is the pronoun: only "the us" is the country here.
+const FOREIGN_PLACE = `(?:the )?(${FOREIGN_NAMES}|usa|united states|(?<=the )us)(?!\\p{L})`;
+// only words about the remote job may stand between "remote" and the place
+const REMOTE =
+  '\\bremote(?:[ -](?:work|working|role|position|job|is|are|available|possible))*[ :,-]{1,3}';
 const LIMITED_TO_FOREIGN = [
   // "must be based in Germany", "must reside in the UK"
   `\\bmust (?:be )?(?:based|located|resident|residing|reside|live|living|work) (?:in|within) ${FOREIGN_PLACE}`,
   // "remote within Germany only"
-  `\\bremote\\b.{0,30}?\\b(?:in|within|from) ${FOREIGN_PLACE} only\\b`,
+  `${REMOTE}(?:in|within|from) ${FOREIGN_PLACE} only\\b`,
   // "remote only within Germany"
-  `\\bremote\\b.{0,30}?\\bonly (?:in|within|from) ${FOREIGN_PLACE}`,
+  `${REMOTE}only (?:in|within|from) ${FOREIGN_PLACE}`,
 ].map((pattern) => new RegExp(pattern, 'u'));
 const ALLOWS_EUROPE = /\b(eu|europe|european union|emea)\b/;
 const IN_EUROPE =
@@ -61,6 +65,9 @@ const IN_EUROPE =
 // "our customers are based in Europe" says nothing about the candidate
 const NOT_THE_CANDIDATE = /\b(customers?|clients?|offices?|investors?)\b/;
 const SENTENCE_END = /[.!?](?=\s)|[\n•]/;
+// a line break inside a sentence: after a comma or a joining word, or before a lower-case letter
+const HARD_WRAP =
+  /(?<=,|\b(?:in|within|from|or|and|the))[ \t\r]*\n[ \t]*|[ \t\r]*\n[ \t]*(?=\p{Ll})/gu;
 
 // abbreviations are matched case-sensitively on the original text: "est" is a French word
 const US_TIME_ZONE_ABBR = /\b(PST|PDT|EST|EDT|CST|CDT|MST|MDT)\b/;
@@ -140,14 +147,19 @@ const RULES: Rule[] = [
   // remote is offered as its own option, so the other places do not decide; the text does
   {
     verdict: 'drop',
-    reason: ({ text }) => `remote limited to ${foreignLimit(text)}`,
-    test: ({ location, text }) =>
-      offersRemote(location) && foreignLimit(text) !== null,
+    reason: ({ rawText }) => `remote limited to ${foreignLimit(rawText)}`,
+    test: ({ location, rawText }) =>
+      offersRemote(location) &&
+      foreignLimit(rawText) !== null &&
+      !allowsEurope(rawText),
   },
   {
     verdict: 'ok',
     reason: 'remote option, Europe allowed in the text',
-    test: ({ location, text }) => offersRemote(location) && allowsEurope(text),
+    test: ({ location, rawText }) =>
+      offersRemote(location) &&
+      allowsEurope(rawText) &&
+      foreignLimit(rawText) === null,
   },
   {
     verdict: 'unclear',
@@ -223,10 +235,20 @@ function offersRemote(location: string): boolean {
   return options.length > 1 && options.some((o) => REMOTE_OPTION.test(o));
 }
 
+// The text in lower case, by sentence. The dots of "e.g.", "i.e." and "U.S." do not end one.
+function sentences(rawText: string): string[] {
+  return rawText
+    .replace(HARD_WRAP, ' ')
+    .toLowerCase()
+    .replace(/\b(e\.g\.|i\.e\.)/g, '')
+    .replace(/\bu\.s\.(a\.)?/g, 'usa')
+    .split(SENTENCE_END);
+}
+
 // The foreign place that the text limits the work to, or null. A sentence that also allows
 // Europe or Poland is not a limit.
-function foreignLimit(text: string): string | null {
-  for (const sentence of text.split(SENTENCE_END)) {
+function foreignLimit(rawText: string): string | null {
+  for (const sentence of sentences(rawText)) {
     if (ALLOWS_EUROPE.test(sentence) || POLAND.test(sentence)) continue;
     for (const pattern of LIMITED_TO_FOREIGN) {
       const match = pattern.exec(sentence);
@@ -237,8 +259,8 @@ function foreignLimit(text: string): string | null {
 }
 
 // Does the text say that the candidate can be in Europe?
-function allowsEurope(text: string): boolean {
-  return text.split(SENTENCE_END).some((sentence) => {
+function allowsEurope(rawText: string): boolean {
+  return sentences(rawText).some((sentence) => {
     const match = IN_EUROPE.exec(sentence);
     // only the words before the phrase name its subject: "anywhere in Europe, no office" counts
     return (
