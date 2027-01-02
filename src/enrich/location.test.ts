@@ -85,6 +85,105 @@ describe('classifyLocation', () => {
     },
   );
 
+  const OPTION_OK = [
+    'ok',
+    'remote option, Europe allowed in the text',
+  ] as const;
+  const OPTION_UNCLEAR = [
+    'unclear',
+    'remote option, country not stated',
+  ] as const;
+  const ONSITE = ['drop', 'on-site or hybrid outside Warsaw'] as const;
+
+  describe.each([true, false, null])('remote option, remote=%s', (remote) => {
+    it.each([
+      // location, text, expected [verdict, reason]
+      ['Berlin or Remote', 'Based in Europe', OPTION_OK],
+      ['Remote or Berlin', 'Based in Europe', OPTION_OK],
+      ['Berlin / Remote', 'Work from anywhere in the EU.', OPTION_OK],
+      ['Berlin | Remote', 'You can be located in EMEA', OPTION_OK],
+      ['Berlin; Remote', 'Live anywhere in Europe, no office', OPTION_OK],
+      ['US or Remote', 'Based in Europe', OPTION_OK],
+      [
+        'Berlin or Remote',
+        'You must be based in Germany or elsewhere in Europe.',
+        OPTION_OK,
+      ],
+      [
+        'Berlin or Remote',
+        'Remote within Germany only.',
+        ['drop', 'remote limited to germany'],
+      ],
+      [
+        'Remote or Berlin',
+        'You must be based in Germany. Our customers are based in Europe.',
+        ['drop', 'remote limited to germany'],
+      ],
+      [
+        'Berlin / Remote',
+        'Candidates must reside in the UK',
+        ['drop', 'remote limited to uk'],
+      ],
+      [
+        'Berlin or Remote',
+        'Remote only within Germany',
+        ['drop', 'remote limited to germany'],
+      ],
+      [
+        'Berlin or Remote',
+        'Must be based in Germany or Poland',
+        OPTION_UNCLEAR,
+      ],
+      ['Berlin or Remote', '', OPTION_UNCLEAR],
+      ['Berlin / Remote', '', OPTION_UNCLEAR],
+      ['Remote or Berlin', '', OPTION_UNCLEAR],
+      ['Remote / Germany', '', OPTION_UNCLEAR],
+      ['Berlin or Remote', 'Our customers are based in Europe', OPTION_UNCLEAR],
+      ['Berlin or Remote', 'US only', ['drop', 'US only']],
+      ['Berlin or Remote', 'Overlap with PST hours', ['drop', 'US time zone']],
+      ['Berlin or Remote', 'German C1 required', ['drop', 'German required']],
+    ] as const)('%s, "%s"', (location, text, [verdict, reason]) => {
+      expect(classifyLocation(location, remote, text)).toEqual({
+        verdict,
+        reason,
+      });
+    });
+  });
+
+  it.each([
+    ['Remote (US)', true, ['drop', 'US location']],
+    ['Remote (US)', false, ['drop', 'US location']],
+    ['Remote (US)', null, ['drop', 'US location']],
+    ['Hybrid Berlin', true, ONSITE],
+    ['Hybrid Berlin', false, ONSITE],
+    ['Hybrid Berlin', null, ONSITE],
+    ['Berlin', false, ONSITE],
+    ['Berlin', null, ONSITE],
+    [
+      'Berlin or Remote (Germany)',
+      true,
+      ['drop', 'remote outside Poland (berlin)'],
+    ],
+    [
+      'Berlin or Remote (Germany)',
+      null,
+      ['drop', 'remote outside Poland (berlin)'],
+    ],
+    ['Berlin or Remote (Germany)', false, ONSITE],
+    ['Remote - Germany', null, ['drop', 'remote outside Poland (germany)']],
+    ['Remote', true, ['unclear', 'no country or time zone']],
+    ['Remote', null, ['unclear', 'no country or time zone']],
+    ['Remote', false, ONSITE],
+  ] as const)(
+    'no remote option: %s (remote=%s)',
+    (location, remote, [verdict, reason]) => {
+      expect(classifyLocation(location, remote, 'Based in Europe')).toEqual({
+        verdict,
+        reason,
+      });
+    },
+  );
+
   it('keeps postings that require a language the candidate speaks', () => {
     const v = classifyLocation(
       'Remote, EU',
